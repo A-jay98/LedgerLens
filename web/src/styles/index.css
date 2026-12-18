@@ -1,1 +1,58 @@
 @import "tailwindcss";
+@import "@fontsource-variable/source-serif-4/index.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "./tokens.css";
+
+/* Tokens (tokens.css) are the source of truth; Tailwind utilities alias them. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-positive: var(--positive);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-serif: "Source Serif 4 Variable", var(--font-serif-fallback);
+  --font-sans: "IBM Plex Sans", var(--font-sans-fallback);
+  --font-mono: "IBM Plex Mono", var(--font-mono-fallback);
+  --radius-sm: var(--radius-sm-token);
+  --radius-md: var(--radius-md-token);
+  --radius-lg: var(--radius-lg-token);
+}
+
+:root {
+  --font-serif-fallback: "Iowan Old Style", Georgia, serif;
+  --font-sans-fallback: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono-fallback: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm-token: 4px;
+  --radius-md-token: 6px;
+  --radius-lg-token: 10px;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", var(--font-sans-fallback);
+  font-size: 16px;
+  line-height: 24px;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
