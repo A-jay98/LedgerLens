@@ -50,7 +50,13 @@ jobs:
           echo "DIGEST=$(cat digest.txt)" >> "$GITHUB_ENV"
 
       - name: Sign the image (keyless)
-        run: nix develop -c cosign sign --yes "$IMAGE@$DIGEST"
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # cosign pushes the signature as an OCI artefact, so it needs registry credentials too.
+          echo "$REGISTRY_TOKEN" | nix develop -c cosign login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          nix develop -c cosign sign --yes "$IMAGE@$DIGEST"
 
       - name: Build binaries
         run: |
