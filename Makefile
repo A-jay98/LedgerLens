@@ -1,0 +1,67 @@
+# LedgerLens dev commands. Run `make` to list them. Run inside the dev shell
+# (direnv loads it; else `nix develop`). Needs GNU make >= 3.82.
+
+SHELL := bash
+.SHELLFLAGS := -euo pipefail -c
+.ONESHELL:
+.DEFAULT_GOAL := help
+
+.PHONY: go-build help gen serve test lint fmt check web-install web web-check web-fmt web-build web-embed build image
+
+help: ## List commands
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+gen: ## Regenerate code: Go server and TypeScript types from api/openapi.yaml
+	go generate ./...
+	cd web && pnpm -s gen
+
+serve: ## Run the API on 127.0.0.1:8087
+	LEDGERLENS_LISTEN=127.0.0.1:8087 go run ./cmd/ledgerlens serve
+
+test: ## Run Go tests
+	go test -race ./...
+
+lint: ## Lint Go code
+	golangci-lint run ./...
+
+fmt: web-fmt ## Format everything
+	treefmt
+
+check: lint test web-check ## Everything CI runs, minus the builds
+	treefmt --fail-on-change
+
+web-install: ## Install web dependencies exactly as locked
+	cd web && pnpm install --frozen-lockfile
+
+web: ## Run the web dev server on localhost:5173 (proxies /api to :8087)
+	cd web && pnpm exec vite
+
+web-check: ## Lint, typecheck and test the web app
+	cd web && pnpm -s check
+
+web-fmt: ## Format the web app
+	cd web && pnpm -s format
+
+web-build: ## Production build of the web app into web/dist
+	cd web && pnpm -s build
+
+web-embed: web-build ## Copy the built web app where the Go binary embeds it
+	mkdir -p internal/web/dist
+	cp -R web/dist/. internal/web/dist/
+
+# Stamped into the binary; CI passes RELEASE_TAG=r<run number>.
+RELEASE_TAG ?= dev
+RELEASE_COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
+BUILDINFO = github.com/a-jay98/ledgerlens/internal/buildinfo
+
+OUT ?= bin/ledgerlens
+
+go-build: ## Build $(OUT) with the embedded web app as it stands (GOOS/GOARCH honoured)
+	CGO_ENABLED=0 go build -trimpath \
+		-ldflags="-s -X $(BUILDINFO).Version=$(RELEASE_TAG) -X $(BUILDINFO).Commit=$(RELEASE_COMMIT) -X $(BUILDINFO).BuiltAt=$$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		-o $(OUT) ./cmd/ledgerlens
+
+build: web-embed go-build ## Build ./bin/ledgerlens (host OS/arch) with the web app embedded
+
+image: ## Build the container image with Nix (result is a tarball for `docker load`)
+	nix build .#image

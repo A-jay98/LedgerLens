@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: LedgerLens API
+  version: 0.1.0
+  description: |
+    Contract between the LedgerLens server and its web app. Edit this file, then
+    run `make gen` to regenerate the Go server and TypeScript types.
+
+    Errors are RFC 9457 problem documents (`application/problem+json`) with a
+    stable machine-readable `code`.
+servers:
+  - url: /api
+tags:
+  - name: system
+    description: Health and build metadata.
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      summary: Liveness and build info
+      description: Used by the host updater to decide whether a new release came up.
+      responses:
+        "200":
+          description: The server is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, version, commit]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+          description: Release tag (r<N>) or `dev`.
+        commit:
+          type: string

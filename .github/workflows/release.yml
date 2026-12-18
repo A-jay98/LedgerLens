@@ -1,0 +1,78 @@
+# Every push to main becomes release r<run number>: a cosign-signed image on GHCR
+# and a GitHub Release with the digest and the CLI binaries. The host updater
+# (`ledgerlens host update`) verifies the signature against THIS workflow's
+# identity, so keep the file name and the main-branch trigger stable.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write # create the release
+      packages: write # push to GHCR
+      id-token: write # cosign keyless (OIDC)
+    env:
+      TAG: r${{ github.run_number }}
+      IMAGE: ghcr.io/a-jay98/ledgerlens
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Build the image
+        run: |
+          nix build .#image --print-build-logs
+          cp -L result image.tar.gz
+
+      - name: Push the image
+        env:
+          REGISTRY_CREDS: ${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}
+        run: |
+          nix develop -c skopeo copy \
+            --dest-creds "$REGISTRY_CREDS" \
+            --digestfile digest.txt \
+            docker-archive:image.tar.gz "docker://$IMAGE:$TAG"
+          echo "DIGEST=$(cat digest.txt)" >> "$GITHUB_ENV"
+
+      - name: Sign the image (keyless)
+        run: nix develop -c cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Build binaries
+        run: |
+          nix develop -c make web-install web-embed
+          mkdir -p dist
+          for target in linux/arm64 darwin/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            GOOS=$os GOARCH=$arch RELEASE_TAG=$TAG RELEASE_COMMIT=$GITHUB_SHA \
+              nix develop -c make go-build OUT=dist/ledgerlens-$os-$arch
+          done
+          (cd dist && sha256sum ledgerlens-* > SHA256SUMS)
+          nix develop -c cosign sign-blob --yes --bundle dist/SHA256SUMS.bundle dist/SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" --arg image "$IMAGE" --arg digest "$DIGEST" \
+            '{tag: $tag, commit: $commit, image: $image, digest: $digest}' > dist/release.json
+          gh release create "$TAG" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes \
+            --notes "Image: \`$IMAGE@$DIGEST\`"
