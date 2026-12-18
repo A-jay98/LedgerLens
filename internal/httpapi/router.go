@@ -54,6 +54,12 @@ func spaHandler(spa fs.FS) http.Handler {
 				return
 			}
 		}
+		index, err := spa.Open("index.html")
+		if err != nil {
+			http.Error(w, "web app not built (run `make web-embed`)", http.StatusServiceUnavailable)
+			return
+		}
+		_ = index.Close()
 		req2 := req.Clone(req.Context())
 		req2.URL.Path = "/"
 		w.Header().Set("Cache-Control", "no-cache")
