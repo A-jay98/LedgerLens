@@ -46,11 +46,18 @@ func spaHandler(spa fs.FS) http.Handler {
 		name := strings.TrimPrefix(req.URL.Path, "/")
 		if name != "" {
 			if f, err := spa.Open(name); err == nil {
+				st, serr := f.Stat()
 				_ = f.Close()
-				if strings.HasPrefix(name, "assets/") {
-					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				if serr == nil && !st.IsDir() {
+					if strings.HasPrefix(name, "assets/") {
+						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					}
+					files.ServeHTTP(w, req)
+					return
 				}
-				files.ServeHTTP(w, req)
+			}
+			if strings.HasPrefix(name, "assets/") {
+				http.NotFound(w, req) // a stale hashed asset must not turn into index.html
 				return
 			}
 		}
