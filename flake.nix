@@ -113,7 +113,7 @@
             pname = "ledgerlens";
             version = self.shortRev or self.dirtyShortRev or "dev";
             src = pkgs.lib.cleanSource self;
-            vendorHash = pkgs.lib.fakeHash; # replace with the "got:" hash printed by the first build
+            vendorHash = "sha256-NPVHtOMN9ruefJc0B/3jTj42jKdXc/tRP46/OyjC2NI=";
             subPackages = [ "cmd/ledgerlens" ];
             env.CGO_ENABLED = "0";
             preBuild = ''
