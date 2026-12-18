@@ -26,9 +26,17 @@ func TestSPAFallback(t *testing.T) {
 			t.Errorf("%s: got %d %q", path, rec.Code, rec.Body)
 		}
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/nope", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("/api/nope: got %d", rec.Code)
+	for _, path := range []string{"/api/nope", "/assets/missing.js", "/assets"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if path == "/assets" {
+			if strings.Contains(rec.Body.String(), "a.js") {
+				t.Errorf("%s: directory listing served", path)
+			}
+			continue
+		}
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: got %d", path, rec.Code)
+		}
 	}
 }
