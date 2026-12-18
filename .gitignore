@@ -17,7 +17,7 @@
 
 # Build output
 bin/
-dist/
+/dist/
 result
 result-*
 
