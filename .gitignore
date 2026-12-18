@@ -1,0 +1,30 @@
+# direnv: .envrc holds no secrets, so track it despite global ignores
+.direnv
+!.envrc
+
+# Secrets: real values live in files outside the repo; only templates are committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local Postgres data and dev secrets
+.data/
+
+# macOS
+.DS_Store
+
+# Build output
+bin/
+dist/
+result
+result-*
+
+# Frontend
+node_modules/
+web/dist/
+
+# The embedded SPA is a build artefact; only the placeholder is tracked
+internal/web/dist/*
+!internal/web/dist/index.html
