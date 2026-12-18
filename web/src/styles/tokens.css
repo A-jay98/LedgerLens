@@ -1,0 +1,95 @@
+/* LedgerLens design language — generated from tokens.json */
+:root, [data-theme="light"] {
+  --bg: #e8f2ed;
+  --surface: #fbfdfc;
+  --surface-2: #dbe9e2;
+  --border: #cde0d6;
+  --border-strong: #6f8479;
+  --ink: #0f1f19;
+  --ink-muted: #4b6057;
+  --brand: #0f5e46;
+  --brand-strong: #0a4534;
+  --brand-soft: #d1eadf;
+  --on-brand: #ffffff;
+  --focus: var(--brand);
+  --positive: #17667a;
+  --positive-soft: #d9ecef;
+  --danger: #a3302a;
+  --danger-soft: #f7e1dc;
+  --warn: #855712;
+  --warn-soft: #f5ead3;
+  --gridline: #d9e7e0;
+  --cat-1: #4a5fc1;
+  --cat-2: #d08c1d;
+  --cat-3: #1e9c8a;
+  --cat-4: #c9573a;
+  --cat-5: #9b4f96;
+  --cat-6: #6a8f2a;
+  --cat-7: #3c9ad6;
+  --cat-8: #d9738f;
+  --cat-other: #92a098;
+  --flow-root: #2e3e37;
+  --shadow-card: 0 1px 0 rgba(26,31,29,0.04);
+  --shadow-pop: 0 6px 24px rgba(26,31,29,0.14), 0 1px 2px rgba(26,31,29,0.08);
+}
+[data-theme="dark"] {
+  --bg: #09130f;
+  --surface: #101c17;
+  --surface-2: #172720;
+  --border: #22362d;
+  --border-strong: #5e786c;
+  --ink: #e2eee8;
+  --ink-muted: #91a89e;
+  --brand: #6fd3ae;
+  --brand-strong: #9fe4c9;
+  --brand-soft: #123026;
+  --on-brand: #05221a;
+  --focus: var(--brand);
+  --positive: #6fc0d4;
+  --positive-soft: #122c30;
+  --danger: #f08a7e;
+  --danger-soft: #3a1a17;
+  --warn: #e0b061;
+  --warn-soft: #33280f;
+  --gridline: #1b2c24;
+  --cat-1: #6f82de;
+  --cat-2: #c98f33;
+  --cat-3: #2aa894;
+  --cat-4: #dc6a4c;
+  --cat-5: #b268ad;
+  --cat-6: #7d9f38;
+  --cat-7: #4a9fd6;
+  --cat-8: #dc7896;
+  --cat-other: #5f6e67;
+  --flow-root: #a8bcb3;
+  --shadow-card: none;
+  --shadow-pop: 0 6px 24px rgba(0,0,0,0.55);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --font-serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.amount-hero { font-family: var(--font-serif); font-size: 40px; line-height: 44px; font-weight: 600; letter-spacing: -0.01em; }
+.title-lg { font-family: var(--font-serif); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.005em; }
+.title { font-family: var(--font-serif); font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: 0; }
+.heading { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; letter-spacing: 0; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+.body-sm { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+.label { font-family: var(--font-sans); font-size: 13px; line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
+.overline { font-family: var(--font-sans); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; }
+.amount { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 500; letter-spacing: 0; }
+.mono { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
