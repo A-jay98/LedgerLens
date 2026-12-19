@@ -4,7 +4,7 @@ Every push to `main` runs CI, then `.github/workflows/release.yml`, which publis
 
 - Image `ghcr.io/a-jay98/ledgerlens:r<N>`, built by `nix build .#image` (aarch64, non-root uid 10001, poppler + tesseract-eng + CA certs). The tag is only a label: deploy by digest.
 - Keyless cosign signature on the image digest and on `SHA256SUMS`.
-- Release assets: `ledgerlens-linux-arm64`, `ledgerlens-darwin-arm64`, `SHA256SUMS(.bundle)`, and `release.json` (`tag`, `commit`, `image`, `digest`) for the host updater.
+- Release assets: `ledgerlens-linux-arm64`, `ledgerlens-darwin-arm64` and `SHA256SUMS(.bundle)`. The release notes carry the image digest to pin in `deploy/.env`.
 
 Verify:
 
