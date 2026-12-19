@@ -36,13 +36,19 @@ type Options struct {
 	TrustedProxies []netip.Prefix
 	// AccessLog receives every request. Default: a log line.
 	AccessLog AccessLogger
+	// Session loads the caller's session into the request context and
+	// reqctx.Info. Default: none (every request is anonymous).
+	Session func(http.Handler) http.Handler
+	// Authorizer enforces x-roles. Default: PublicOnly.
+	Authorizer Authorizer
 	// SPA is the built web app served for every non-API path; nil: API only.
 	SPA fs.FS
 }
 
 // NewHandler serves si under the spec's server URL (/api) and the SPA
 // elsewhere. Middleware, outermost first: request id → recover → real IP →
-// access log → CSRF origin check → body cap → OpenAPI validation → handler.
+// access log → session → CSRF origin check → authorization (x-roles) →
+// body cap → OpenAPI validation → handler.
 func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 	if opts.PublicURL == nil {
 		opts.PublicURL = &url.URL{Scheme: "http", Host: "localhost:5173"}
@@ -50,9 +56,20 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 	if opts.AccessLog == nil {
 		opts.AccessLog = SlogAccessLogger{}
 	}
+	if opts.Authorizer == nil {
+		opts.Authorizer = PublicOnly{}
+	}
 	spec, err := GetSpec()
 	if err != nil {
 		return nil, fmt.Errorf("load openapi spec: %w", err)
+	}
+	roles, err := ParseRoles(spec)
+	if err != nil {
+		return nil, fmt.Errorf("openapi x-roles: %w", err)
+	}
+	authz, err := authorize(spec, roles, opts.Authorizer)
+	if err != nil {
+		return nil, err
 	}
 
 	strict := NewStrictHandlerWithOptions(si, nil, StrictHTTPServerOptions{
@@ -61,6 +78,13 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 			writeProblem(w, r, http.StatusBadRequest, CodeBadRequest, "")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if status, code, detail, ok := identityProblem(err); ok {
+				if status >= http.StatusInternalServerError {
+					slog.WarnContext(r.Context(), "request failed", "code", code, "err", err)
+				}
+				writeProblem(w, r, status, code, detail)
+				return
+			}
 			// The cause goes to the log, never to the client.
 			slog.ErrorContext(r.Context(), "handler failed", "method", r.Method, "path", r.URL.Path, "err", err)
 			writeProblem(w, r, http.StatusInternalServerError, CodeInternal, "")
@@ -80,10 +104,18 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 		recoverPanics,
 		realIP(opts.TrustedProxies),
 		accessLog(opts.AccessLog),
+	)
+	if opts.Session != nil {
+		r.Use(opts.Session)
+	}
+	r.Use(
 		sameOrigin(opts.PublicURL),
 		limitBody,
 	)
 	r.Group(func(api chi.Router) {
+		// Authorization runs before body validation, so an anonymous caller
+		// learns nothing about request shapes.
+		api.Use(authz)
 		api.Use(nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
 			// The server URL is relative (/api), so there is no Host to mismatch.
 			SilenceServersWarning: true,
