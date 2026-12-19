@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Self-hosted household spending tracker." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#e8f2ed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09130f" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Apply the stored theme before first paint to avoid a flash.
+      (() => {
+        var p = null;
+        try { p = localStorage.getItem('ll-theme'); } catch {}
+        var dark = p === 'dark' || (p !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <title>LedgerLens</title>
   </head>
   <body>
