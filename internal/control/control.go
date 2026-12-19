@@ -12,11 +12,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -132,7 +134,16 @@ func minutes(hhmm string) (int, bool) {
 }
 
 // Dir is a control directory.
+//
+// Ownership is the security boundary. The directory itself and everything the
+// updater writes (status.json, updater.log) belong to root, so the app cannot
+// replace or symlink them. The app may write only inside requests/ and app/
+// (both owned by its uid). The updater still treats anything it reads from
+// those two directories as untrusted.
 type Dir struct{ Path string }
+
+// AppDir holds files only the app writes (settings.json, request staging).
+func (d Dir) AppDir() string { return filepath.Join(d.Path, "app") }
 
 // RequestsDir is where requests are dropped.
 func (d Dir) RequestsDir() string { return filepath.Join(d.Path, "requests") }
@@ -141,7 +152,7 @@ func (d Dir) RequestsDir() string { return filepath.Join(d.Path, "requests") }
 func (d Dir) StatusPath() string { return filepath.Join(d.Path, "status.json") }
 
 // SettingsPath is settings.json.
-func (d Dir) SettingsPath() string { return filepath.Join(d.Path, "settings.json") }
+func (d Dir) SettingsPath() string { return filepath.Join(d.AppDir(), "settings.json") }
 
 // LogPath is updater.log.
 func (d Dir) LogPath() string { return filepath.Join(d.Path, "updater.log") }
@@ -162,7 +173,7 @@ func (d Dir) Submit(r Request) error {
 		return err
 	}
 	name := fmt.Sprintf("%d-%s.json", r.RequestedAt.UnixNano(), r.Verb)
-	tmp, err := os.CreateTemp(d.Path, ".req-*")
+	tmp, err := os.CreateTemp(d.AppDir(), ".req-*")
 	if err != nil {
 		return err
 	}
@@ -185,38 +196,38 @@ type Pending struct {
 	Err  error // not a valid request; remove it and carry on
 }
 
-// Pending lists requests, oldest first. Only regular files whose name matches
-// the expected pattern are read, and only up to a small size; the verb comes
-// from the file name and is checked against the whitelist.
+// Pending lists requests, oldest first. Every entry is reported so the caller
+// can clear it. Only regular files with the expected name are read, never
+// through a symlink and only up to a small size; the verb comes from the file
+// name and is checked against the whitelist.
 func (d Dir) Pending() ([]Pending, error) {
-	entries, err := os.ReadDir(d.RequestsDir())
+	fi, err := os.Lstat(d.RequestsDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	if !fi.IsDir() {
+		return nil, errors.New("control: requests is not a directory")
+	}
+	entries, err := os.ReadDir(d.RequestsDir())
+	if err != nil {
+		return nil, err
+	}
 	var out []Pending
 	for _, e := range entries {
 		p := Pending{Name: e.Name()}
-		path := filepath.Join(d.RequestsDir(), e.Name())
-		fi, err := os.Lstat(path)
-		switch {
-		case err != nil:
-			p.Err = err
-		case !fi.Mode().IsRegular():
-			p.Err = errors.New("not a regular file")
-		case fi.Size() > maxRequestLen:
-			p.Err = errors.New("too large")
-		case !requestName.MatchString(e.Name()):
+		if !requestName.MatchString(e.Name()) {
 			p.Err = errors.New("unexpected file name")
-		default:
+		} else if b, err := ReadRegular(filepath.Join(d.RequestsDir(), e.Name()), maxRequestLen); err != nil {
+			p.Err = err
+		} else {
 			p.Verb = Verb(strings.TrimSuffix(e.Name()[strings.IndexByte(e.Name(), '-')+1:], ".json"))
 			// The body is informational; a malformed one does not block the verb.
-			if b, err := os.ReadFile(path); err == nil {
-				_ = json.Unmarshal(b, &p.Req)
-			}
+			_ = json.Unmarshal(b, &p.Req)
 			p.Req.Verb = p.Verb
+			p.Req.RequestedBy = sanitize(p.Req.RequestedBy)
 		}
 		out = append(out, p)
 	}
@@ -224,22 +235,52 @@ func (d Dir) Pending() ([]Pending, error) {
 	return out, nil
 }
 
-// Remove deletes a handled request.
+// sanitize keeps printable ASCII only and caps the length, for text that
+// came from the app and ends up in logs.
+func sanitize(s string) string {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s) && len(b) < 64; i++ {
+		if s[i] >= 0x20 && s[i] < 0x7f {
+			b = append(b, s[i])
+		}
+	}
+	return string(b)
+}
+
+// ReadRegular reads a regular file without following a symlink, without
+// blocking on a FIFO, and never more than max bytes (a bigger file is an error).
+func ReadRegular(path string, max int64) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- caller-controlled path, hardened open
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	if fi.Size() > max {
+		return nil, errors.New("too large")
+	}
+	return io.ReadAll(io.LimitReader(f, max))
+}
+
+// Remove deletes a handled request entry, whatever it is (a file, a symlink
+// itself, or a whole directory tree; never following links).
 func (d Dir) Remove(name string) error {
-	if name != filepath.Base(name) {
+	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
 		return errors.New("control: bad request name")
 	}
-	err := os.Remove(filepath.Join(d.RequestsDir(), name))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	return os.RemoveAll(filepath.Join(d.RequestsDir(), name))
 }
 
 // ReadStatus reads status.json; a missing file is a zero idle Status.
 func (d Dir) ReadStatus() (Status, error) {
 	var s Status
-	b, err := os.ReadFile(d.StatusPath())
+	b, err := ReadRegular(d.StatusPath(), 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
 		return Status{State: StateIdle}, nil
 	}
@@ -271,7 +312,7 @@ func (d Dir) WriteSettings(s Settings) error {
 
 // ReadSettings reads settings.json, falling back to the defaults.
 func (d Dir) ReadSettings() Settings {
-	b, err := os.ReadFile(d.SettingsPath())
+	b, err := ReadRegular(d.SettingsPath(), 4096)
 	if err != nil {
 		return DefaultSettings()
 	}

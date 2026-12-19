@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"syscall"
 
 	"github.com/a-jay98/ledgerlens/internal/control"
 	"github.com/a-jay98/ledgerlens/internal/host"
@@ -19,7 +20,7 @@ func updaterLogger(l host.Layout, stdout io.Writer) (*slog.Logger, func(), error
 	if fi, err := os.Stat(path); err == nil && fi.Size() > maxLogBytes {
 		_ = os.Rename(path, path+".1")
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) // #nosec G302,G304 -- world-readable by design; fixed path
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o644) // #nosec G302,G304 -- world-readable by design; fixed path
 	if err != nil {
 		return nil, nil, err
 	}

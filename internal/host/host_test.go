@@ -94,7 +94,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	root := t.TempDir()
 	l := Layout{Root: filepath.Join(root, "opt"), StateDir: filepath.Join(root, "var"), BinPath: filepath.Join(root, "bin"), SystemdDir: filepath.Join(root, "systemd")}
-	for _, d := range []string{l.Root, l.StateDir, l.SnapshotsDir(), filepath.Join(l.ControlDir(), "requests")} {
+	for _, d := range []string{l.Root, l.StateDir, l.SnapshotsDir(), filepath.Join(l.ControlDir(), "requests"), filepath.Join(l.ControlDir(), "app")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -242,6 +242,56 @@ func TestUpdateSkips(t *testing.T) {
 	s, _ := g.ct.ReadStatus()
 	if s.History[len(s.History)-1].Result != "skipped" {
 		t.Errorf("history = %+v", s.History)
+	}
+	// Same number, different digest (replay with a forged tag) is refused too.
+	g.f.rel = rel("5", "c")
+	if err := g.u.Do(t.Context(), control.VerbUpdate); err != nil || len(g.r.calls) != 0 {
+		t.Fatalf("equal tag: %v %v", err, g.r.calls)
+	}
+}
+
+func TestHighWaterMarkSurvivesRollbackAndCoversFirstInstall(t *testing.T) {
+	g := newRig(t)
+	g.f.rel = rel("3", "a")
+	g.h.byImage[imageRef(g.f.rel)] = g.f.rel.Commit
+	_ = g.l.saveState(State{MaxTag: 9}) // fresh Current, but r9 was deployed once
+	if err := g.u.Do(t.Context(), control.VerbUpdate); err != nil || len(g.r.calls) != 0 {
+		t.Fatalf("%v %v", err, g.r.calls)
+	}
+}
+
+func TestScheduledNoopAddsNoHistory(t *testing.T) {
+	g := newRig(t)
+	cur := rel("5", "a")
+	g.deployed(t, cur)
+	g.f.rel = cur
+	for range 3 {
+		if err := g.u.update(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, _ := g.ct.ReadStatus(); len(s.History) != 0 || s.LastCheck.IsZero() {
+		t.Errorf("status = %+v", s)
+	}
+}
+
+func TestDockerFailureIsNotMarkedBad(t *testing.T) {
+	g := newRig(t)
+	cur, next := rel("1", "a"), rel("2", "b")
+	g.deployed(t, cur)
+	g.h.byImage[imageRef(cur)] = cur.Commit
+	g.f.rel = next
+	g.r.fail = func(c Cmd) error {
+		if strings.Contains(c.String(), " up -d") && strings.Contains(getEnv(g.l.EnvFile(), "LEDGERLENS_IMAGE"), next.Digest) {
+			return errors.New("docker daemon unavailable")
+		}
+		return nil
+	}
+	if err := g.u.Do(t.Context(), control.VerbUpdate); err == nil {
+		t.Fatal("expected error")
+	}
+	if g.state(t).IsBad(next.Digest) {
+		t.Error("transient failure marked bad")
 	}
 }
 
@@ -470,6 +520,12 @@ func TestInstallRequiresSecretAndValidHost(t *testing.T) {
 	if err := in.Install(t.Context(), InstallOptions{Host: "h.test", OIDCIssuer: "http://plain"}); err == nil {
 		t.Error("http issuer accepted")
 	}
+	if err := in.Install(t.Context(), InstallOptions{Host: "h.test\nX=1"}); err == nil {
+		t.Error("newline host accepted")
+	}
+	if err := in.Install(t.Context(), InstallOptions{Host: "h.test", OIDCClientID: "a\nB=1", OIDCClientSecret: "x"}); err == nil {
+		t.Error("newline client id accepted")
+	}
 }
 
 func TestHTTPFetcherAndHealth(t *testing.T) {
@@ -497,5 +553,40 @@ func TestHTTPFetcherAndHealth(t *testing.T) {
 	}
 	if _, err := (HTTPHealth{URL: srv.URL + "/nope"}).Commit(t.Context()); err == nil {
 		t.Error("404 healthy")
+	}
+}
+
+func TestSignedReleaseJSON(t *testing.T) {
+	good := `{"tag":"r7","commit":"` + strings.Repeat("a", 40) + `","image":"` + ImageRepo + `","digest":"sha256:` + strings.Repeat("b", 64) + `"}`
+	hasBundle := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/release.json":
+			_, _ = io.WriteString(w, good)
+		case r.URL.Path == "/release.json.bundle" && hasBundle:
+			_, _ = io.WriteString(w, "{}")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	run := &fakeRunner{}
+	f := HTTPFetcher{URL: srv.URL + "/release.json", Runner: run}
+	if _, err := f.Latest(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c := run.calls[0]
+	for _, want := range []string{"cosign verify-blob --bundle", "--certificate-identity " + CertIdentity, "--certificate-oidc-issuer " + CertOIDCIssuer} {
+		if !strings.Contains(c, want) {
+			t.Errorf("%q missing %q", c, want)
+		}
+	}
+	run.fail = func(Cmd) error { return errors.New("bad sig") }
+	if _, err := f.Latest(t.Context()); err == nil {
+		t.Error("bad signature accepted")
+	}
+	run.fail, hasBundle = nil, false
+	if _, err := f.Latest(t.Context()); err == nil {
+		t.Error("unsigned release accepted")
 	}
 }
