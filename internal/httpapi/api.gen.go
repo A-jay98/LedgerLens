@@ -24,12 +24,15 @@ const ServerUrlApi = "/api"
 
 // Defines values for HealthStatus.
 const (
-	HealthStatusOk HealthStatus = "ok"
+	HealthStatusDegraded HealthStatus = "degraded"
+	HealthStatusOk       HealthStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the HealthStatus enum.
 func (e HealthStatus) Valid() bool {
 	switch e {
+	case HealthStatusDegraded:
+		return true
 	case HealthStatusOk:
 		return true
 	default:
@@ -39,19 +42,51 @@ func (e HealthStatus) Valid() bool {
 
 // Health defines model for Health.
 type Health struct {
-	Commit string       `json:"commit"`
-	Status HealthStatus `json:"status"`
+	// BuiltAt RFC 3339, empty when unknown.
+	BuiltAt string `json:"builtAt"`
+
+	// Checks Per dependency, `ok` or `unavailable` (details go to the server log).
+	Checks map[string]string `json:"checks"`
+	Commit string            `json:"commit"`
+	Status HealthStatus      `json:"status"`
 
 	// Version Release tag (r<N>) or `dev`.
+	//
+	// Example: r12
 	Version string `json:"version"`
 }
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// Problem RFC 9457 problem details.
+type Problem struct {
+	// Code Stable machine-readable error code.
+	//
+	// Example: not_found
+	Code string `json:"code"`
+
+	// Detail Human-readable explanation of this occurrence.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance Request id of this occurrence (also in X-Request-Id).
+	Instance *string `json:"instance,omitempty"`
+
+	// Status Example: 404
+	Status int `json:"status"`
+
+	// Title Example: Not Found
+	Title string `json:"title"`
+
+	// Type Problem type URI; `about:blank` when the status says it all.
+	//
+	// Example: about:blank
+	Type string `json:"type"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetHealth Liveness and build info
+	// GetHealth Liveness and readiness of the server and its database
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
 }
@@ -59,7 +94,7 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
 
-// GetHealth Liveness and build info
+// GetHealth Liveness and readiness of the server and its database
 // (GET /health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -209,6 +244,8 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	return r
 }
 
+type ProblemApplicationProblemPlusJSONResponse Problem
+
 type GetHealthRequestObject struct {
 }
 
@@ -230,9 +267,40 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type GetHealth503JSONResponse Health
+
+func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHealthdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetHealthdefaultApplicationProblemPlusJSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetHealth Liveness and build info
+	// GetHealth Liveness and readiness of the server and its database
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
 }
@@ -308,16 +376,23 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"ZJNfbxM7EMW/ymjufWh1czeBghD7hqpSKlUIlfJEIq2zPt11u/6DPZsoqvLdkZ20CeQpjnc8c+Y3Z565",
-	"9TZ4ByeJ62dObQ+ryvEL1CB9PoXoA6IYlPvWW2skn2QTwDUnicZ1vJ1wEiVjCYIbLdc/2T/xYnIauEJM",
-	"xrscqZHaaIKUv3yHASqBRHV0FufjbHbRfi0/OCcfqdFYNRWfpNxOOOLXaCJ0LrsXcig0eZF9UOOXj2iF",
-	"t/mtcQ/+VMyldxJVK7SErAFH0oNuoTvEW7hECXGFSMppMpJojSWpECq60kZIepPowQyY5Gdu7uLoqLHq",
-	"CdTBNSSeIjo4RCUoma/9ccb7TcD3Ioay4FTN3dxdxehjIhVBd58v6eO79x8oRL8cYEn7drR5jnTWqBAG",
-	"06rcx3T//b/H5F1zTmsjPam5S6KWA8iqtjcO/0coXS6a1ms01TwzEyNDRnXU86dvN0dYa55Vb6pZHqkP",
-	"cCoYrvmimlUXPOGgpC9mmPavVuogp5x/JGhabgqE3iehMWgliJmRRms0aN1D+kyGHNYU9y5plQWNIfsh",
-	"O7T0e6O55mvI3r7ZFyl4l3bmfTub7TzsBK5IOUaVER22IJ/+jXjgmv+ZHtZkut+R6b5CMdCfDd33eBml",
-	"SUVgjkmjtSpuMk+zgkNKZdDL0QyaigMnLKpLxcCbJLC8KMl3qfL9M49x4JqnmfR28Rr/N9GdtKP0FqK0",
-	"EpVROWXL6uxKbBfb3wEAAP//",
+	"vFZfb9s2EP8qB24PCebIbpxiqPsUFP0ToCiCdgMGzMF0Es8Sa+qokic7RuDvPpByHDtWNuxlLwlF3p/f",
+	"3f3uzg+qdE3rmFiCmj0oT6F1HCh93HpXWGrisXQsxBKP2LbWlCjG8bjtJX75HhzHt1DW1GA8/expoWbq",
+	"p/GT/XH/GsaPdrfb7UhpCqU3bTSnZuq9987D2dcP7+DN1etfYecAtCu7hljOMxWVdpaio0+EVup4ar1r",
+	"yYvpwRedsXKdEB+7iLan0+mbEVDTygbWNTF0vGS35kyNlGxaUjMVxBuu1HakyprKZbKJWptoBe3tka8T",
+	"lWOPt+RBU0usicvNCHK3zMF5yDvGFRqLhaUczjQJGhugciAOpCYI5Ffkwbrq/ACZK75TKQmZaxojgwiC",
+	"oHQJHHHXqNmfyi1VBFZ51KTV3UCgK/LB9IV8ljKyhIFAsIIzP+8mk2n5Jf2j8xSIplUeEdI9Nq2NVv2r",
+	"y9NcbkfK04/OeNIR0Q7jk+N9RKN9+fbpvxuI/4CgpzU+5k+f24jxmCal03Sq/01iTaDBsjZMF55QpwtK",
+	"9Iw6x9Gyk78WrmM9xJ/e96mTT12DfGD7vrXIqa/ALUBqE8CVZec9cUmDzDQcBLmkoYr96CgIGD1gC87Q",
+	"BgeG4Y+LneDFjT4fdHHAo8doryZXe0HDQhX5KClGLB0Jqi9O4MNLaekvngPflRTiK/z+9eYt5Fi4TmaF",
+	"RV7mfbem3kjAIOAmgBFAa49LcqD1r0RMr48RjJ54mchxSrxtSv3CnaJ/51g8lgIFyZp2SD+Trsh/Jg6P",
+	"DY2swUiANRWAbZvBe22kr9LCWBpFNZ6z7xjyBpcEFXEeh4Knipg8CiXLH92hxd82LX1LYFL2QjbnOaeB",
+	"GgA9wYtDNcBZ/tJUz89hbaQGnEeuDTZFHtOUZ3Pep3CmDmK+vr05aPGZmmSvskkkgGuJsTVqpqbZJJvG",
+	"1kSpE9fG9X6qVzQww2+dtaSh2KQ01C4IdK1GiZlYxL+0Ir/Z3b0FBHZ8cXl/D8hhTR68szbMOSr73Wwr",
+	"sFxmcDmZgGO7eeKZRsEiCvSqYV+8fgfNucawc9eYyvf9m0oZR5iGEr03qRgqhdxL3Gg1Ux9JdttrdLx4",
+	"LyeTf1i6/23Z7jwM7Nr+ZZPFWryeTP8Hj9cHaxBMAO3WHPdH6uekHW8Lqg3rgxxm/RRdYGflJef7/B38",
+	"uhip0DUN+k0kpFkRU+jLF6lr0lcajvS8Lx9rHgmNVUi7ahOEGnWXourF4/2D6rxVMzWORN7e7eUfBnOd",
+	"HPS0aEgwuolDi7FJw6l3sb3b/h0AAP//",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
