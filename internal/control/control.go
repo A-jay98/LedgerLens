@@ -211,7 +211,7 @@ func (d Dir) Pending() ([]Pending, error) {
 	if !fi.IsDir() {
 		return nil, errors.New("control: requests is not a directory")
 	}
-	entries, err := os.ReadDir(d.RequestsDir())
+	entries, err := os.ReadDir(d.RequestsDir()) // #nosec G304 -- fixed path under the control dir
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func sanitize(s string) string {
 
 // ReadRegular reads a regular file without following a symlink, without
 // blocking on a FIFO, and never more than max bytes (a bigger file is an error).
-func ReadRegular(path string, max int64) ([]byte, error) {
+func ReadRegular(path string, limit int64) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // #nosec G304 -- caller-controlled path, hardened open
 	if err != nil {
 		return nil, err
@@ -262,10 +262,10 @@ func ReadRegular(path string, max int64) ([]byte, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, errors.New("not a regular file")
 	}
-	if fi.Size() > max {
+	if fi.Size() > limit {
 		return nil, errors.New("too large")
 	}
-	return io.ReadAll(io.LimitReader(f, max))
+	return io.ReadAll(io.LimitReader(f, limit))
 }
 
 // Remove deletes a handled request entry, whatever it is (a file, a symlink

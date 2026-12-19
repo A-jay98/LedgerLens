@@ -170,7 +170,7 @@ func (in *Installer) Install(ctx context.Context, o InstallOptions) error {
 		{"ledgerlens-updater.path.tmpl", filepath.Join(l.SystemdDir, "ledgerlens-updater.path")},
 	}
 	for _, f := range files {
-		if err := os.MkdirAll(filepath.Dir(f.dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(f.dst), 0o755); err != nil { //nolint:gosec // world-readable systemd/nginx dirs
 			return err
 		}
 		if err := renderTemplate(f.tmpl, f.dst, data); err != nil {
@@ -248,7 +248,7 @@ func installBinary(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil { //nolint:gosec // /usr/local/bin
 		return err
 	}
 	return control.WriteFileAtomic(dst, b, 0o755)
