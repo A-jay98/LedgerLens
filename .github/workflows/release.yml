@@ -77,6 +77,8 @@ jobs:
         run: |
           jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" --arg image "$IMAGE" --arg digest "$DIGEST" \
             '{tag: $tag, commit: $commit, image: $image, digest: $digest}' > dist/release.json
+          # The image signature covers the digest only; sign release.json too so tag and commit are authentic.
+          nix develop -c cosign sign-blob --yes --bundle dist/release.json.bundle dist/release.json
           # A re-run of the same workflow run reuses the tag: replace the release.
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/* \
