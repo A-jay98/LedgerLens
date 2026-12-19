@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { Onboarding } from '../routes/Onboarding'
 import { useMe } from '../session'
 import { Icon, type IconName } from './Icon'
 import { Wordmark } from './Logo'
@@ -82,7 +83,7 @@ export function AppShell() {
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          <Outlet />
+          {me && me.onboarding !== 'none' ? <Onboarding me={me} /> : <Outlet />}
         </main>
       </div>
 
