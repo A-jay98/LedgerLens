@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
@@ -23,18 +24,39 @@ type Deps struct {
 // feature area.
 type Server struct {
 	checks map[string]Pinger
+	now    func() time.Time
+
+	mu       sync.Mutex
+	cachedAt time.Time
+	cached   Health
 }
 
 var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer returns the API implementation.
-func NewServer(d Deps) *Server { return &Server{checks: d.Checks} }
+func NewServer(d Deps) *Server { return &Server{checks: d.Checks, now: time.Now} }
 
 // healthTimeout bounds each dependency probe; the updater polls often.
 const healthTimeout = 2 * time.Second
 
+// healthTTL bounds how often the unauthenticated endpoint can make the
+// server probe its dependencies (database queries, a disk write).
+const healthTTL = 3 * time.Second
+
 // GetHealth reports the build and whether every dependency answers.
 func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHealthResponseObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cachedAt.IsZero() || s.now().Sub(s.cachedAt) >= healthTTL {
+		s.cached, s.cachedAt = s.probe(ctx), s.now()
+	}
+	if s.cached.Status != HealthStatusOk {
+		return GetHealth503JSONResponse(s.cached), nil
+	}
+	return GetHealth200JSONResponse(s.cached), nil
+}
+
+func (s *Server) probe(ctx context.Context) Health {
 	bi := buildinfo.Get()
 	h := Health{
 		Status:  HealthStatusOk,
@@ -56,8 +78,5 @@ func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHe
 		}
 		h.Checks[name] = "ok"
 	}
-	if h.Status != HealthStatusOk {
-		return GetHealth503JSONResponse(h), nil
-	}
-	return GetHealth200JSONResponse(h), nil
+	return h
 }

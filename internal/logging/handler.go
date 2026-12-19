@@ -5,6 +5,7 @@
 package logging
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -77,6 +78,7 @@ func (h *handler) Handle(ctx context.Context, r slog.Record) error {
 	if info := reqctx.From(ctx); info != nil {
 		requestID, userID = info.RequestID, info.UserID
 	}
+	r.Message = cleanText(r.Message)
 	attrs := h.attrsJSON(r)
 	if r.Time.IsZero() {
 		r.Time = time.Now()
@@ -168,7 +170,8 @@ func (h *handler) attrsJSON(r slog.Record) []byte {
 	if err != nil {
 		b, _ = json.Marshal(map[string]string{"!marshal_error": err.Error()})
 	}
-	return b
+	// jsonb rejects the escape \u0000, which json.Marshal emits for NUL.
+	return bytes.ReplaceAll(b, []byte(`\u0000`), []byte(`\ufffd`))
 }
 
 func addAttr(m map[string]any, a slog.Attr) {
@@ -225,6 +228,13 @@ func pruneEmpty(m map[string]any) {
 			}
 		}
 	}
+}
+
+// cleanText makes s storable in Postgres text: valid UTF-8, no NUL. Log
+// content can embed client input (paths, headers), and one bad line must not
+// fail the batch insert that carries its neighbours.
+func cleanText(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 }
 
 // LevelName is the lower-case name of l ("debug", "info", "warn", "error").

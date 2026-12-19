@@ -10,12 +10,12 @@ Environment only; everything else is a runtime setting (admin panel). Secrets ac
 |---|---|---|
 | `LEDGERLENS_DATABASE_URL[_FILE]` | yes | libpq string or URL. The only variable `migrate` reads. |
 | `LEDGERLENS_PUBLIC_URL` | yes | Origin users reach the app at; CSRF check and OIDC redirect. |
-| `LEDGERLENS_SECRET_KEY_FILE` | yes | ≥ 32 bytes of key material; HKDF-derived keys for secret settings and blobs. |
+| `LEDGERLENS_SECRET_KEY_FILE` | yes | ≥ 32 characters, generate with `head -c 32 /dev/urandom \| base64`; surrounding whitespace is trimmed; HKDF-derived keys for secret settings and blobs. |
 | `LEDGERLENS_LISTEN` | no | Default `:8087`. |
 | `LEDGERLENS_DATA_DIR` | no | Default `.data`; the image sets `/data`. Blobs live in `<dir>/blobs`. |
 | `LEDGERLENS_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET[_FILE]` | all or none | Read now, used by auth (m0-3). |
 | `LEDGERLENS_LOG_LEVEL` | no | Until the `log.level` setting loads. |
-| `LEDGERLENS_TRUSTED_PROXIES` | no | CIDRs/IPs whose `X-Forwarded-For` is believed. Default loopback + `172.16.0.0/12`; `none` trusts nobody. |
+| `LEDGERLENS_TRUSTED_PROXIES` | no | CIDRs/IPs whose `X-Forwarded-For` is believed. Default loopback + `172.16.0.0/12`; `none` trusts nobody. Any container on a trusted range can set the client IP, so keep untrusted containers off the Docker network that reaches the app. |
 
 ## Pieces
 
@@ -25,6 +25,7 @@ Environment only; everything else is a runtime setting (admin panel). Secrets ac
 - `jobs`: River client in-process; daily retention job prunes `app_log`, `access_log`, `audit_event`. Features add workers, queues, periodic jobs and sweepers through `jobs.Deps`.
 - `audit`: `audit.Record` writes `audit_event` in the caller's transaction; `AccessWriter` batches `access_log`.
 - `blob`: content-addressed (SHA-256 of plaintext) store, AES-256-GCM chunked (STREAM) at rest, per-file HKDF key. Reads verify the hash, so truncation and tampering fail.
+- `/api/health` is public and its probes (DB, schema, an encrypted write/read/delete in the data dir) are cached for 3 s. Shutdown drains HTTP first, then jobs.
 - `httpapi`: request id → recover → real IP → access log → CSRF origin check → body cap → OpenAPI validation. Errors are `application/problem+json` with a stable `code`.
 - Backups are deferred (AJ's own solution); the `jobs` and settings seams are where it plugs in.
 

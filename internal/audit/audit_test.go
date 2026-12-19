@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,5 +86,22 @@ func TestWithActorWinsOverStaleSession(t *testing.T) {
 	}
 	if actor != b || session != nil {
 		t.Fatalf("actor %v session %v, want %v and none", actor, session, b)
+	}
+}
+
+func TestAccessWriterSurvivesHostileClientValues(t *testing.T) {
+	pool := testdb.New(t)
+	w := NewAccessWriter(pool, 16)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { w.Run(ctx); close(done) }()
+	user := uuid.New()
+	for _, path := range []string{"/a\x00b", "/bad\xffutf8", "/" + strings.Repeat("é", 400), "/fine"} {
+		w.Log(Access{Time: time.Now(), Method: "GET", Route: "/api/*", Path: path, Status: 404, Request: reqctx.Info{RequestID: "r", UserID: user, UserAgent: "ua\x00"}})
+	}
+	cancel()
+	<-done
+	if w.Written() != 4 || w.Dropped() != 0 {
+		t.Fatalf("written %d dropped %d: one hostile value must not sink the batch", w.Written(), w.Dropped())
 	}
 }
