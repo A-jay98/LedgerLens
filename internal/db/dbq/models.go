@@ -37,6 +37,19 @@ type AppLog struct {
 	UserID    *uuid.UUID
 }
 
+type AppUser struct {
+	ID          uuid.UUID
+	DisplayName string
+	Email       string
+	AvatarUrl   string
+	Status      string
+	IsAdmin     bool
+	Theme       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	LastLoginAt *time.Time
+}
+
 type AuditEvent struct {
 	ID          int64
 	Time        time.Time
@@ -50,6 +63,71 @@ type AuditEvent struct {
 	RequestID   *string
 	SessionID   *uuid.UUID
 	Ip          *netip.Addr
+}
+
+type AuthCeremony struct {
+	StateHash    []byte
+	Nonce        string
+	CodeVerifier string
+	Next         string
+	ExpiresAt    time.Time
+}
+
+type DeviceToken struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	TokenHash   []byte
+	Scopes      []string
+	CreatedAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
+type Household struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	CreatedBy *uuid.UUID
+}
+
+type IdentityLink struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Provider   string
+	Subject    string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
+type Membership struct {
+	UserID      uuid.UUID
+	HouseholdID uuid.UUID
+	Role        string
+	CreatedAt   time.Time
+}
+
+type Person struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	UserID      *uuid.UUID
+	DisplayName string
+	CreatedAt   time.Time
+}
+
+type Session struct {
+	ID             uuid.UUID
+	TokenHash      []byte
+	UserID         uuid.UUID
+	CreatedAt      time.Time
+	LastSeenAt     time.Time
+	ExpiresAt      time.Time
+	RevokedAt      *time.Time
+	AdminCheckedAt time.Time
+	IDToken        []byte
+	Ip             *netip.Addr
+	UserAgent      string
 }
 
 type Setting struct {
