@@ -40,8 +40,8 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			Verifier: host.CosignVerifier{Runner: runner}, Health: host.HTTPHealth{}, Log: log,
 		}
 	}
-	rest := args[1:]
-	switch args[0] {
+	rest := args[1:] // #nosec G602 -- len(args) > 0 checked above
+	switch args[0] { // #nosec G602
 	case "install":
 		return hostInstall(ctx, l, runner, newUpdater, rest, stdin, stdout)
 	case "update", "rollback", "restart", "updater":
@@ -54,10 +54,10 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 		defer closeLog()
 		u := newUpdater(log)
-		if args[0] == "updater" {
+		if args[0] == "updater" { // #nosec G602
 			return u.Run(ctx)
 		}
-		return u.Do(ctx, control.Verb(args[0]))
+		return u.Do(ctx, control.Verb(args[0])) // #nosec G602
 	case "status":
 		return hostStatus(ctx, l, stdout)
 	case "logs":
@@ -90,12 +90,12 @@ func hostInstall(ctx context.Context, l host.Layout, runner host.Runner, newUpda
 	switch secretFile {
 	case "":
 		if _, err := os.Stat(filepath.Join(l.SecretsDir(), "oidc-client-secret")); err != nil {
-			fmt.Fprint(os.Stderr, "OIDC client secret: ")
-			if restore := hideInput(); restore != nil {
+			_, _ = fmt.Fprint(os.Stderr, "OIDC client secret: ")
+			if restore := hideInput(ctx); restore != nil {
 				defer restore()
 			}
 			s, err := host.ReadSecretLine(stdin)
-			fmt.Fprintln(os.Stderr)
+			_, _ = fmt.Fprintln(os.Stderr)
 			if err != nil {
 				return err
 			}
@@ -108,7 +108,7 @@ func hostInstall(ctx context.Context, l host.Layout, runner host.Runner, newUpda
 		}
 		o.OIDCClientSecret = s
 	default:
-		b, err := os.ReadFile(secretFile)
+		b, err := os.ReadFile(secretFile) // #nosec G304 -- operator-supplied path, run as root by the operator
 		if err != nil {
 			return err
 		}
@@ -140,18 +140,19 @@ func hostStatus(ctx context.Context, l host.Layout, w io.Writer) error {
 		}
 		return fmt.Sprintf("%s (%.19s)", r.Tag, r.Digest)
 	}
-	fmt.Fprintf(w, "state:     %s\ncurrent:   %s\nprevious:  %s\navailable: %s\nlast check: %s\n",
+	p := func(format string, a ...any) { _, _ = fmt.Fprintf(w, format, a...) }
+	p("state:     %s\ncurrent:   %s\nprevious:  %s\navailable: %s\nlast check: %s\n",
 		st.State, rel(st.Current), rel(st.Previous), rel(st.Available), st.LastCheck.Format("2006-01-02 15:04 MST"))
 	if st.Message != "" {
-		fmt.Fprintf(w, "message:   %s\n", st.Message)
+		p("message:   %s\n", st.Message)
 	}
 	if commit, err := (host.HTTPHealth{}).Commit(ctx); err != nil {
-		fmt.Fprintf(w, "health:    DOWN (%v)\n", err)
+		p("health:    DOWN (%v)\n", err)
 	} else {
-		fmt.Fprintf(w, "health:    ok (commit %.12s)\n", commit)
+		p("health:    ok (commit %.12s)\n", commit)
 	}
 	for _, e := range st.History {
-		fmt.Fprintf(w, "  %s %-8s %-4s %-7s %s\n", e.At.Local().Format("2006-01-02 15:04"), e.Action, e.Tag, e.Result, e.Message)
+		p("  %s %-8s %-4s %-7s %s\n", e.At.Local().Format("2006-01-02 15:04"), e.Action, e.Tag, e.Result, e.Message)
 	}
 	return nil
 }

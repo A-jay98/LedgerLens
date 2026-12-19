@@ -389,7 +389,7 @@ func (u *Updater) snapshot(ctx context.Context, tag string) (err error) {
 	name := fmt.Sprintf("pre-%s-%s.dump", tag, u.now().UTC().Format("20060102T150405Z"))
 	final := filepath.Join(u.Layout.SnapshotsDir(), name)
 	part := final + ".part"
-	f, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- snapshot path under the state dir
 	if err != nil {
 		return err
 	}

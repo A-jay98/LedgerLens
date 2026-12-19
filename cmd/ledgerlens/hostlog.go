@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -29,14 +30,14 @@ func updaterLogger(l host.Layout, stdout io.Writer) (*slog.Logger, func(), error
 
 // hideInput turns terminal echo off while a secret is typed and returns the
 // function that restores it; nil when stdin is not a terminal.
-func hideInput() func() {
-	off := exec.Command("stty", "-echo") // #nosec G204 -- fixed argv
+func hideInput(ctx context.Context) func() {
+	off := exec.CommandContext(ctx, "stty", "-echo") // #nosec G204 -- fixed argv
 	off.Stdin = os.Stdin
 	if off.Run() != nil {
 		return nil
 	}
 	return func() {
-		on := exec.Command("stty", "echo") // #nosec G204 -- fixed argv
+		on := exec.CommandContext(context.WithoutCancel(ctx), "stty", "echo") // #nosec G204 -- fixed argv
 		on.Stdin = os.Stdin
 		_ = on.Run()
 	}
