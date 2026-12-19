@@ -12,8 +12,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Liveness and build info
-         * @description Used by the host updater to decide whether a new release came up.
+         * Liveness and readiness of the server and its database
+         * @description Polled by the host updater after every update; a non-2xx answer rolls
+         *     the release back. 200 only when the database answers and its schema
+         *     has every migration this build carries.
          */
         get: operations["getHealth"];
         put?: never;
@@ -30,13 +32,53 @@ export interface components {
     schemas: {
         Health: {
             /** @enum {string} */
-            status: "ok";
-            /** @description Release tag (r<N>) or `dev`. */
+            status: "ok" | "degraded";
+            /**
+             * @description Release tag (r<N>) or `dev`.
+             * @example r12
+             */
             version: string;
             commit: string;
+            /** @description RFC 3339, empty when unknown. */
+            builtAt: string;
+            /** @description Per dependency, `ok` or `unavailable` (details go to the server log). */
+            checks: {
+                [key: string]: string;
+            };
+        };
+        /** @description RFC 9457 problem details. */
+        Problem: {
+            /**
+             * @description Problem type URI; `about:blank` when the status says it all.
+             * @example about:blank
+             */
+            type: string;
+            /** @example Not Found */
+            title: string;
+            /** @example 404 */
+            status: number;
+            /** @description Human-readable explanation of this occurrence. */
+            detail?: string;
+            /** @description Request id of this occurrence (also in X-Request-Id). */
+            instance?: string;
+            /**
+             * @description Stable machine-readable error code.
+             * @example not_found
+             */
+            code: string;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Error (RFC 9457 problem document). */
+        Problem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -53,7 +95,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The server is up. */
+            /** @description Healthy. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -62,6 +104,16 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            /** @description A dependency is down or the schema is behind this build. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            default: components["responses"]["Problem"];
         };
     };
 }
