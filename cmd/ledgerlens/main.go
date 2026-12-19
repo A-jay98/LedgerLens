@@ -46,13 +46,16 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		return errors.New("missing command")
 	}
 	switch args[0] {
-	case "serve", "migrate":
+	case "serve":
 		cfg, err := config.Load()
 		if err != nil {
 			return err
 		}
-		if args[0] == "serve" {
-			return app.Serve(ctx, cfg)
+		return app.Serve(ctx, cfg)
+	case "migrate":
+		cfg, err := config.LoadMigrate()
+		if err != nil {
+			return err
 		}
 		return app.Migrate(ctx, cfg)
 	case "version":

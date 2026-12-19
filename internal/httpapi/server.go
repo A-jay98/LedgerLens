@@ -1,0 +1,82 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/a-jay98/ledgerlens/internal/buildinfo"
+)
+
+// Pinger is a dependency the health check probes, e.g. the database pool.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Deps are the services the API is built on. Each feature adds its own.
+type Deps struct {
+	// Checks are probed by /api/health, keyed by the name reported to the client.
+	Checks map[string]Pinger
+}
+
+// Server implements StrictServerInterface. Handlers live in one file per
+// feature area.
+type Server struct {
+	checks map[string]Pinger
+	now    func() time.Time
+
+	mu       sync.Mutex
+	cachedAt time.Time
+	cached   Health
+}
+
+var _ StrictServerInterface = (*Server)(nil)
+
+// NewServer returns the API implementation.
+func NewServer(d Deps) *Server { return &Server{checks: d.Checks, now: time.Now} }
+
+// healthTimeout bounds each dependency probe; the updater polls often.
+const healthTimeout = 2 * time.Second
+
+// healthTTL bounds how often the unauthenticated endpoint can make the
+// server probe its dependencies (database queries, a disk write).
+const healthTTL = 3 * time.Second
+
+// GetHealth reports the build and whether every dependency answers.
+func (s *Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHealthResponseObject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cachedAt.IsZero() || s.now().Sub(s.cachedAt) >= healthTTL {
+		s.cached, s.cachedAt = s.probe(ctx), s.now()
+	}
+	if s.cached.Status != HealthStatusOk {
+		return GetHealth503JSONResponse(s.cached), nil
+	}
+	return GetHealth200JSONResponse(s.cached), nil
+}
+
+func (s *Server) probe(ctx context.Context) Health {
+	bi := buildinfo.Get()
+	h := Health{
+		Status:  HealthStatusOk,
+		Version: bi.Version,
+		Commit:  bi.Commit,
+		BuiltAt: bi.BuiltAt,
+		Checks:  make(map[string]string, len(s.checks)),
+	}
+	for name, p := range s.checks {
+		pctx, cancel := context.WithTimeout(ctx, healthTimeout)
+		err := p.Ping(pctx)
+		cancel()
+		if err != nil {
+			// /api/health is public; the cause (paths, roles, SQL) stays in the log.
+			slog.WarnContext(ctx, "health check failed", "check", name, "err", err)
+			h.Status = HealthStatusDegraded
+			h.Checks[name] = "unavailable"
+			continue
+		}
+		h.Checks[name] = "ok"
+	}
+	return h
+}
