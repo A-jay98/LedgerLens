@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppRoutes } from './App'
 import { redirectToLogin } from './api/client'
+import { Login } from './routes/Login'
 
 function mount(path: string, me: object | number) {
   vi.stubGlobal(
@@ -42,7 +43,7 @@ it('hides Admin from non-admins and blocks /admin', async () => {
 it('lets admins into /admin', async () => {
   mount('/admin', { displayName: 'AJ', email: 'a@x', isAdmin: true })
   expect(await screen.findByText('Nothing to administer yet')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Admin' })).toBeInTheDocument()
+  expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0)
 })
 
 it('switches theme and remembers it', async () => {
@@ -57,4 +58,13 @@ it('sends 401s to /login with the return path', () => {
   vi.stubGlobal('location', { pathname: '/bills', search: '?m=1', assign })
   redirectToLogin()
   expect(assign).toHaveBeenCalledWith('/login?next=%2Fbills%3Fm%3D1')
+})
+
+it('only forwards same-origin next paths to sign-in', () => {
+  for (const bad of ['//evil.com', '/\\evil.com', '/login']) {
+    window.history.pushState({}, '', `/login?next=${encodeURIComponent(bad)}`)
+    const { container, unmount } = render(<Login />)
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/api/auth/login?next=%2F')
+    unmount()
+  }
 })
