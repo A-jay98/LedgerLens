@@ -1,0 +1,76 @@
+# Managed by `ledgerlens host install`; edits are overwritten.
+name: ledgerlens
+
+x-hardening: &hardening
+  user: "{{.UID}}:{{.UID}}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ledgerlens
+      POSTGRES_DB: ledgerlens
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerlens -d ledgerlens"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: ${LEDGERLENS_IMAGE:?run `ledgerlens host install`}
+    command: ["migrate"]
+    restart: "no"
+    env_file: [.env, secrets.env]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+    <<: *hardening
+
+  ledgerlens:
+    image: ${LEDGERLENS_IMAGE:?run `ledgerlens host install`}
+    command: ["serve"]
+    restart: unless-stopped
+    <<: *hardening
+    env_file: [.env, secrets.env]
+    environment:
+      LEDGERLENS_LISTEN: ":8087"
+      LEDGERLENS_SECRET_KEY_FILE: /run/secrets/secret_key
+      LEDGERLENS_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      LEDGERLENS_TRUSTED_PROXIES: "127.0.0.1/32,172.28.37.0/24"
+    secrets: [secret_key, oidc_client_secret]
+    ports:
+      - "127.0.0.1:8087:8087"
+    volumes:
+      - {{.StateDir}}/data:/data
+      - {{.StateDir}}/control:/control
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [backend, default]
+
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.28.37.0/24 }] # fixed so trusted proxies can be exact
+  backend:
+    internal: true # postgres has no route out
+
+volumes:
+  pgdata:
+
+secrets:
+  db_password:
+    file: {{.Root}}/secrets/db-password
+  secret_key:
+    file: {{.Root}}/secrets/secret-key
+  oidc_client_secret:
+    file: {{.Root}}/secrets/oidc-client-secret

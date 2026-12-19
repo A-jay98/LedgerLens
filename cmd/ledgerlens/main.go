@@ -26,6 +26,7 @@ const usage = `usage: ledgerlens <command>
 commands:
   serve     run the HTTP API and web app
   migrate   apply pending database migrations
+  host      install and update this host (run: ledgerlens host help)
   version   print the build
 `
 
@@ -58,6 +59,8 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			return err
 		}
 		return app.Migrate(ctx, cfg)
+	case "host":
+		return runHost(ctx, args[1:], os.Stdin, stdout)
 	case "version":
 		bi := buildinfo.Get()
 		_, err := fmt.Fprintf(stdout, "ledgerlens %s (%s, built %s)\n", bi.Version, bi.Commit, bi.BuiltAt)
