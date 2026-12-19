@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -52,6 +53,10 @@ func authCookie(svc *identity.Service, name, value string, expires time.Time) *h
 func SessionLoader(svc *identity.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasPrefix(r.URL.Path, ServerUrlApi+"/") {
+				next.ServeHTTP(w, r) // the SPA and its assets carry no session
+				return
+			}
 			var rc requestCookies
 			if c, err := r.Cookie(svc.SessionCookie); err == nil {
 				rc.session = c.Value

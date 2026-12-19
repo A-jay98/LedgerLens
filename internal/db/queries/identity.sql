@@ -147,3 +147,6 @@ UPDATE device_token SET last_used_at = now() WHERE id = $1;
 
 -- name: RevokeSessionByTokenHash :exec
 UPDATE session SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
+
+-- name: RevokeUserDeviceTokens :exec
+UPDATE device_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
