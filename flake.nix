@@ -104,7 +104,7 @@
             pnpmDeps = pkgs.fetchPnpmDeps {
               inherit (finalAttrs) pname version src;
               fetcherVersion = 5;
-              hash = "sha256-wfEgeLq/8UlZtov5MgjHHeNyGBvp+Fbz0CdL1MK2K0k=";
+              hash = "sha256-D2Qn+tQmYfdWolirHX5bu+oJeF/6Lpbgft4lUPSuzEU=";
             };
             buildPhase = "pnpm build";
             installPhase = "cp -r dist $out";
