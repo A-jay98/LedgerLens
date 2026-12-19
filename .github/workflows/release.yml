@@ -1,7 +1,6 @@
 # Every push to main becomes release r<run number>: a cosign-signed image on GHCR
-# and a GitHub Release with the digest and the CLI binaries. The host updater
-# (`ledgerlens host update`) verifies the signature against THIS workflow's
-# identity, so keep the file name and the main-branch trigger stable.
+# and a GitHub Release with the digest and the CLI binaries. Signatures name THIS
+# workflow's identity (docs/release.md), so keep the file name and main trigger stable.
 name: Release
 
 on:
@@ -75,10 +74,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" --arg image "$IMAGE" --arg digest "$DIGEST" \
-            '{tag: $tag, commit: $commit, image: $image, digest: $digest}' > dist/release.json
-          # The image signature covers the digest only; sign release.json too so tag and commit are authentic.
-          nix develop -c cosign sign-blob --yes --bundle dist/release.json.bundle dist/release.json
           # A re-run of the same workflow run reuses the tag: replace the release.
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/* \
