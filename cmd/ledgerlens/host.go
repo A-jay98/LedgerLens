@@ -40,8 +40,8 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			Verifier: host.CosignVerifier{Runner: runner}, Health: host.HTTPHealth{}, Log: log,
 		}
 	}
-	rest := args[1:] // #nosec G602 -- len(args) > 0 checked above
-	switch args[0] { // #nosec G602
+	cmd, rest := args[0], args[1:]
+	switch cmd {
 	case "install":
 		return hostInstall(ctx, l, runner, newUpdater, rest, stdin, stdout)
 	case "update", "rollback", "restart", "updater":
@@ -54,10 +54,10 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 		defer closeLog()
 		u := newUpdater(log)
-		if args[0] == "updater" { // #nosec G602
+		if cmd == "updater" {
 			return u.Run(ctx)
 		}
-		return u.Do(ctx, control.Verb(args[0])) // #nosec G602
+		return u.Do(ctx, control.Verb(cmd))
 	case "status":
 		return hostStatus(ctx, l, stdout)
 	case "logs":
@@ -69,7 +69,7 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return err
 	}
 	fmt.Fprint(os.Stderr, hostUsage)
-	return fmt.Errorf("unknown host command %q", args[0])
+	return fmt.Errorf("unknown host command %q", cmd)
 }
 
 func hostInstall(ctx context.Context, l host.Layout, runner host.Runner, newUpdater func(*slog.Logger) *host.Updater, args []string, stdin io.Reader, stdout io.Writer) error {
