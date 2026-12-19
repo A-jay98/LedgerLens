@@ -18,26 +18,78 @@ paths:
     get:
       operationId: getHealth
       tags: [system]
-      summary: Liveness and build info
-      description: Used by the host updater to decide whether a new release came up.
+      summary: Liveness and readiness of the server and its database
+      description: |
+        Polled by the host updater after every update; a non-2xx answer rolls
+        the release back. 200 only when the database answers and its schema
+        has every migration this build carries.
       responses:
         "200":
-          description: The server is up.
+          description: Healthy.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+        "503":
+          description: A dependency is down or the schema is behind this build.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
+  responses:
+    Problem:
+      description: Error (RFC 9457 problem document).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     Health:
       type: object
-      required: [status, version, commit]
+      required: [status, version, commit, builtAt, checks]
       properties:
         status:
           type: string
-          enum: [ok]
+          enum: [ok, degraded]
         version:
           type: string
           description: Release tag (r<N>) or `dev`.
+          example: r12
         commit:
           type: string
+        builtAt:
+          type: string
+          description: RFC 3339, empty when unknown.
+        checks:
+          type: object
+          description: Per dependency, `ok` or `unavailable` (details go to the server log).
+          additionalProperties:
+            type: string
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          description: Problem type URI; `about:blank` when the status says it all.
+          example: about:blank
+        title:
+          type: string
+          example: Not Found
+        status:
+          type: integer
+          example: 404
+        detail:
+          type: string
+          description: Human-readable explanation of this occurrence.
+        instance:
+          type: string
+          description: Request id of this occurrence (also in X-Request-Id).
+        code:
+          type: string
+          description: Stable machine-readable error code.
+          example: not_found
