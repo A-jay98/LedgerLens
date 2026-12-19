@@ -1,9 +1,11 @@
+import { isLoginPath } from '../api/client'
 import { Logo } from '../components/Logo'
 
 /** Landing for 401s. The OIDC redirect endpoint is added by m0-3. */
 export function Login() {
   const next = new URLSearchParams(window.location.search).get('next') ?? '/'
-  const safe = next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  // Same-origin paths only: not `//host`, `/\host`, control characters, or /login itself.
+  const safe = /^\/(?![/\\])/.test(next) && !/\p{Cc}/u.test(next) && !isLoginPath(next) ? next : '/'
   return (
     <main className="grid min-h-screen place-items-center p-6">
       <div className="w-full max-w-sm rounded-lg border border-border bg-surface p-8 text-center">

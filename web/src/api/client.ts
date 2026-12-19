@@ -4,8 +4,11 @@ import type { paths } from './schema'
 /** Where an unauthenticated visitor is sent (m0-3 serves the real sign-in). */
 export const LOGIN_PATH = '/login'
 
+export const isLoginPath = (path: string) =>
+  path === LOGIN_PATH || path.startsWith(`${LOGIN_PATH}/`) || path.startsWith(`${LOGIN_PATH}?`)
+
 export function redirectToLogin(here: Location = window.location) {
-  if (here.pathname.startsWith(LOGIN_PATH)) return
+  if (isLoginPath(here.pathname)) return
   const next = encodeURIComponent(here.pathname + here.search)
   window.location.assign(`${LOGIN_PATH}?next=${next}`)
 }

@@ -63,7 +63,11 @@ export function AppShell() {
         <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 md:hidden">
           <Wordmark />
           <nav aria-label="Secondary" className="flex gap-1">
-            {[...WORK, { to: '/profile', label: 'Profile', icon: 'user' as const }].map((i) => (
+            {[
+              ...WORK,
+              { to: '/profile', label: 'Profile', icon: 'user' as const },
+              ...(me?.isAdmin ? [{ to: '/admin', label: 'Admin', icon: 'cog' as const }] : []),
+            ].map((i) => (
               <NavLink
                 key={i.to}
                 to={i.to}
