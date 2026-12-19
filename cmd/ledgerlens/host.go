@@ -40,7 +40,7 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			Verifier: host.CosignVerifier{Runner: runner}, Health: host.HTTPHealth{}, Log: log,
 		}
 	}
-	cmd, rest := args[0], args[1:]
+	cmd, rest := args[0], args[1:] //nolint:gosec // len(args) > 0 checked above
 	switch cmd {
 	case "install":
 		return hostInstall(ctx, l, runner, newUpdater, rest, stdin, stdout)
