@@ -244,7 +244,7 @@ func installBinary(src, dst string) error {
 	if a, _ := filepath.EvalSymlinks(src); a == dst {
 		return nil
 	}
-	b, err := os.ReadFile(src)
+	b, err := os.ReadFile(src) // #nosec G304 -- operator-supplied binary path
 	if err != nil {
 		return err
 	}
