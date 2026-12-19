@@ -120,6 +120,9 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	}
 	srv := httpapi.NewHTTPServer(cfg.Listen, handler)
 
+	// Shutdown order: stop accepting and drain HTTP first, then drain jobs, so
+	// no in-flight request enqueues work into a stopping client.
+	httpStopped := make(chan struct{})
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return store.Run(gctx) })
 	g.Go(func() error {
@@ -128,6 +131,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 			return fmt.Errorf("start jobs: %w", err)
 		}
 		<-gctx.Done()
+		<-httpStopped
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(gctx), shutdownTimeout)
 		defer cancel()
 		if err := jobClient.Stop(sctx); err != nil {
@@ -151,6 +155,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	})
 	g.Go(func() error {
 		<-gctx.Done()
+		defer close(httpStopped)
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(gctx), shutdownTimeout)
 		defer cancel()
 		return srv.Shutdown(sctx)

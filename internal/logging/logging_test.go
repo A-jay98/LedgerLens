@@ -119,3 +119,19 @@ func TestFollowSetting(t *testing.T) {
 		t.Fatalf("level after reset = %v", level.Level())
 	}
 }
+
+func TestSinkSurvivesNULAndInvalidUTF8(t *testing.T) {
+	pool := testdb.New(t)
+	sink := NewSink(pool, 16)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { sink.Run(ctx); close(done) }()
+	log := New(&bytes.Buffer{}, slog.LevelInfo, sink)
+	log.Info("request rejected \x00 \xff", "path", "/a\x00b", "raw", "x\xfe")
+	log.Info("fine")
+	cancel()
+	<-done
+	if sink.Written() != 2 || sink.Dropped() != 0 {
+		t.Fatalf("written %d dropped %d", sink.Written(), sink.Dropped())
+	}
+}

@@ -141,3 +141,20 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+type countingPinger struct{ n *int }
+
+func (c countingPinger) Ping(context.Context) error { *c.n++; return nil }
+
+func TestHealthProbesAreCached(t *testing.T) {
+	var n int
+	h := handler(t, map[string]Pinger{"database": countingPinger{&n}}, nil)
+	for range 5 {
+		if rec := do(h, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/health", nil)); rec.Code != http.StatusOK {
+			t.Fatalf("got %d", rec.Code)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("dependency probed %d times for 5 requests, want 1", n)
+	}
+}

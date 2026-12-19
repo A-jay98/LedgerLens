@@ -4,8 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -70,8 +72,8 @@ func (w *AccessWriter) Log(a Access) {
 		UserID:      nonNil(a.Request.UserID),
 		SessionID:   nonNil(a.Request.SessionID),
 		HouseholdID: nonNil(a.Request.HouseholdID),
-		Method:      a.Method,
-		Route:       a.Route,
+		Method:      truncate(a.Method, 16),
+		Route:       truncate(a.Route, 512),
 		Path:        truncate(a.Path, 512),
 		Status:      int16(min(max(a.Status, 0), 999)),                                           //nolint:gosec // clamped
 		DurationMs:  int32(min(a.Duration.Milliseconds(), int64(24*time.Hour/time.Millisecond))), //nolint:gosec // clamped
@@ -141,9 +143,16 @@ func (w *AccessWriter) write(ctx context.Context, batch []dbq.InsertAccessLogPar
 	w.written.Add(uint64(n)) //nolint:gosec // row count
 }
 
+// truncate cuts s to at most n bytes on a rune boundary and makes it safe
+// for a Postgres text column (valid UTF-8, no NUL). Paths and user agents are
+// client-controlled; one bad value must not fail the whole batch insert.
 func truncate(s string, n int) string {
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 	if len(s) <= n {
 		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
 	return s[:n]
 }
