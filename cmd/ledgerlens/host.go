@@ -36,7 +36,7 @@ func runHost(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	runner := host.ExecRunner{}
 	newUpdater := func(log *slog.Logger) *host.Updater {
 		return &host.Updater{
-			Layout: l, Runner: runner, Fetcher: host.HTTPFetcher{},
+			Layout: l, Runner: runner, Fetcher: host.HTTPFetcher{Runner: runner},
 			Verifier: host.CosignVerifier{Runner: runner}, Health: host.HTTPHealth{}, Log: log,
 		}
 	}

@@ -15,7 +15,8 @@ import (
 type State struct {
 	Current  *control.Release `json:"current,omitempty"`
 	Previous *control.Release `json:"previous,omitempty"`
-	Bad      []string         `json:"bad,omitempty"` // digests that failed their health check
+	Bad      []string         `json:"bad,omitempty"`     // digests that failed their health check
+	MaxTag   int              `json:"max_tag,omitempty"` // highest release number ever deployed; never goes down
 }
 
 // IsBad reports whether digest failed a health check before.

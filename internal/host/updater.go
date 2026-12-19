@@ -73,7 +73,7 @@ func (u *Updater) Run(ctx context.Context) error {
 			continue
 		}
 		if p.Err != nil {
-			u.Log.Warn("ignoring bad request file", "file", p.Name, "err", p.Err)
+			u.Log.Warn("discarded bad request entry", "name", fmt.Sprintf("%.64q", p.Name), "err", p.Err)
 			continue
 		}
 		u.Log.Info("request", "verb", p.Verb, "by", p.Req.RequestedBy)
@@ -147,6 +147,14 @@ func (r *report) save() {
 	}
 }
 
+// finishQuiet records a no-op scheduled check without adding history, so the
+// 15-minute checks cannot push real events out of the history.
+func (r *report) finishQuiet(state State, msg string) {
+	r.sync(state)
+	r.st.Busy, r.st.Message, r.st.State = "", msg, control.StateIdle
+	r.save()
+}
+
 // finish records the outcome. result is ok|failed|skipped.
 func (r *report) finish(state State, action, tag, result, msg string) {
 	r.sync(state)
@@ -158,6 +166,22 @@ func (r *report) finish(state State, action, tag, result, msg string) {
 	r.st.AddEvent(control.Event{At: r.u.now().UTC(), Action: action, Tag: tag, Result: result, Message: msg})
 	r.save()
 	r.u.Log.Info(action, "tag", tag, "result", result, "msg", msg)
+}
+
+var errUnhealthy = errors.New("not healthy")
+
+func tagOf(r *control.Release) int {
+	if r == nil {
+		return 0
+	}
+	n, _ := tagNumber(r.Tag)
+	return n
+}
+
+// Reapply recreates the stack from the current compose.yaml and .env (after
+// `install` changed them) without changing the release.
+func (u *Updater) Reapply(ctx context.Context) error {
+	return u.compose(ctx, nil, "up", "-d", "--remove-orphans")
 }
 
 func (u *Updater) installed() error {
@@ -184,22 +208,25 @@ func (u *Updater) update(ctx context.Context, manual bool) error {
 		return fail("", fmt.Errorf("check for updates: %w", err))
 	}
 	r.st.LastCheck, r.st.Available = u.now().UTC(), &rel
-	if state.Current != nil && state.Current.Digest == rel.Digest {
-		r.finish(state, "update", rel.Tag, "skipped", "already up to date")
+	skip := func(msg string) error {
+		if manual {
+			r.finish(state, "update", rel.Tag, "skipped", msg)
+		} else {
+			r.finishQuiet(state, msg)
+		}
 		return nil
+	}
+	if state.Current != nil && state.Current.Digest == rel.Digest {
+		return skip("already up to date")
 	}
 	if state.IsBad(rel.Digest) && !manual {
-		r.finish(state, "update", rel.Tag, "skipped", "release previously failed its health check")
-		return nil
+		return skip("release previously failed its health check")
 	}
-	// Refuse downgrades: a replayed old (validly signed) release.json must not roll us back.
-	if state.Current != nil {
-		cur, ok1 := tagNumber(state.Current.Tag)
-		next, ok2 := tagNumber(rel.Tag)
-		if ok1 && ok2 && next < cur {
-			r.finish(state, "update", rel.Tag, "skipped", fmt.Sprintf("latest %s is older than current %s", rel.Tag, state.Current.Tag))
-			return nil
-		}
+	// Refuse downgrades and replays: the release number must beat everything
+	// deployed so far (the high-water mark also covers the first install after a wipe of Current).
+	next, _ := tagNumber(rel.Tag)
+	if floor := max(state.MaxTag, tagOf(state.Current)); next <= floor {
+		return skip(fmt.Sprintf("latest %s is not newer than r%d", rel.Tag, floor))
 	}
 	if err := u.Verifier.Verify(ctx, rel); err != nil {
 		return fail(rel.Tag, err)
@@ -215,11 +242,16 @@ func (u *Updater) update(ctx context.Context, manual bool) error {
 	}
 	if err := u.deploy(ctx, rel); err != nil {
 		u.revert(ctx, state)
-		state.markBad(rel.Digest)
-		_ = u.Layout.saveState(state)
+		// Only a release that came up wrong is condemned; a docker or network
+		// hiccup is retried at the next check.
+		if errors.Is(err, errUnhealthy) {
+			state.markBad(rel.Digest)
+			_ = u.Layout.saveState(state)
+		}
 		return fail(rel.Tag, fmt.Errorf("%s failed, restored previous: %w", rel.Tag, err))
 	}
 	state.Previous, state.Current = state.Current, &rel
+	state.MaxTag = max(state.MaxTag, next)
 	if err := u.Layout.saveState(state); err != nil {
 		return fail(rel.Tag, err)
 	}
@@ -332,7 +364,7 @@ func (u *Updater) waitHealthy(ctx context.Context, wantCommit string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("not healthy within %s: %w", timeout, last)
+			return fmt.Errorf("%w within %s: %w", errUnhealthy, timeout, last)
 		case <-time.After(every):
 		}
 	}

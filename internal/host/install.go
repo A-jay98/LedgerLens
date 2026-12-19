@@ -13,10 +13,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 
 	"github.com/a-jay98/ledgerlens/internal/control"
+)
+
+var (
+	hostRe     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+	clientIDRe = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)
 )
 
 //go:embed templates/*
@@ -55,8 +61,11 @@ type tmplData struct {
 // that the flags do not mention.
 func (in *Installer) Install(ctx context.Context, o InstallOptions) error {
 	l := in.Layout
-	if o.Host == "" || strings.ContainsAny(o.Host, "/ \t\n") {
+	if !hostRe.MatchString(o.Host) {
 		return errors.New("--host must be a bare hostname")
+	}
+	if o.OIDCClientID != "" && !clientIDRe.MatchString(o.OIDCClientID) {
+		return errors.New("--oidc-client-id has unexpected characters")
 	}
 	issuer := strings.TrimRight(o.OIDCIssuer, "/")
 	if u, err := url.Parse(issuer); issuer != "" && (err != nil || u.Scheme != "https" || u.Host == "") {
@@ -82,8 +91,11 @@ func (in *Installer) Install(ctx context.Context, o InstallOptions) error {
 		{l.HomeDir(), 0o700, 0},
 		{l.SnapshotsDir(), 0o700, 0},
 		{l.DataDir(), 0o750, AppUID},
-		{l.ControlDir(), 0o755, AppUID},
+		// control/ and what the updater writes there are root's; the app gets
+		// only requests/ and app/ (see control.Dir).
+		{l.ControlDir(), 0o755, 0},
 		{filepath.Join(l.ControlDir(), "requests"), 0o770, AppUID},
+		{filepath.Join(l.ControlDir(), "app"), 0o770, AppUID},
 	}
 	for _, d := range dirs {
 		if err := os.MkdirAll(d.path, d.mode); err != nil {
@@ -97,6 +109,9 @@ func (in *Installer) Install(ctx context.Context, o InstallOptions) error {
 		}
 	}
 
+	if fileExists(l.SecretsEnvFile()) && !fileExists(filepath.Join(l.SecretsDir(), "db-password")) {
+		return fmt.Errorf("%s exists but secrets/db-password is missing: restore it (a new password would not match the database)", l.SecretsEnvFile())
+	}
 	// Secrets. App-readable ones are owned by the app uid, 0400.
 	if err := in.secret(filepath.Join(l.SecretsDir(), "secret-key"), AppUID, chown, func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }, 32, rnd); err != nil {
 		return err
@@ -179,7 +194,18 @@ func (in *Installer) Install(ctx context.Context, o InstallOptions) error {
 	if o.NoDeploy || in.Updater == nil {
 		return nil
 	}
-	return in.Updater.Do(ctx, control.VerbUpdate)
+	unlock, err := in.Updater.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Re-install over a running release: apply the rewritten compose/.env first.
+	if st, err := l.loadState(); err == nil && st.Current != nil {
+		if err := in.Updater.Reapply(ctx); err != nil {
+			return err
+		}
+	}
+	return in.Updater.do(ctx, control.VerbUpdate, true)
 }
 
 func (in *Installer) secret(path string, uid int, chown func(string, int, int) error, enc func([]byte) string, n int, rnd io.Reader) error {

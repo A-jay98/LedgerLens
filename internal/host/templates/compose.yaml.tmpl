@@ -46,7 +46,7 @@ services:
       LEDGERLENS_LISTEN: ":8087"
       LEDGERLENS_SECRET_KEY_FILE: /run/secrets/secret_key
       LEDGERLENS_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
-      LEDGERLENS_TRUSTED_PROXIES: "127.0.0.1/32,172.16.0.0/12"
+      LEDGERLENS_TRUSTED_PROXIES: "127.0.0.1/32,172.28.37.0/24"
     secrets: [secret_key, oidc_client_secret]
     ports:
       - "127.0.0.1:8087:8087"
@@ -58,6 +58,9 @@ services:
     networks: [backend, default]
 
 networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.28.37.0/24 }] # fixed so trusted proxies can be exact
   backend:
     internal: true # postgres has no route out
 

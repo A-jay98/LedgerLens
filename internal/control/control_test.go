@@ -3,6 +3,7 @@ package control
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -10,8 +11,10 @@ import (
 func newDir(t *testing.T) Dir {
 	t.Helper()
 	d := Dir{Path: t.TempDir()}
-	if err := os.Mkdir(d.RequestsDir(), 0o755); err != nil {
-		t.Fatal(err)
+	for _, p := range []string{d.RequestsDir(), d.AppDir()} {
+		if err := os.Mkdir(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return d
 }
@@ -60,6 +63,12 @@ func TestPendingRejectsUntrustedFiles(t *testing.T) {
 		if x.Err == nil {
 			t.Errorf("%s accepted", x.Name)
 		}
+	}
+	if err := d.Remove(p[3].Name); err != nil { // clears the symlink, not its target
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("/etc/passwd"); err != nil {
+		t.Fatal(err)
 	}
 	if d.Remove("../x") == nil {
 		t.Error("path traversal in Remove")
@@ -113,5 +122,36 @@ func TestInWindow(t *testing.T) {
 	}
 	if !(Settings{WindowStart: "junk"}).InWindow(at(4, 0)) {
 		t.Error("junk falls back to default window")
+	}
+}
+
+func TestRequestsDirSymlinkRefused(t *testing.T) {
+	d := Dir{Path: t.TempDir()}
+	target := t.TempDir()
+	if err := os.Symlink(target, d.RequestsDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Pending(); err == nil {
+		t.Fatal("symlinked requests dir accepted")
+	}
+}
+
+func TestReadRegular(t *testing.T) {
+	dir := t.TempDir()
+	if err := syscall.Mkfifo(filepath.Join(dir, "fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadRegular(filepath.Join(dir, "fifo"), 10); err == nil {
+		t.Error("fifo read")
+	}
+	_ = os.Symlink("/etc/hostname", filepath.Join(dir, "link"))
+	if _, err := ReadRegular(filepath.Join(dir, "link"), 100); err == nil {
+		t.Error("symlink followed")
+	}
+}
+
+func TestSanitize(t *testing.T) {
+	if got := sanitize("a\nb\x1b[31mc"); got != "ab[31mc" {
+		t.Errorf("got %q", got)
 	}
 }

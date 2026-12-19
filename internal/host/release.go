@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,39 +21,82 @@ type Fetcher interface {
 	Latest(ctx context.Context) (control.Release, error)
 }
 
-// HTTPFetcher reads release.json from the GitHub release feed.
+// HTTPFetcher reads release.json from the GitHub release feed and checks its
+// keyless cosign signature (release.json.bundle, from the same workflow as the
+// image), because tag and commit are not covered by the image signature.
 type HTTPFetcher struct {
-	URL    string // default ReleaseJSONURL
+	URL    string // default ReleaseJSONURL; the bundle is URL + ".bundle"
 	Client *http.Client
+	Runner Runner // runs cosign verify-blob; nil skips verification (tests only)
+	TmpDir string // default os.TempDir()
 }
 
-// Latest implements Fetcher. The result is validated and bound to ImageRepo;
-// a release.json can never point the updater at another image.
+// Latest implements Fetcher. The result is verified, validated and bound to
+// ImageRepo; a release.json can never point the updater at another image.
 func (f HTTPFetcher) Latest(ctx context.Context) (control.Release, error) {
-	url, client := f.URL, f.Client
+	url := f.URL
 	if url == "" {
 		url = ReleaseJSONURL
 	}
+	body, err := f.get(ctx, url)
+	if err != nil {
+		return control.Release{}, err
+	}
+	if f.Runner != nil {
+		bundle, err := f.get(ctx, url+".bundle")
+		if err != nil {
+			return control.Release{}, fmt.Errorf("release.json is not signed: %w", err)
+		}
+		if err := f.verifyBlob(ctx, body, bundle); err != nil {
+			return control.Release{}, err
+		}
+	}
+	return ParseRelease(body)
+}
+
+func (f HTTPFetcher) verifyBlob(ctx context.Context, body, bundle []byte) error {
+	dir, err := os.MkdirTemp(f.TmpDir, "release-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	blob, bun := filepath.Join(dir, "release.json"), filepath.Join(dir, "release.json.bundle")
+	if err := os.WriteFile(blob, body, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(bun, bundle, 0o600); err != nil {
+		return err
+	}
+	_, err = f.Runner.Run(ctx, Cmd{Name: "cosign", Args: []string{
+		"verify-blob", "--bundle", bun,
+		"--certificate-identity", CertIdentity,
+		"--certificate-oidc-issuer", CertOIDCIssuer,
+		blob,
+	}})
+	if err != nil {
+		return fmt.Errorf("release.json signature verification failed: %w", err)
+	}
+	return nil
+}
+
+func (f HTTPFetcher) get(ctx context.Context, url string) ([]byte, error) {
+	client := f.Client
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return control.Release{}, err
+		return nil, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return control.Release{}, err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return control.Release{}, fmt.Errorf("fetch release.json: %s", resp.Status)
+		return nil, fmt.Errorf("fetch %s: %s", filepath.Base(url), resp.Status)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if err != nil {
-		return control.Release{}, err
-	}
-	return ParseRelease(b)
+	return io.ReadAll(io.LimitReader(resp.Body, 256<<10))
 }
 
 var (
