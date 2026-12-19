@@ -143,16 +143,20 @@ func (p *Provider) Exchange(ctx context.Context, ex identity.Exchange) (identity
 	}
 	// Some providers leave profile claims and groups to the userinfo endpoint.
 	if c.Groups == nil || c.Name == "" {
-		if ui, err := gp.UserInfo(ctx, oauth2.StaticTokenSource(tok)); err == nil {
-			var u claims
-			if err := ui.Claims(&u); err == nil {
-				if c.Groups == nil {
-					c.Groups = u.Groups
-				}
-				c.Email, c.Name, c.PreferredUsername, c.Picture = first(c.Email, u.Email), first(c.Name, u.Name),
-					first(c.PreferredUsername, u.PreferredUsername), first(c.Picture, u.Picture)
-			}
+		ui, err := gp.UserInfo(ctx, oauth2.StaticTokenSource(tok))
+		if err != nil {
+			// Without groups we can't tell "left the groups" from "provider hiccup".
+			return identity.Identity{}, fmt.Errorf("userinfo: %w", err)
 		}
+		var u claims
+		if err := ui.Claims(&u); err != nil {
+			return identity.Identity{}, fmt.Errorf("userinfo claims: %w", err)
+		}
+		if c.Groups == nil {
+			c.Groups = u.Groups
+		}
+		c.Email, c.Name, c.PreferredUsername, c.Picture = first(c.Email, u.Email), first(c.Name, u.Name),
+			first(c.PreferredUsername, u.PreferredUsername), first(c.Picture, u.Picture)
 	}
 	return identity.Identity{
 		Provider: p.ID(), Subject: idt.Subject, Email: c.Email, Name: first(c.Name, c.PreferredUsername),

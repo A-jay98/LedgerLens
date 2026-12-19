@@ -26,6 +26,12 @@ var (
 		Validate:    settings.Between(1, 365),
 		Description: "Days a session lasts after its last use.",
 	})
+	SessionMaxDays = settings.Define(settings.Def[int]{
+		Key:         "auth.session_max_days",
+		Default:     90,
+		Validate:    settings.Between(1, 730),
+		Description: "Days after sign-in at which a session ends however active it is, so group changes at the identity provider take effect.",
+	})
 	AdminRecheckHours = settings.Define(settings.Def[int]{
 		Key:         "auth.admin_recheck_hours",
 		Default:     12,

@@ -16,8 +16,8 @@ First run: the first admin signs in, sees "Set up your household" and creates it
 
 ## Sessions
 
-- Cookie `__Host-ledgerlens_session` (plain `ledgerlens_session` when `PUBLIC_URL` is http, development only): HttpOnly, Secure, SameSite=Lax. Only its SHA-256 is stored. Sliding expiry, `auth.session_days` (30).
-- Every sign-in refreshes email, picture and the admin flag from the groups claim. A user who has left both groups is refused and all their sessions are revoked.
+- Cookie `__Host-ledgerlens_session` (plain `ledgerlens_session` when `PUBLIC_URL` is http, development only): HttpOnly, Secure, SameSite=Lax. Only its SHA-256 is stored. Sliding expiry, `auth.session_days` (30), with an absolute cap `auth.session_max_days` (90) so group changes at the identity provider always take effect. Session cookies are only read and renewed under `/api/`.
+- Every sign-in refreshes email, picture and the admin flag from the groups claim. A user who has left both groups is refused and all their sessions and device tokens are revoked.
 - Admin routes need the admins group re-confirmed within `auth.admin_recheck_hours` (12): otherwise 401 `reauth_required`, and the web app sends the browser through `/api/auth/login?next=...`, which is silent while the Pocket ID session lives.
 - Logout revokes the session and returns the provider's end-session URL (with `id_token_hint`; the ID token is stored sealed with secretbox).
 

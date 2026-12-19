@@ -747,6 +747,15 @@ func (q *Queries) RevokeSessionByTokenHash(ctx context.Context, tokenHash []byte
 	return err
 }
 
+const revokeUserDeviceTokens = `-- name: RevokeUserDeviceTokens :exec
+UPDATE device_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeUserDeviceTokens(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeUserDeviceTokens, userID)
+	return err
+}
+
 const revokeUserSessions = `-- name: RevokeUserSessions :exec
 UPDATE session SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
 `

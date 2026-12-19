@@ -175,6 +175,9 @@ func (s *Service) AdminAddMember(ctx context.Context, user uuid.UUID, role strin
 			return err
 		}
 		if err := s.addMember(ctx, q, p.HouseholdID, user, role); err != nil {
+			if isUniqueViolation(err) {
+				return ErrAlreadyMember
+			}
 			return err
 		}
 		return audit.Record(ctx, tx, "household.member_add", audit.UserTarget(user), nil, map[string]any{"role": role})

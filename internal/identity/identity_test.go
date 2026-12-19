@@ -508,3 +508,42 @@ func TestAuditTrail(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionsHaveAnAbsoluteLifetime(t *testing.T) {
+	e := newEnv(t)
+	res := e.signIn(t, aj, "")
+	// Keep using it: the sliding expiry never lets it lapse, the absolute cap does.
+	for range 10 {
+		e.now = e.now.Add(10 * 24 * time.Hour)
+		if _, _, err := e.svc.Authenticate(ctx(t), res.Session.Token); err != nil {
+			break
+		}
+	}
+	if _, _, err := e.svc.Authenticate(ctx(t), res.Session.Token); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Fatalf("session outlived auth.session_max_days: %v", err)
+	}
+}
+
+func TestLeavingTheGroupsRevokesDeviceTokens(t *testing.T) {
+	e := newEnv(t)
+	res := e.signIn(t, aj, "")
+	_, actx := e.principal(t, res)
+	if _, err := e.svc.CreateHousehold(actx, "Home"); err != nil {
+		t.Fatal(err)
+	}
+	_, actx = e.principal(t, res)
+	_, secret, err := e.svc.CreateDeviceToken(actx, "Shortcut", []string{"capture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := aj
+	left.Groups = nil
+	login, _ := e.svc.BeginLogin(ctx(t), "/")
+	e.prov.ids["c"] = withProvider(e, left)
+	if _, err := e.svc.FinishLogin(ctx(t), login.State, login.State, "c", ""); !errors.Is(err, identity.ErrNotAuthorized) {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.AuthenticateDeviceToken(ctx(t), secret); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Fatalf("device token survived: %v", err)
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/oauth2"
 
 	"github.com/a-jay98/ledgerlens/internal/audit"
@@ -42,6 +43,11 @@ func (s *Service) BeginLogin(ctx context.Context, next string) (Login, error) {
 	nonce, _ := randomToken(24)
 	verifier := oauth2.GenerateVerifier()
 	now := s.now()
+	// Ask the provider first: an unreachable one must not leave rows behind.
+	u, err := s.provider.AuthURL(ctx, AuthRequest{State: state, Nonce: nonce, CodeChallenge: oauth2.S256ChallengeFromVerifier(verifier)})
+	if err != nil {
+		return Login{}, fmt.Errorf("identity provider: %w", err)
+	}
 	// Abandoned ceremonies are pruned as new ones start.
 	if err := s.q.DeleteCeremoniesBefore(ctx, now); err != nil {
 		return Login{}, err
@@ -51,10 +57,6 @@ func (s *Service) BeginLogin(ctx context.Context, next string) (Login, error) {
 		Next: SafeNext(next), ExpiresAt: now.Add(ceremonyTTL),
 	}); err != nil {
 		return Login{}, err
-	}
-	u, err := s.provider.AuthURL(ctx, AuthRequest{State: state, Nonce: nonce, CodeChallenge: oauth2.S256ChallengeFromVerifier(verifier)})
-	if err != nil {
-		return Login{}, fmt.Errorf("identity provider: %w", err)
 	}
 	return Login{RedirectURL: u, State: state, TTL: ceremonyTTL}, nil
 }
@@ -101,77 +103,87 @@ func (s *Service) FinishLogin(ctx context.Context, cookieState, state, code, pre
 		tok    SessionToken
 		denied error
 	)
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if previousSession != "" {
-			if err := q.RevokeSessionByTokenHash(ctx, hashToken(previousSession)); err != nil {
+	attempt := func() error {
+		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			q := s.q.WithTx(tx)
+			if previousSession != "" {
+				if err := q.RevokeSessionByTokenHash(ctx, hashToken(previousSession)); err != nil {
+					return err
+				}
+			}
+			user, err := q.GetUserByLink(ctx, dbq.GetUserByLinkParams{Provider: id.Provider, Subject: id.Subject})
+			switch {
+			case errors.Is(err, pgx.ErrNoRows):
+				if !allowed {
+					denied = ErrNotAuthorized
+					return audit.Record(ctx, tx, "auth.login_denied", audit.Target{Type: "identity", ID: id.Subject}, nil, map[string]any{"reason": "not in a LedgerLens group"})
+				}
+				user, err = q.CreateUser(ctx, dbq.CreateUserParams{
+					ID: uuid.Must(uuid.NewV7()), DisplayName: displayName(id), Email: clip(id.Email, 254),
+					AvatarUrl: avatarURL(id.Picture), IsAdmin: admin,
+				})
+				if err != nil {
+					return err
+				}
+				if err := q.CreateIdentityLink(ctx, dbq.CreateIdentityLinkParams{
+					ID: uuid.Must(uuid.NewV7()), UserID: user.ID, Provider: id.Provider, Subject: id.Subject,
+				}); err != nil {
+					return err
+				}
+				if err := audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "user.create", audit.UserTarget(user.ID), nil,
+					map[string]any{"displayName": user.DisplayName, "isAdmin": admin}); err != nil {
+					return err
+				}
+			case err != nil:
+				return err
+			case !allowed:
+				// The identity provider no longer vouches for this person:
+				// sign them out everywhere and revoke their device tokens.
+				denied = ErrNotAuthorized
+				if err := q.RevokeUserSessions(ctx, user.ID); err != nil {
+					return err
+				}
+				if err := q.RevokeUserDeviceTokens(ctx, user.ID); err != nil {
+					return err
+				}
+				if err := q.SetUserAdmin(ctx, dbq.SetUserAdminParams{ID: user.ID, IsAdmin: false}); err != nil {
+					return err
+				}
+				return audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "auth.login_denied", audit.UserTarget(user.ID), nil, map[string]any{"reason": "left the LedgerLens groups"})
+			case user.Status == StatusDisabled:
+				denied = ErrAccountDisabled
+				return audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "auth.login_denied", audit.UserTarget(user.ID), nil, map[string]any{"reason": "disabled"})
+			default:
+				if err := q.RecordLogin(ctx, dbq.RecordLoginParams{
+					ID: user.ID, Email: clip(id.Email, 254), AvatarUrl: avatarURL(id.Picture), IsAdmin: admin,
+				}); err != nil {
+					return err
+				}
+				if err := q.TouchIdentityLink(ctx, dbq.TouchIdentityLinkParams{Provider: id.Provider, Subject: id.Subject}); err != nil {
+					return err
+				}
+			}
+			m, err := q.GetMembership(ctx, user.ID)
+			hh := uuid.Nil
+			switch {
+			case err == nil:
+				hh = m.HouseholdID
+			case !errors.Is(err, pgx.ErrNoRows):
 				return err
 			}
-		}
-		user, err := q.GetUserByLink(ctx, dbq.GetUserByLinkParams{Provider: id.Provider, Subject: id.Subject})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			if !allowed {
-				denied = ErrNotAuthorized
-				return audit.Record(ctx, tx, "auth.login_denied", audit.Target{Type: "identity", ID: id.Subject}, nil, map[string]any{"reason": "not in a LedgerLens group"})
-			}
-			user, err = q.CreateUser(ctx, dbq.CreateUserParams{
-				ID: uuid.Must(uuid.NewV7()), DisplayName: displayName(id), Email: clip(id.Email, 254),
-				AvatarUrl: avatarURL(id.Picture), IsAdmin: admin,
-			})
+			actx := audit.WithActor(ctx, user.ID, hh)
+			tok, err = s.createSession(actx, q, user.ID, hh, id.IDToken)
 			if err != nil {
 				return err
 			}
-			if err := q.CreateIdentityLink(ctx, dbq.CreateIdentityLinkParams{
-				ID: uuid.Must(uuid.NewV7()), UserID: user.ID, Provider: id.Provider, Subject: id.Subject,
-			}); err != nil {
-				return err
-			}
-			if err := audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "user.create", audit.UserTarget(user.ID), nil,
-				map[string]any{"displayName": user.DisplayName, "isAdmin": admin}); err != nil {
-				return err
-			}
-		case err != nil:
-			return err
-		case !allowed:
-			// The identity provider no longer vouches for this person:
-			// sign them out everywhere.
-			denied = ErrNotAuthorized
-			if err := q.RevokeUserSessions(ctx, user.ID); err != nil {
-				return err
-			}
-			if err := q.SetUserAdmin(ctx, dbq.SetUserAdminParams{ID: user.ID, IsAdmin: false}); err != nil {
-				return err
-			}
-			return audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "auth.login_denied", audit.UserTarget(user.ID), nil, map[string]any{"reason": "left the LedgerLens groups"})
-		case user.Status == StatusDisabled:
-			denied = ErrAccountDisabled
-			return audit.Record(audit.WithActor(ctx, user.ID, uuid.Nil), tx, "auth.login_denied", audit.UserTarget(user.ID), nil, map[string]any{"reason": "disabled"})
-		default:
-			if err := q.RecordLogin(ctx, dbq.RecordLoginParams{
-				ID: user.ID, Email: clip(id.Email, 254), AvatarUrl: avatarURL(id.Picture), IsAdmin: admin,
-			}); err != nil {
-				return err
-			}
-			if err := q.TouchIdentityLink(ctx, dbq.TouchIdentityLinkParams{Provider: id.Provider, Subject: id.Subject}); err != nil {
-				return err
-			}
-		}
-		m, err := q.GetMembership(ctx, user.ID)
-		hh := uuid.Nil
-		switch {
-		case err == nil:
-			hh = m.HouseholdID
-		case !errors.Is(err, pgx.ErrNoRows):
-			return err
-		}
-		actx := audit.WithActor(ctx, user.ID, hh)
-		tok, err = s.createSession(actx, q, user.ID, hh, id.IDToken)
-		if err != nil {
-			return err
-		}
-		return audit.Record(audit.WithActor(ctx, user.ID, hh), tx, "auth.login", audit.UserTarget(user.ID), nil, map[string]any{"admin": admin})
-	})
+			return audit.Record(audit.WithActor(ctx, user.ID, hh), tx, "auth.login", audit.UserTarget(user.ID), nil, map[string]any{"admin": admin})
+		})
+	}
+	err = attempt()
+	if isUniqueViolation(err) {
+		// Two callbacks for a brand-new user raced; the winner's row is there now.
+		denied, err = nil, attempt()
+	}
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -237,4 +249,10 @@ func (s *Service) createSession(ctx context.Context, q *dbq.Queries, user, house
 		info.UserID, info.SessionID, info.HouseholdID = user, id, household
 	}
 	return SessionToken{Token: tok, ExpiresAt: expires}, nil
+}
+
+// isUniqueViolation reports a Postgres unique_violation (23505).
+func isUniqueViolation(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23505"
 }

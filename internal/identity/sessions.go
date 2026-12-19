@@ -41,7 +41,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, S
 	}
 	sess, user := row.Session, row.AppUser
 	now := s.now()
-	if sess.RevokedAt != nil || !sess.ExpiresAt.After(now) || user.Status != StatusActive {
+	if sess.RevokedAt != nil || !sess.ExpiresAt.After(now) || user.Status != StatusActive ||
+		now.Sub(sess.CreatedAt) >= time.Duration(SessionMaxDays.Get(s.settings))*24*time.Hour {
 		return nil, SessionToken{}, ErrUnauthenticated
 	}
 	p := &Principal{

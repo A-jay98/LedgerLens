@@ -27,6 +27,7 @@ type idp struct {
 	aud      string
 	nonce    string // nonce put in the id_token
 	userinfo map[string]any
+	mux      *http.ServeMux
 	verifier string // challenge the token endpoint expects
 	lastForm url.Values
 }
@@ -63,6 +64,7 @@ func newIDP(t *testing.T) *idp {
 	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(p.userinfo)
 	})
+	p.mux = mux
 	p.srv = httptest.NewServer(mux)
 	t.Cleanup(p.srv.Close)
 	return p
@@ -169,6 +171,23 @@ func TestExchangeFallsBackToUserinfo(t *testing.T) {
 	id, err := pr.Exchange(t.Context(), identity.Exchange{Code: "c", CodeVerifier: "v", Nonce: "n"})
 	if err != nil || id.Name != "Pat" || len(id.Groups) != 1 || id.Groups[0] != "ledgerlens_admins" {
 		t.Fatalf("identity = %+v, %v", id, err)
+	}
+}
+
+func TestUserinfoFailureIsAnErrorNotEmptyGroups(t *testing.T) {
+	p := newIDP(t)
+	pr := newProvider(t, p)
+	p.verifier = challenge("v")
+	p.nonce = "n"
+	p.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/userinfo" {
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		p.mux.ServeHTTP(w, r)
+	})
+	if _, err := pr.Exchange(t.Context(), identity.Exchange{Code: "c", CodeVerifier: "v", Nonce: "n"}); err == nil {
+		t.Fatal("a userinfo outage was read as 'no groups'")
 	}
 }
 
