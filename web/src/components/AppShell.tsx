@@ -40,10 +40,10 @@ function Group({ title }: { title: string }) {
 export function AppShell() {
   const { data: me } = useMe()
   const { pathname } = useLocation()
-  const review = useReviewCount()
   // The admin area works before a household exists: it is how one gets set up and run.
   const onboarding =
     me && me.onboarding !== 'none' && !(me.isAdmin && pathname.startsWith('/admin')) ? me : null
+  const review = useReviewCount(!!me && !onboarding)
   const link = (i: Item) => (
     <NavLink key={i.to} to={i.to} end={i.to === '/'} className={side}>
       <Icon name={i.icon} />

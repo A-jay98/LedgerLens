@@ -33,10 +33,15 @@ export function ReviewPage() {
   const acceptAll = async () => {
     const ids = ready.map((t) => t.id)
     let n = 0
-    for (let i = 0; i < ids.length; i += ACCEPT_CHUNK) {
-      n += (await accept.mutateAsync(ids.slice(i, i + ACCEPT_CHUNK))).accepted
+    try {
+      for (let i = 0; i < ids.length; i += ACCEPT_CHUNK) {
+        n += (await accept.mutateAsync(ids.slice(i, i + ACCEPT_CHUNK))).accepted
+      }
+    } catch {
+      // accept.error is shown under the banner
+    } finally {
+      if (n > 0) setAccepted(n)
     }
-    setAccepted(n)
   }
 
   // After a save, go on to the row after this one (or the one before at the end).
