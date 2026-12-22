@@ -44,7 +44,7 @@ func TestInsightsEndpoints(t *testing.T) {
 		args []any
 	}{
 		{`INSERT INTO account (id, household_id, name, kind) VALUES ($1, $2, 'Card', 'credit')`, []any{acct, hh}},
-		{`INSERT INTO category (id, household_id, key, name, kind) VALUES ($1, $2, 'food', 'Food', 'spend')`, []any{cat, hh}},
+		{`INSERT INTO category (id, household_id, key, name, kind) VALUES ($1, $2, 'food_test', 'Food test', 'spend')`, []any{cat, hh}},
 		{`INSERT INTO merchant (id, household_id, key, display_name) VALUES ($1, $2, 'shop', 'Shop')`, []any{mer, hh}},
 		{`INSERT INTO statement_file (id, household_id, sha256, media_type, size_bytes, via) VALUES ($1, $2, repeat('d', 64), 'application/pdf', 1, 'web')`, []any{file, hh}},
 		{`INSERT INTO import (id, household_id, file_id, account_id, status, period_start, period_end, forced_reason, committed_at)
