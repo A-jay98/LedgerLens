@@ -37,6 +37,11 @@ export function RecentUploads({ isAdmin }: { isAdmin: boolean }) {
                   <span className="flex items-center gap-2">
                     <Icon name="receipt" className="size-4 shrink-0 text-ink-muted" />
                     <span className="min-w-0 flex-1 truncate font-mono text-sm">{i.fileName}</span>
+                    {i.ocrUsed && (
+                      <span title="Read from a scan: check the figures">
+                        <Pill tone="idle">OCR</Pill>
+                      </span>
+                    )}
                     <Pill tone={chip.tone}>{chip.label}</Pill>
                   </span>
                   <span className="pl-6 text-xs text-ink-muted">

@@ -74,7 +74,11 @@ export function StatementImport() {
             Beta: built from a sample
           </Chip>
         )}
-        {imp.ocrUsed && <Chip>Scanned: text recognised</Chip>}
+        {imp.ocrUsed && (
+          <Chip tone="warn" icon="alert">
+            OCR: check the figures
+          </Chip>
+        )}
         {imp.parserId === 'csv' && <Chip>CSV: columns as you mapped them</Chip>}
       </div>
 
