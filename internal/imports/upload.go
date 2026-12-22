@@ -29,7 +29,9 @@ type UploadInput struct {
 	// Via is "web" or "shortcut".
 	Via    string
 	UserID uuid.UUID
-	Body   io.Reader
+	// TokenID is the device token that made a "shortcut" upload; uuid.Nil otherwise.
+	TokenID uuid.UUID
+	Body    io.Reader
 }
 
 // Upload stores the file and queues its import. The same file again returns
@@ -95,8 +97,11 @@ func (s *Service) Upload(ctx context.Context, hh uuid.UUID, in UploadInput) (Imp
 				return err
 			}
 			importID = id
-			return audit.Record(ctx, tx, "import.upload", audit.Target{Type: "import", ID: id.String()}, nil,
-				map[string]any{"file_id": fileID, "via": in.Via, "size_bytes": size, "account_given": in.AccountID != nil})
+			after := map[string]any{"file_id": fileID, "via": in.Via, "size_bytes": size, "account_given": in.AccountID != nil}
+			if in.TokenID != uuid.Nil {
+				after["device_token_id"] = in.TokenID
+			}
+			return audit.Record(ctx, tx, "import.upload", audit.Target{Type: "import", ID: id.String()}, nil, after)
 		case errors.Is(err, pgx.ErrNoRows):
 			importID, err = q.GetLiveImportIDByFile(ctx, dbq.GetLiveImportIDByFileParams{HouseholdID: hh, FileID: fileID})
 			return err
