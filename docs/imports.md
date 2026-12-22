@@ -191,5 +191,5 @@ What the sources say, none of it from the banks' own samples:
 | Wealthsimple credit card CSV | bank-to-ofx README | direction comes from a `type` column, not the amount's sign | not handled; the mapping form shows the file |
 
 Wealthsimple sources disagree on the CSV columns, so presets are pre-fills the
-person confirms once per account (saved on the account). Wealthsimple's CSV has
-no balances, so the balance questions apply.
+person confirms once per account (saved on the account). The chequing CSV is
+reported to have no running balance, so the balance questions may apply.

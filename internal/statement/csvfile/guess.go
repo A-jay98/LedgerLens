@@ -172,6 +172,7 @@ func guessHeaderless(g *Profile, body [][]string, cols int) string {
 	if (cols != 5 && cols != 4) || len(body) == 0 {
 		return ""
 	}
+	var debits, credits int
 	for _, r := range body {
 		if len(r) != cols || len(dateFormats([]string{r[0]})) == 0 || r[1] == "" {
 			return ""
@@ -185,6 +186,17 @@ func guessHeaderless(g *Profile, body [][]string, cols int) string {
 		if r[2] != "" && r[3] != "" {
 			return ""
 		}
+		if r[2] != "" {
+			debits++
+		}
+		if r[3] != "" {
+			credits++
+		}
+	}
+	// Four columns are common: only a file that uses both money columns, never
+	// together, is taken for this layout (not "date, text, amount, <blank>").
+	if cols == 4 && (debits == 0 || credits == 0) {
+		return ""
 	}
 	d, c := 2, 3
 	g.DateColumn, g.DescriptionColumn = 0, 1
