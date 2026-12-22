@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { PageHeader } from '../../components/EmptyState'
+import { input, Loading, Pill, Table, td } from '../../components/ui'
+import { when } from '../../lib/format'
 import { useAccess, useAudit } from './api'
-import { input, Loading, Pill, Table, td, when } from './ui'
 
 export function Audit() {
   const [action, setAction] = useState('')
