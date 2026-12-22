@@ -106,7 +106,7 @@ func (s *Service) StatementStatus(ctx context.Context, household uuid.UUID) ([]A
 }
 
 // DueStatements counts the accounts whose statement is due or overdue. It
-// feeds Home's "needs you" row; a held upload is counted there already.
+// feeds Home's "needs you" row. Held uploads have their own count there (heldImports), so an account can show in both.
 func (s *Service) DueStatements(ctx context.Context, household uuid.UUID) (int, error) {
 	list, err := s.StatementStatus(ctx, household)
 	if err != nil {
@@ -158,6 +158,12 @@ func medianDay(ends []time.Time) int {
 	days := make([]int, len(ends))
 	for i, e := range ends {
 		days[i] = e.Day()
+		if e.Day() == clampDay(e.Year(), e.Month(), 31) {
+			// A statement closing on a month's last day is most likely a "31"
+			// clamped by a short month; reading it as day 30 or 28 would
+			// make the next one look due early.
+			days[i] = 31
+		}
 	}
 	slices.Sort(days)
 	return days[len(days)/2]

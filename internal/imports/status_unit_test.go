@@ -30,6 +30,7 @@ func TestComputeStatus(t *testing.T) {
 		{"configured day later than last end", statusInput{CycleDay: 31, PeriodEnds: []time.Time{d("2026-10-15")}}, "2026-12-04", StateDue, "2026-12-03", nil},
 		{"configured day earlier than last end", statusInput{CycleDay: 5, PeriodEnds: []time.Time{d("2026-10-15")}}, "2026-11-07", StateCurrent, "2026-11-08", nil},
 		{"learns the day: median of the last three", statusInput{PeriodEnds: []time.Time{d("2026-10-28"), d("2026-09-30"), d("2026-08-29")}}, "2026-11-30", StateCurrent, "2026-12-02", nil},
+		{"learns day 31 despite short months", statusInput{PeriodEnds: []time.Time{d("2026-04-30"), d("2026-03-31"), d("2026-02-28")}}, "2026-05-31", StateCurrent, "2026-06-03", nil},
 		{"learns the day from one import", statusInput{PeriodEnds: []time.Time{d("2026-10-12")}}, "2026-11-15", StateDue, "2026-11-15", nil},
 		{"year end", statusInput{CycleDay: 31, PeriodEnds: []time.Time{d("2026-12-31")}}, "2027-02-03", StateDue, "2027-02-03", nil},
 		{"held wins over due", statusInput{CycleDay: 31, PeriodEnds: []time.Time{d("2026-10-31")}, HeldImportID: &held}, "2026-12-20", StateHeld, "2026-12-03", nil},
