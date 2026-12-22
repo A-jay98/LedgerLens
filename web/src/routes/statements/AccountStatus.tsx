@@ -3,6 +3,7 @@ import { type Account, useAccounts } from '../../api/hooks/accounts'
 import { useStatementStatus } from '../../api/hooks/imports'
 import { Icon } from '../../components/Icon'
 import { Pill } from '../../components/ui'
+import { ApiError } from '../../lib/api'
 import { monthLabel, shortDate } from '../../lib/dates'
 import type { Pick } from './Uploader'
 
@@ -24,7 +25,15 @@ const STATE = {
 export function AccountStatus({ pick }: { pick: Pick }) {
   const status = useStatementStatus()
   const accounts = useAccounts()
-  if (status.isPending || status.isError || !status.data?.length) return null
+  // Reminders answer 501 until they are built: that hides the section. Any other failure is shown.
+  if (
+    status.error &&
+    !(status.error instanceof ApiError && status.error.code === 'not_implemented')
+  )
+    return (
+      <p className="text-sm text-danger">Could not load the account list. Try again shortly.</p>
+    )
+  if (status.isPending || !status.data?.length) return null
   const byId = new Map((accounts.data ?? []).map((a) => [a.id, a]))
   return (
     <section aria-labelledby="acct-h" className="rounded-lg border border-border bg-surface">
@@ -34,7 +43,7 @@ export function AccountStatus({ pick }: { pick: Pick }) {
       <ul className="divide-y divide-border">
         {status.data.map((s) => {
           const a = byId.get(s.accountId)
-          const st = STATE[s.state]
+          const st = STATE[s.state] ?? STATE.unknown
           const sub =
             s.state === 'held'
               ? 'Your last upload is waiting for you.'

@@ -42,7 +42,7 @@ export function LinesList({
                     type="checkbox"
                     checked={isFlipped}
                     onChange={() => onToggle(l.lineNo)}
-                    aria-label={`Flip the sign of line ${l.lineNo}`}
+                    aria-label={`Flip sign, line ${l.lineNo}`}
                   />
                   Flip sign
                 </label>

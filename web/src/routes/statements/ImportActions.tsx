@@ -29,12 +29,7 @@ export function AccountPicker({ imp, accounts }: { imp: Import; accounts: Accoun
       <h2 className="font-serif text-xl font-semibold">Account</h2>
       <label className="flex flex-col gap-1 text-sm">
         <span>Which account is this statement for?</span>
-        <select
-          className={input}
-          value={id}
-          onChange={(e) => setId(e.target.value)}
-          aria-label="Account"
-        >
+        <select className={input} value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Choose an account…</option>
           {live.map((a) => (
             <option key={a.id} value={a.id}>
@@ -171,7 +166,12 @@ export function FlipBar({
           type="button"
           className={btnPrimary}
           disabled={!flipped.size || resolve.isPending}
-          onClick={() => resolve.mutate({ id: imp.id, flipLines: [...flipped] })}
+          onClick={() =>
+            resolve.mutate(
+              { id: imp.id, flipLines: [...flipped] },
+              { onSuccess: () => onSelect([]) },
+            )
+          }
         >
           Flip {flipped.size || ''} and re-check
         </button>
@@ -282,19 +282,25 @@ export function DiscardSheet({
   )
 }
 
-export function RetryButton({ imp }: { imp: Import }) {
+export function RetryButton({ imp, onNew }: { imp: Import; onNew: (id: string) => void }) {
   const retry = useRetryImport()
+  const warn = imp.status === 'needs_input' || imp.status === 'unbalanced'
   return (
     <>
       <button
         type="button"
         className={btn}
         disabled={retry.isPending}
-        title="Reads the stored file again and forgets anything you entered"
-        onClick={() => retry.mutate(imp.id)}
+        onClick={() => retry.mutate(imp.id, { onSuccess: (r) => onNew(r.id) })}
       >
         Read again
       </button>
+      {warn && (
+        <span className="basis-full text-xs text-ink-muted">
+          &ldquo;Read again&rdquo; reads the file from scratch and forgets any balances, account or
+          flipped signs you entered.
+        </span>
+      )}
       <ErrorLine error={retry.error} />
     </>
   )

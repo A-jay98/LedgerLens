@@ -153,7 +153,9 @@ export function StatementImport() {
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          {imp.status !== 'queued' && imp.status !== 'committed' && <RetryButton imp={imp} />}
+          {imp.status !== 'queued' && imp.status !== 'committed' && (
+            <RetryButton imp={imp} onNew={(nid) => nav(`/statements/${nid}`)} />
+          )}
           <a className={`${btn} inline-flex items-center`} href={importFileUrl(imp.id)} download>
             Download the original
           </a>

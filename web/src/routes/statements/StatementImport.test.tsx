@@ -92,7 +92,7 @@ it('account unknown: picks an account and resolves with its id', async () => {
     detail({ status: 'needs_input', problem: 'account_unknown', accountId: undefined }),
     { [`POST /api/imports/${ID}/resolve`]: Response.json({}, { status: 202 }) },
   )
-  await userEvent.selectOptions(await screen.findByLabelText('Account'), ids.card)
+  await userEvent.selectOptions(await screen.findByLabelText(/Which account/), ids.card)
   await userEvent.click(screen.getByRole('button', { name: 'File under this account' }))
   await waitFor(() =>
     expect(last(calls, `/api/imports/${ID}/resolve`)?.body).toEqual({ accountId: ids.card }),
@@ -216,4 +216,39 @@ it('unbalanced card: balance fields show what is owed as positive numbers', asyn
   )
   expect(await screen.findByLabelText(/Amount owed at the start/)).toHaveValue('500.00')
   expect(screen.getByLabelText(/Amount owed at the end/)).toHaveValue('842.12')
+})
+
+it('flip preview: a wrong pick leaves a remainder; a resolved flip clears the selection', async () => {
+  const calls = show(unbalanced(), {
+    [`POST /api/imports/${ID}/resolve`]: Response.json({}, { status: 202 }),
+  })
+  await userEvent.click(await screen.findByLabelText('Flip sign, line 1'))
+  expect(screen.getByText(/it would be/)).toHaveTextContent('off by $100.00')
+  await userEvent.click(screen.getByLabelText('Flip sign, line 3'))
+  expect(screen.getByText(/it would be/)).toHaveTextContent('off by $240.00')
+  await userEvent.click(screen.getByLabelText('Flip sign, line 1'))
+  await userEvent.click(screen.getByLabelText('Flip sign, line 3'))
+  await userEvent.click(screen.getByLabelText('Flip sign, line 2'))
+  await userEvent.click(screen.getByRole('button', { name: /^Flip 1 and re-check/ }))
+  await waitFor(() => expect(last(calls, `/api/imports/${ID}/resolve`)).toBeTruthy())
+  await waitFor(() => expect(screen.queryByText('Sign flipped')).not.toBeInTheDocument())
+})
+
+it('failed parse error and currency say what to do', async () => {
+  show(detail({ status: 'failed', problem: 'parse_error' }))
+  expect(await screen.findByText('The file could not be read')).toBeInTheDocument()
+  expect(screen.getByText(/ask an admin to download the redacted layout/)).toBeInTheDocument()
+})
+
+it('read again on a discarded import opens the new import', async () => {
+  const NEW = '00000000-0000-4000-8000-0000000000c9'
+  show(detail({ status: 'discarded' }), {
+    [`POST /api/imports/${ID}/retry`]: Response.json(
+      { ...base, id: NEW, status: 'queued' },
+      { status: 202 },
+    ),
+    [`GET /api/imports/${NEW}`]: detail({ id: NEW, status: 'queued' }),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Read again' }))
+  expect(await screen.findByText('Reading your statement')).toBeInTheDocument()
 })

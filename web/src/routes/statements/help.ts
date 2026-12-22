@@ -40,7 +40,7 @@ export function explain(i: Import, isAdmin: boolean): Explained {
         tone: 'idle',
         label: 'Discarded',
         title: 'Discarded',
-        next: 'Its transactions were removed. The file is kept; "Read again" imports it afresh.',
+        next: 'Its transactions were removed. The file is kept. "Read again" starts a new import of it, and opens that.',
       }
     case 'unbalanced':
       return {
