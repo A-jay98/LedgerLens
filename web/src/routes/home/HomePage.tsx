@@ -8,7 +8,7 @@ import { PageHeader } from '../../components/EmptyState'
 import { MonthNav } from '../../components/MonthNav'
 import { Loading } from '../../components/ui'
 import { WhoFilter } from '../../components/WhoFilter'
-import { shortDate } from '../../lib/dates'
+import { shortDate, today } from '../../lib/dates'
 import { useMonthAndWho } from '../../lib/useMonthAndWho'
 import { FirstRun } from './FirstRun'
 import { PaceCard } from './PaceCard'
@@ -43,9 +43,13 @@ export function Home() {
 
   const h = home.data
   const info = h ? list?.find((m) => m.month === h.month) : undefined
-  const missing = (info?.missingAccountIds ?? []).map(
-    (id) => accounts.data?.find((a) => a.id === id)?.name ?? 'an account',
-  )
+  const missing = [
+    ...new Set(
+      (info?.missingAccountIds ?? []).map(
+        (id) => accounts.data?.find((a) => a.id === id)?.name ?? 'an unlisted account',
+      ),
+    ),
+  ]
   const flowQuery = new URLSearchParams({
     ...(h ? { month: h.month } : {}),
     ...(who ? { who } : {}),
@@ -86,10 +90,10 @@ export function Home() {
             </Banner>
           )}
           <PaceCard home={h} streak={h.underUsualStreak} />
-          <Tiles home={h} knownMonths={known} />
+          <Tiles home={h} months={list ?? []} />
           <CategoryMeters home={h} index={index} flowQuery={flowQuery} />
           <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:only-child]:col-span-2">
-            <Upcoming home={h} index={index} />
+            {h.month === today().slice(0, 7) && <Upcoming home={h} index={index} />}
             <Wins home={h} index={index} />
           </div>
           <NeedsYou home={h} />

@@ -17,7 +17,7 @@ export function PaceCard({ home, streak }: { home: HomeSummary; streak: number }
   const usualMonth = pace.usualMonthCents
   const byDay = complete ? undefined : pace.usualByDayCents
   const projected = complete ? undefined : pace.projectedCents
-  const ref = complete ? usualMonth : (byDay ?? usualMonth)
+  const ref = complete ? usualMonth : byDay
   const diff = ref !== undefined ? ref - spent : undefined
   const scale = Math.max(spent, usualMonth ?? 0, projected ?? 0, byDay ?? 0, 1) * 1.08
   const pct = (n: number) => `${Math.min(100, Math.max(0, (n / scale) * 100))}%`
@@ -37,7 +37,7 @@ export function PaceCard({ home, streak }: { home: HomeSummary; streak: number }
             {complete ? 'full month' : `day ${pace.day} of ${daysInMonth(month)}`}
           </span>
           <span className="font-serif text-[40px] font-semibold leading-[44px] tabular-nums">
-            {$(spent)}
+            {spent < 0 ? formatDollars(-spent) : $(spent)}
           </span>
         </div>
         <div className="flex flex-wrap gap-2 pb-1.5">
@@ -46,7 +46,7 @@ export function PaceCard({ home, streak }: { home: HomeSummary; streak: number }
               {$(Math.abs(diff))} {diff >= 0 ? 'under' : 'over'} {complete ? 'usual' : 'pace'}
             </Chip>
           )}
-          {streak >= 2 && (
+          {complete && streak >= 2 && (
             <Chip tone="brand" icon="flame">
               {streak}-month streak
             </Chip>
