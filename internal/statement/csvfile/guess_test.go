@@ -115,3 +115,14 @@ func TestGuessWealthsimpleChequingHeaders(t *testing.T) {
 		t.Fatalf("guess = %+v", g)
 	}
 }
+
+func TestHeaderlessFourColumnNeedsBothMoneyColumns(t *testing.T) {
+	for _, in := range []string{
+		"2026-10-05,A,4.50,\n2026-10-06,B,5.00,\n",
+		"2026-10-05,A,4.50,10.00\n2026-10-06,B,,3.00\n",
+	} {
+		if pv := csvfile.Inspect(in); pv.Preset != "" {
+			t.Errorf("preset %q for %q", pv.Preset, in)
+		}
+	}
+}
