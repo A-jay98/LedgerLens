@@ -11,6 +11,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/identity"
 	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/statement/csvfile"
 )
 
 // ListImports lists the household's imports, newest first.
@@ -62,7 +63,24 @@ func (s *Server) GetImport(ctx context.Context, req GetImportRequestObject) (Get
 	if suspects == nil {
 		suspects = []int{}
 	}
-	return GetImport200JSONResponse(ImportDetail{Import: importDTO(d.Import), Lines: lines, Suspects: suspects}), nil
+	out := ImportDetail{Import: importDTO(d.Import), Lines: lines, Suspects: suspects}
+	if d.CSV != nil {
+		pv := &CsvPreview{
+			Delimiter: d.CSV.Delimiter, Rows: d.CSV.Rows, Columns: d.CSV.Columns,
+			Guess: CsvProfile(d.CSV.Guess), DateFormats: d.CSV.DateFormats,
+		}
+		if pv.Rows == nil {
+			pv.Rows = [][]string{}
+		}
+		if pv.DateFormats == nil {
+			pv.DateFormats = []string{}
+		}
+		if d.CSV.Preset != "" {
+			pv.Preset = &d.CSV.Preset
+		}
+		out.Csv = pv
+	}
+	return GetImport200JSONResponse(out), nil
 }
 
 // DiscardImport drops an import and its transactions.
@@ -87,10 +105,11 @@ func (s *Server) ResolveImport(ctx context.Context, req ResolveImportRequestObje
 	if b == nil {
 		return nil, apperr.Invalid("A body is required.")
 	}
-	if b.CsvProfile != nil {
-		return nil, apperr.Invalid("CSV mapping is not available yet.")
-	}
 	a := imports.Answers{AccountID: b.AccountId, OpeningCents: b.OpeningCents, ClosingCents: b.ClosingCents}
+	if b.CsvProfile != nil {
+		p := csvfile.Profile(*b.CsvProfile)
+		a.CSV = &p
+	}
 	if b.AllowOverlap != nil {
 		a.AllowOverlap = *b.AllowOverlap
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/blob"
 	"github.com/a-jay98/ledgerlens/internal/db/dbq"
 	"github.com/a-jay98/ledgerlens/internal/statement"
+	"github.com/a-jay98/ledgerlens/internal/statement/csvfile"
 )
 
 // maxAbsCents bounds any single amount so sums cannot overflow an int64.
@@ -106,7 +107,18 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 	if doc.MediaType == "application/pdf" && len(doc.Pages) == 0 {
 		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The PDF has no text layer (a scan).")
 	}
-	parser, _ := s.registry.Best(doc)
+	var parser statement.Parser
+	var csvAccount uuid.UUID
+	if doc.MediaType == statement.MediaCSV {
+		// A CSV is read with the mapping saved on its account, never by layout detection.
+		var held bool
+		parser, csvAccount, held, err = s.csvParser(ctx, hh, id, doc)
+		if held || err != nil {
+			return held, err
+		}
+	} else {
+		parser, _ = s.registry.Best(doc)
+	}
 	if parser == nil {
 		return true, s.holdQueued(ctx, hh, id, StatusNeedsInput, ProblemUnknownLayout,
 			"No parser recognises this layout. An admin can download its redacted layout.")
@@ -115,6 +127,11 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
+		}
+		var me *csvfile.MappingError
+		if errors.As(err, &me) {
+			// The mapping does not fit this file: back to the mapping form, not a dead end.
+			return true, s.holdQueued(ctx, hh, id, StatusNeedsInput, ProblemUnknownLayout, clip(me.UserDetail(), 200))
 		}
 		detail := "The statement could not be read as " + parser.ID() + "."
 		var ud UserDetailer
@@ -184,7 +201,10 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 			}
 		}
 		if cur.AccountID == nil {
-			a, problem := matchAccount(accounts, stmt, parser.ID())
+			a, problem := csvAccount, ""
+			if a == uuid.Nil {
+				a, problem = matchAccount(accounts, stmt, parser.ID())
+			}
 			if a == uuid.Nil {
 				return s.hold(ctx, q, id, StatusNeedsInput, ProblemAccountUnknown, problem)
 			}
@@ -372,6 +392,11 @@ func (s *Service) prepareBalances(ctx context.Context, hh, id uuid.UUID) (held b
 		if havePrev && prev.ClosingCents != nil && opening != nil {
 			days := cur.PeriodStart.Time.Sub(prev.PeriodEnd.Time).Hours() / 24
 			gap = *opening != *prev.ClosingCents || days > 1.5
+			if cur.ParserID == csvfile.ID {
+				// A CSV has no printed period: it runs from its first to its last line, so
+				// the days between files say nothing. Only the balances can show a hole.
+				gap = *opening != *prev.ClosingCents
+			}
 		}
 		if cur.ForcedReason != nil && (cur.OpeningCents == nil || opening == nil || *cur.OpeningCents != *opening) {
 			// The numbers an admin forced are not these: ask again.

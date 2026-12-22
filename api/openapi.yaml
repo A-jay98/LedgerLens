@@ -1731,7 +1731,8 @@ components:
         creditColumn: { type: integer }
         balanceColumn: { type: integer }
         cardColumn: { type: integer }
-        dateFormat: { type: string, description: "Go layout such as 2006-01-02." }
+        currencyColumn: { type: integer, description: "Anything but CAD holds the import (one currency per account)." }
+        dateFormat: { type: string, description: "Go layout such as 2006-1-2 (unpadded fields read padded ones too)." }
         invertAmount: { type: boolean, description: "The amount column is positive for money out." }
     Account:
       type: object
@@ -1872,6 +1873,18 @@ components:
         import: { $ref: "#/components/schemas/Import" }
         lines: { type: array, items: { $ref: "#/components/schemas/ImportLine" } }
         suspects: { type: array, items: { type: integer }, description: "Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign)." }
+        csv: { $ref: "#/components/schemas/CsvPreview" }
+    CsvPreview:
+      type: object
+      description: "Present for a CSV import that waits for input or does not balance: what the mapping form shows."
+      required: [delimiter, rows, columns, guess, dateFormats]
+      properties:
+        delimiter: { type: string }
+        rows: { type: array, items: { type: array, items: { type: string } }, description: "The first rows as written (cells shortened)." }
+        columns: { type: integer }
+        guess: { $ref: "#/components/schemas/CsvProfile", description: "A pre-fill only. dateFormat is empty when day and month are ambiguous." }
+        dateFormats: { type: array, items: { type: string }, description: "Go layouts that read every date in the guessed date column." }
+        preset: { type: string, description: "Set when the file's shape matched a reported, unconfirmed layout." }
     ImportLine:
       type: object
       required: [lineNo, postedOn, amountCents, description, duplicate]
