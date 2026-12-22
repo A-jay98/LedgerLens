@@ -77,4 +77,11 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 	return out.Choices[0].Message.Content, usage{In: out.Usage.Prompt, Out: out.Usage.Completion}, nil
 }
 
-func defaultHTTPClient() *http.Client { return &http.Client{Timeout: 60 * time.Second} }
+// defaultHTTPClient never follows redirects: a 307 would re-send the body
+// to wherever it points.
+func defaultHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout:       60 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}

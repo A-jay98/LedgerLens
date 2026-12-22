@@ -11,6 +11,8 @@ One request body is built, in `internal/llm/request.go` (`BuildSuggestRequest`),
 
 Never sent: amounts, dates, account names or numbers, person names, ids, descriptors, or anything about incoming money, transfers, card payments or e-transfers. Only merchants that have *outgoing spending without a category* are candidates, and merchants whose key looks like a person-to-person payment (`INTERAC`, `E-TRANSFER`, `ZELLE`, …, see `personToPersonPattern`) are never asked about at all.
 
+The person-to-person filter is a best-effort deny-list on the merchant key and each descriptor; a payment to a person worded unlike any listed keyword would be sent as a merchant name (digits masked). The daily cap is checked before each request without a lock, so parallel households may overshoot by a request or two.
+
 `TestRequestBodyHoldsOnlyWhatMayBeSent` captures the exact bytes a fake provider receives and asserts the field list and that none of a set of planted secrets (amounts, dates, store numbers, account and person names, ids, the API key itself) appears anywhere. A change that widens what is sent must change that test on purpose.
 
 Merchant names are untrusted text. The prompt says so, and the answer is treated as data too: JSON of the asked shape, ids only from the batch, category only from the offered list, confidence 0..1. Items that fail are dropped; a reply with no valid item counts as a failed call and the next provider is tried.

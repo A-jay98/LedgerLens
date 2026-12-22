@@ -16,8 +16,11 @@ import (
 // personToPersonPattern matches merchant keys that are people-to-people
 // payments, whose descriptors hold names. Such merchants are never asked
 // about, whatever the transactions say. It must stay a plain alternation that
-// both Go's RE2 and Postgres' regex engines read the same way.
-const personToPersonPattern = `(INTERAC|E-?TRANSFER|E-?TFR|ETRANSFER|ZELLE|VENMO|CASH ?APP|SEND MONEY|SENT TO|PAYMENT FROM|TRANSFER (TO|FROM)|WIRE (IN|OUT|TRANSFER))`
+// both Go's RE2 and Postgres' regex engines read the same way. It is a
+// best-effort deny-list on the merchant key and on each transaction's
+// descriptor: a payment to a person worded unlike any of these would still be
+// sent as a merchant name (digits masked). docs/llm.md says so.
+const personToPersonPattern = `(INTERAC|E ?-?TRANSFER|E ?-?TFR|E ?-?TRF|ETRANSFER|\mEMT\M|ZELLE|VENMO|CASH ?APP|SEND MONEY|SENT TO|PAYMENT (FROM|TO)|TRANSFER (TO|FROM)|WIRE|CHEQUE|CHECK #|PREAUTHORIZED|PRE-AUTHORIZED|\mP2P\M)`
 
 const maxNameRunes = 60
 
