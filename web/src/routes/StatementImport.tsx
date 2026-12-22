@@ -79,6 +79,7 @@ export function StatementImport() {
             OCR: check the figures
           </Chip>
         )}
+        {imp.parserId === 'csv' && <Chip>CSV: columns as you mapped them</Chip>}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -109,10 +110,18 @@ export function StatementImport() {
         {held && imp.problem === 'account_unknown' && (
           <AccountPicker imp={imp} accounts={accounts.data ?? []} />
         )}
-        {imp.problem === 'unknown_layout' && /\.csv$/i.test(imp.fileName) && (
+        {detail.csv && imp.problem === 'unknown_layout' && (
           <div className="rounded-lg border border-border bg-surface p-4">
             <CsvMapping detail={detail} />
           </div>
+        )}
+        {detail.csv && imp.problem !== 'unknown_layout' && imp.problem !== 'account_unknown' && (
+          <details className="rounded-lg border border-border bg-surface p-4 text-sm">
+            <summary className="cursor-pointer font-medium">Change the column mapping</summary>
+            <div className="mt-3">
+              <CsvMapping detail={detail} />
+            </div>
+          </details>
         )}
         {imp.problem === 'overlap' && <OverlapBox imp={imp} />}
         {showBalances && (

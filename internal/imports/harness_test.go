@@ -127,6 +127,8 @@ func (e *fakeExtractor) Extract(_ context.Context, name string, data []byte) (st
 	e.calls++
 	e.mu.Unlock()
 	switch {
+	case strings.HasSuffix(name, ".csv"): // the real reader, as in production
+		return (&statement.FileExtractor{}).Extract(context.Background(), name, data)
 	case bytes.HasPrefix(data, []byte("UNREADABLE")):
 		return statement.Document{}, errors.New("password protected SECRET")
 	case bytes.HasPrefix(data, []byte("SCAN")):
