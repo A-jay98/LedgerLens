@@ -1296,6 +1296,22 @@ paths:
               schema: { $ref: "#/components/schemas/Order" }
         default:
           $ref: "#/components/responses/Problem"
+  /orders/{id}:
+    delete:
+      operationId: deleteOrder
+      tags: [orders]
+      x-roles: [user]
+      summary: "Remove an order"
+      description: |
+        For an order typed in wrongly. Its items and matches go; parts it wrote on a charge go too
+        (a category the user chose on a charge stays). The charge itself is untouched.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Removed."
+        default:
+          $ref: "#/components/responses/Problem"
   /orders/import:
     post:
       operationId: importOrders

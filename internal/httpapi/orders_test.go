@@ -377,3 +377,30 @@ func TestConfirmedPartsWithoutACategoryTakeTheChargesAndStayInReviewOtherwise(t 
 		t.Fatalf("%+v", x.Splits)
 	}
 }
+
+func TestDeletingAnOrderTakesItsPartsBackAndLeavesTheCharge(t *testing.T) {
+	e := newOrderEnv(t)
+	charge := e.txn(t, e.hh, e.card, "2026-03-04", -3334, "WALMART SUPERCENTRE 1234")
+	var o Order
+	e.do(t, "POST", "/api/orders", fmt.Sprintf(`{"merchant":"Walmart.ca","orderRef":"W-1","orderedOn":"2026-03-01","totalCents":3334,
+		"items":[{"name":"Rice","totalCents":1000,"categoryId":"%s"},{"name":"Soap","totalCents":2000,"categoryId":"%s"}]}`, e.cat("food.groceries"), e.cat("food.groceries")), 201, &o)
+	var out OrderCharge
+	e.do(t, "POST", "/api/order-matches", fmt.Sprintf(`{"txnId":"%s","orderId":"%s"}`, charge, o.Id), 200, &out)
+	if len(out.Txn.Splits) != 2 {
+		t.Fatalf("%+v", out.Txn.Splits)
+	}
+	// Another household's order is not found, and nothing changed.
+	other := uuid.New()
+	e.exec(t, `INSERT INTO online_order (id, household_id, source, merchant, order_ref, ordered_on, total_cents) VALUES ($1, $2, 'manual', 'Amazon.ca', 'X', '2026-03-01', 500)`, other, e.other.hh)
+	e.problem(t, "DELETE", "/api/orders/"+other.String(), "", 404, "not_found")
+
+	e.do(t, "DELETE", "/api/orders/"+o.Id.String(), "", 204, nil)
+	if got := e.txnOut(t, charge); len(got.Splits) != 0 || got.AmountCents != -3334 {
+		t.Fatalf("%+v", got)
+	}
+	var n int
+	if err := e.a.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM online_order WHERE id = $1) + (SELECT count(*) FROM online_order_item WHERE order_id = $1) + (SELECT count(*) FROM order_match WHERE order_id = $1)`, o.Id).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("left behind: %d %v", n, err)
+	}
+	e.problem(t, "DELETE", "/api/orders/"+o.Id.String(), "", 404, "not_found")
+}

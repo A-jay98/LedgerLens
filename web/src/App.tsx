@@ -17,6 +17,7 @@ import { Home } from './routes/Home'
 import { Household } from './routes/Household'
 import { Login } from './routes/Login'
 import { NotFound } from './routes/NotFound'
+import { Orders } from './routes/Orders'
 import { Profile } from './routes/Profile'
 import { Review } from './routes/Review'
 import { StatementImport } from './routes/StatementImport'
@@ -42,6 +43,7 @@ export function AppRoutes() {
         <Route path="statements" element={<Statements />} />
         <Route path="statements/:id" element={<StatementImport />} />
         <Route path="review" element={<Review />} />
+        <Route path="orders" element={<Orders />} />
         <Route path="household" element={<Household />} />
         <Route path="profile" element={<Profile />} />
         <Route path="admin" element={<AdminGuard />}>
