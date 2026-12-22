@@ -28,13 +28,13 @@ func ListSettings(ctx context.Context, cfg config.Config, out io.Writer) error {
 		}
 		n++
 		if v.Secret {
-			fmt.Fprintf(out, "%s = (secret)\n", v.Key)
+			_, _ = fmt.Fprintf(out, "%s = (secret)\n", v.Key)
 		} else {
-			fmt.Fprintf(out, "%s = %v\n", v.Key, v.Value)
+			_, _ = fmt.Fprintf(out, "%s = %v\n", v.Key, v.Value)
 		}
 	}
 	if n == 0 {
-		fmt.Fprintln(out, "no settings are changed from their defaults")
+		_, _ = fmt.Fprintln(out, "no settings are changed from their defaults")
 	}
 	return nil
 }
@@ -71,8 +71,8 @@ func ResetSetting(ctx context.Context, cfg config.Config, key string, out io.Wri
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s restored to its default\n", key)
-	return nil
+	_, err = fmt.Fprintf(out, "%s restored to its default\n", key)
+	return err
 }
 
 func openSettings(ctx context.Context, cfg config.Config) (*settings.Store, func(), error) {

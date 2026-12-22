@@ -67,11 +67,10 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		switch {
-		case len(args) == 2 && args[1] == "list":
+		if sub := args[1:]; len(sub) == 1 && sub[0] == "list" {
 			return app.ListSettings(ctx, cfg, stdout)
-		case len(args) == 3 && args[1] == "reset":
-			return app.ResetSetting(ctx, cfg, args[2], stdout)
+		} else if len(sub) == 2 && sub[0] == "reset" {
+			return app.ResetSetting(ctx, cfg, sub[1], stdout)
 		}
 		fmt.Fprint(os.Stderr, usage)
 		return errors.New("usage: ledgerlens settings list | reset <key>")
