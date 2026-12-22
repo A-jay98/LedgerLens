@@ -62,8 +62,6 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 	id := uuid.NewString()
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/statements"},
-		{"GET", "/api/imports"},
-		{"GET", "/api/imports/" + id},
 		{"GET", "/api/transactions"},
 		{"DELETE", "/api/goals/" + id},
 		{"GET", "/api/goals"},
