@@ -18,6 +18,7 @@ const (
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeTooLarge         = "payload_too_large"
 	CodeCrossOrigin      = "cross_origin_request"
+	CodeRateLimited      = "rate_limited"
 	CodeInternal         = "internal"
 	CodeInvalidValue     = "invalid_value"
 )
