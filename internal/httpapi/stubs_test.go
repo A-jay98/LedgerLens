@@ -61,7 +61,6 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 	}
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/statements"},
-		{"GET", "/api/transactions"},
 		{"GET", "/api/insights/bills"},
 		{"GET", "/api/admin/telemetry"},
 	} {
