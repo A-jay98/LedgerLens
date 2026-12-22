@@ -227,24 +227,37 @@ const main = async () => {
   }, [name, fs.readFileSync(path.join(FX, name), 'utf8')]);
   const settle = async (id, want) => {
     for (let i = 0; i < 60; i++) {
-      const im = await api(p, '/imports/' + id);
+      const im = (await api(p, '/imports/' + id)).import;
       if (im.status === want || ['failed', 'unbalanced'].includes(im.status)) return im;
+      if (im.status === 'needs_input' && want === 'committed' && !im.detail.includes('opening')) return im;
       await p.waitForTimeout(500);
     }
-    return api(p, '/imports/' + id);
+    return (await api(p, '/imports/' + id)).import;
   };
   const o1 = await sendFile('chequing-2026-11.ofx');
   const o2 = await sendFile('savings-2026-11.ofx');
   ok(o1.status === 202 && o2.status === 202, 'OFX files accepted');
+  // OFX prints only the closing balance, so a first import asks for the opening one.
+  for (const o of [o1, o2]) {
+    const held = await settle(o.body.id, 'needs_input');
+    ok(held.status === 'needs_input' && /opening/i.test(held.detail), 'a first OFX import asks for the opening balance');
+    ok((await post(`/imports/${o.body.id}/resolve`, { openingCents: 0 })).status < 300, 'opening balance given');
+  }
   const i1 = await settle(o1.body.id, 'committed'), i2 = await settle(o2.body.id, 'committed');
-  ok(i1.status === 'committed' && i1.accountId === cheq.id, `chequing OFX balanced and filed by account number (${i1.status})`);
-  ok(i2.status === 'committed' && i2.accountId === sav.id, `savings OFX balanced and filed by account number (${i2.status})`);
+  ok(i1.status === 'committed' && i1.accountId === cheq.id, `chequing OFX balanced and filed by account number (${i1.status}: ${i1.detail})`);
+  ok(i2.status === 'committed' && i2.accountId === sav.id, `savings OFX balanced and filed by account number (${i2.status}: ${i2.detail})`);
 
-  const novTxns = await api(p, `/transactions?from=2026-11-01&to=2026-11-30`);
+  // The after-import job (categorise, links, recurring) runs a moment after the commit.
+  let novTxns, homeNov;
+  for (let i = 0; i < 40; i++) {
+    novTxns = await api(p, `/transactions?from=2026-11-01&to=2026-11-30`);
+    homeNov = await api(p, '/insights/home?month=' + month);
+    if (novTxns.transactions.some((t) => t.kind === 'transfer') && homeNov.out.cents === 23739) break;
+    await p.waitForTimeout(500);
+  }
   const kindOf = (re) => novTxns.transactions.find((t) => re.test(t.description ?? ''))?.kind;
   ok(kindOf(/AMEX PAYMENT/) === 'card_payment', `the Amex payment from chequing is a card payment (${kindOf(/AMEX PAYMENT/)})`);
   ok(kindOf(/TRANSFER TO SAVINGS/) === 'transfer', `the move to savings is a transfer (${kindOf(/TRANSFER TO SAVINGS/)})`);
-  const homeNov = await api(p, '/insights/home?month=' + month);
   ok(homeNov.out.cents === 23739, `card payment and transfer do not count as spending (${homeNov.out.cents})`);
 
   // CSV with no mapping yet: held for input, then mapped once by the person.

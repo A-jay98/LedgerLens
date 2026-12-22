@@ -1,8 +1,9 @@
 package httpapi
 
 import (
-	"net/http"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -48,21 +49,14 @@ func TestDeviceTokenOnlyReachesTokenRoutes(t *testing.T) {
 	}
 }
 
-// TestUnimplementedOperationsAnswer501 calls one operation of every stubbed
-// area as a signed-in household member (admin ones as an admin): each must
-// answer 501 not_implemented, not 404 or 500. As tasks fill an area in, they
-// drop its line here.
-func TestUnimplementedOperationsAnswer501(t *testing.T) {
-	a := newApp(t)
-	a.idp.id = alexID
-	a.signIn(t, "/")
-	if rec := a.call(t, http.MethodPost, "/api/household", `{"name":"Home"}`); rec.Code != http.StatusCreated {
-		t.Fatalf("create household: %d %s", rec.Code, rec.Body)
-	}
-	for _, tc := range []struct{ method, path string }{} {
-		rec := a.call(t, tc.method, tc.path, "")
-		if rec.Code != http.StatusNotImplemented || problemCode(t, rec) != "not_implemented" {
-			t.Errorf("%s %s: %d %s", tc.method, tc.path, rec.Code, rec.Body)
+// TestNoOperationIsStubbed: every operation in the spec is implemented by
+// Server itself. A stub would be a generated Unimplemented embedded in it (which
+// answers 501 for whatever it covers); none may reach a release.
+func TestNoOperationIsStubbed(t *testing.T) {
+	typ := reflect.TypeOf(Server{})
+	for i := 0; i < typ.NumField(); i++ {
+		if f := typ.Field(i); f.Anonymous && strings.Contains(f.Type.String(), "Unimplemented") {
+			t.Errorf("Server embeds %s: operations it covers answer 501", f.Type)
 		}
 	}
 }
