@@ -289,7 +289,11 @@ export function AccountForm({ account, onDone }: { account?: Account; onDone: ()
           Holders
         </legend>
         {rows.map((h, i) => (
-          <div key={h.personId} className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional and the person can change, so it cannot be the key
+            key={`holder-${i}`}
+            className="flex flex-col gap-2 rounded-md border border-border p-3"
+          >
             <div className="grid grid-cols-2 gap-2">
               <Field label="Person">
                 {(id) => (
@@ -297,7 +301,9 @@ export function AccountForm({ account, onDone }: { account?: Account; onDone: ()
                     id={id}
                     value={h.personId}
                     onChange={(v) => setRow(i, { personId: v })}
-                    options={people.map((p) => ({ value: p.id, label: p.displayName }))}
+                    options={people
+                      .filter((p) => p.id === h.personId || !rows.some((o) => o.personId === p.id))
+                      .map((p) => ({ value: p.id, label: p.displayName }))}
                   />
                 )}
               </Field>

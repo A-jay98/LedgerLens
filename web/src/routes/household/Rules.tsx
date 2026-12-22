@@ -181,6 +181,9 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
   const [categoryId, setCategoryId] = useState(rule?.categoryId ?? '')
   const [personId, setPersonId] = useState(rule?.personId ?? '')
   const [kind, setKind] = useState<Rule['kind'] | ''>(rule?.kind ?? '')
+  const [initiallyOpen] = useState(
+    !!(rule?.accountId || rule?.direction || rule?.minAbsCents || rule?.maxAbsCents),
+  )
   const [applyToPast, setApplyToPast] = useState(true)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -209,11 +212,13 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
   const previewRef = useRef(preview.mutate)
   previewRef.current = preview.mutate
   const key = JSON.stringify({ ...body, applyToPast: undefined })
+  const resetPreview = preview.reset
   useEffect(() => {
+    resetPreview()
     if (!body.pattern || amountsBad) return
     const t = setTimeout(() => previewRef.current(JSON.parse(key) as RuleWrite), 300)
     return () => clearTimeout(t)
-  }, [key, amountsBad, body.pattern])
+  }, [key, amountsBad, body.pattern, resetPreview])
 
   const m = rule ? update : create
   const canSave = !!body.pattern && hasSetter && !amountsBad && !m.isPending
@@ -303,10 +308,7 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
         ) : null}
       </div>
 
-      <details
-        className="rounded-md border border-border p-3"
-        open={!!(accountId || direction || min || max)}
-      >
+      <details className="rounded-md border border-border p-3" open={initiallyOpen}>
         <summary className="cursor-pointer text-sm font-medium">Only when… (optional)</summary>
         <div className="mt-3 flex flex-col gap-3">
           <Field label="Account">
