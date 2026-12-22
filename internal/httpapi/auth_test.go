@@ -15,6 +15,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/categorise"
@@ -25,6 +26,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 	"github.com/a-jay98/ledgerlens/internal/links"
 	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 	"github.com/a-jay98/ledgerlens/internal/testdb"
@@ -78,11 +80,12 @@ func newApp(t *testing.T) *app {
 	pub := &url.URL{Scheme: "https", Host: "ledgerlens.test"}
 	ids, err := identity.New(identity.Config{
 		Pool: pool, Settings: st, Provider: a.idp, SecretKey: key, PublicURL: pub, Now: func() time.Time { return a.now },
+		OnHouseholdCreated: ledger.EnsureDefaults,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.jobs, err = jobs.New(jobs.Deps{Pool: pool, Settings: st}); err != nil {
+	if a.jobs, err = jobs.New(jobs.Deps{Pool: pool, Settings: st, Workers: []func(*river.Workers) error{pipeline.NewRunner().Workers()}}); err != nil {
 		t.Fatal(err)
 	}
 	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
