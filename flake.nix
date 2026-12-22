@@ -41,7 +41,7 @@
         }
       );
 
-      # Container image: aarch64-linux only (the Docker host). Built natively on an arm runner.
+      # Container image: linux, built natively per architecture (arm64 and amd64 runners).
       imageFor =
         pkgs:
         let

@@ -1,32 +1,24 @@
 # Deploy
 
-Plain Docker Compose: `ledgerlens` (API + web app), a one-shot `migrate`, and `postgres:17` on an internal network. The app listens on `127.0.0.1:8087` behind the host's nginx. Updates, backups and image verification are the host's business, not this repo's.
-
-## First run
+One Compose file at the repo root: `ledgerlens` (API + web app), a one-shot `migrate`, and `postgres:17` on an internal network. Images are published for amd64 and arm64 and are public.
 
 ```sh
-mkdir -p ~/ledgerlens && cd ~/ledgerlens
-# copy compose.yaml, .env.example and nginx.conf.example from this directory
-cp .env.example .env   # set the image digest, public URL and OIDC values
-
-mkdir -m 700 secrets
-pw=$(openssl rand -hex 24)
-printf '%s\n' "$pw" > secrets/db-password
-printf 'postgres://ledgerlens:%s@postgres:5432/ledgerlens?sslmode=disable\n' "$pw" > secrets/database-url
-head -c 32 /dev/urandom | base64 > secrets/secret-key
-printf '%s\n' '<client secret>' > secrets/oidc-client-secret   # from Pocket ID
-chmod 444 secrets/*   # the containers read them as uid 10001 / postgres; the 700 directory keeps others out
-
+git clone https://github.com/A-jay98/LedgerLens && cd LedgerLens
+cp .env.example .env     # fill in the URL, two secrets and the OIDC values
 docker compose up -d
 curl -s http://127.0.0.1:8087/api/health
 ```
 
-Keep `secrets/secret-key`: it decrypts the stored files. Losing it loses them.
+The app listens on `127.0.0.1:8087` (plain HTTP). Put any TLS reverse proxy in front; `nginx.conf.example` is a sample. It must send `X-Forwarded-For` and `X-Forwarded-Proto`.
 
-## Pocket ID
+## Sign-in
 
-Client callback `https://<host>/api/auth/callback`, post-logout `https://<host>/login`. Groups `ledgerlens_users` (may sign in) and `ledgerlens_admins` (admin). See `docs/auth.md`.
+Create an OIDC client in your identity provider (Pocket ID or similar): callback `<PUBLIC_URL>/api/auth/callback`, post-logout `<PUBLIC_URL>/login`, and a `groups` claim with `ledgerlens_users` (may sign in) and `ledgerlens_admins` (admin). Put its issuer, client ID and secret in `.env`. See `docs/auth.md`.
 
 ## Update
 
-Set `LEDGERLENS_IMAGE` to the new release's digest, then `docker compose pull && docker compose up -d` (migrate runs first). Migrations are expand/contract, so going back one digest works. To check a release by hand, see `docs/release.md`.
+`docker compose pull && docker compose up -d` (migrations run first). Pin `LEDGERLENS_VERSION` to a release tag to control when. Updating is not automated by this repo. Releases are cosign-signed; see `docs/release.md`.
+
+## Backups
+
+Not built in. Back up the `pgdata` and `data` volumes and `LEDGERLENS_SECRET_KEY`.
