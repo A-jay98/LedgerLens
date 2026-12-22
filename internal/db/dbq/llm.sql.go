@@ -53,7 +53,8 @@ WHERE m.suggested_at IS NULL
   AND EXISTS (
       SELECT 1 FROM txn AS t
       WHERE t.merchant_id = m.id AND t.household_id = m.household_id
-        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL)
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* $1::text)
 `
 
 func (q *Queries) LlmCountPendingMerchants(ctx context.Context, skipPattern string) (int32, error) {
@@ -104,7 +105,8 @@ WHERE m.household_id = $1
   AND EXISTS (
       SELECT 1 FROM txn AS t
       WHERE t.merchant_id = m.id AND t.household_id = m.household_id
-        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL)
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* $2::text)
 ORDER BY m.created_at, m.id
 LIMIT $3::int
 `

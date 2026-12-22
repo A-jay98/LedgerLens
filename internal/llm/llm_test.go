@@ -267,6 +267,8 @@ func TestRequestBodyHoldsOnlyWhatMayBeSent(t *testing.T) {
 	incoming := e.txn(t, e.hh, e.acct, e.imp, "Payroll Zephyrtech Corp", "income", 312345, "PAYROLL ZEPHYRTECH CORP")
 	transfer := e.txn(t, e.hh, e.acct, e.imp, "Transfer To Savings Jonquil", "transfer", -100000, "TRANSFER TO SAVINGS")
 	payment := e.txn(t, e.hh, e.acct, e.imp, "Payment Thank You Glimmerbank", "card_payment", -90000, "PAYMENT THANK YOU")
+	toPerson := e.txn(t, e.hh, e.acct, e.imp, "Payment To Brunhilda Okonkwo", "spend", -2500, "PAYMENT TO BRUNHILDA OKONKWO")
+	cheque := e.txn(t, e.hh, e.acct, e.imp, "Cheque 0042 Rosalind Pemberton", "spend", -9000, "CHEQUE 0042 ROSALIND PEMBERTON")
 	withEmail := e.txn(t, e.hh, e.acct, e.imp, "Pay jo.bloggs@example.org Cafe", "spend", -1500, "PAY")
 
 	f := newFake(t, answerAll("Food > Coffee"))
@@ -333,7 +335,7 @@ func TestRequestBodyHoldsOnlyWhatMayBeSent(t *testing.T) {
 		"451299", "4512.99", "777123", "7771.23", "50000", "312345", "3123.45", // amounts
 		"2026", "11-14", "REF 8812734", "8812734", "4417", // dates, refs, store numbers
 		"Everyday Chequing", "4321", // account
-		"Dana", "Quillfeather", "Maribel", "Oyelaran", "INTERAC", // people
+		"Dana", "Quillfeather", "Brunhilda", "Okonkwo", "Rosalind", "Pemberton", "Maribel", "Oyelaran", "INTERAC", // people
 		"Zephyrtech", "Jonquil", "Glimmerbank", "PAYROLL", // incoming, transfers, payments
 		"jo.bloggs", "example.org", "TORONTO", e.hh.String(), e.acct.String(), // address, place, ids
 		"secret-key-123",
@@ -344,7 +346,7 @@ func TestRequestBodyHoldsOnlyWhatMayBeSent(t *testing.T) {
 	}
 
 	// The merchants that must not be asked about stay waiting; the others are answered.
-	for _, m := range []uuid.UUID{eTransfer, incoming, transfer, payment} {
+	for _, m := range []uuid.UUID{eTransfer, incoming, transfer, payment, toPerson, cheque} {
 		if sg, _ := e.suggestion(t, m); sg.At != nil {
 			t.Error("a merchant that must never be sent was marked as asked")
 		}
@@ -630,5 +632,33 @@ func TestRetentionSweepsOldCalls(t *testing.T) {
 	n, err := sw.Sweep(t.Context(), time.Now().AddDate(0, 0, -180))
 	if err != nil || n != 1 {
 		t.Fatalf("swept %d, %v", n, err)
+	}
+}
+
+func TestTimeoutFallsBack(t *testing.T) {
+	e := newEnv(t)
+	m := e.txn(t, e.hh, e.acct, e.imp, "Blue Door Coffee", "spend", -450, "x")
+	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}))
+	t.Cleanup(slow.Close)
+	ok := newFake(t, answerAll("Food > Coffee"))
+	e.set(t, "llm.gemini_api_key", "g")
+	e.set(t, "llm.groq_api_key", "q")
+	s := llm.New(llm.Config{
+		Pool: e.pool, Settings: e.st, Endpoints: map[string]string{"gemini": slow.URL, "groq": ok.URL},
+		HTTPClient: &http.Client{Timeout: 100 * time.Millisecond},
+	})
+	if err := s.Suggest(t.Context(), e.hh); err != nil {
+		t.Fatal(err)
+	}
+	if sg, _ := e.suggestion(t, m); sg.At == nil {
+		t.Fatal("fallback did not answer")
+	}
+	if _, errs := e.calls(t); strings.Join(errs, ",") != "gemini:timeout,groq:" {
+		t.Fatalf("calls = %v", errs)
 	}
 }

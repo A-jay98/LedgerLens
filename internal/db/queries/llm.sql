@@ -11,7 +11,8 @@ WHERE m.household_id = sqlc.arg(household_id)
   AND EXISTS (
       SELECT 1 FROM txn AS t
       WHERE t.merchant_id = m.id AND t.household_id = m.household_id
-        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL)
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* sqlc.arg(skip_pattern)::text)
 ORDER BY m.created_at, m.id
 LIMIT sqlc.arg(max_rows)::int;
 
@@ -22,7 +23,8 @@ WHERE m.suggested_at IS NULL
   AND EXISTS (
       SELECT 1 FROM txn AS t
       WHERE t.merchant_id = m.id AND t.household_id = m.household_id
-        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL);
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* sqlc.arg(skip_pattern)::text);
 
 -- name: LlmSuggestCategories :many
 -- Spending categories the model may choose from.

@@ -102,6 +102,14 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 	valid := map[string]struct{}{paths[0]: {}, paths[1]: {}}
 	var out []TestResult
 	for _, p := range s.configured() {
+		used, err := q.LlmCallsSince(ctx, s.dayStart())
+		if err != nil {
+			return nil, err
+		}
+		if int(used) >= MaxCallsPerDay.Get(s.settings) {
+			out = append(out, TestResult{Provider: p.ID, Error: "daily_cap"})
+			continue
+		}
 		body, err := BuildSuggestRequest(p.Model, []string{"BLUE DOOR COFFEE ROASTERS"}, paths)
 		if err != nil {
 			return nil, err
