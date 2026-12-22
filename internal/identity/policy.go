@@ -41,6 +41,9 @@ type Principal struct {
 	// HouseholdID is the active household; uuid.Nil when the user has none.
 	HouseholdID   uuid.UUID
 	HouseholdRole string
+	// Groups are the identity provider groups presented at this session's
+	// sign-in; empty for sessions older than the column and device tokens.
+	Groups []string
 	// Scopes is set for device-token callers only.
 	Scopes []string
 }

@@ -55,6 +55,11 @@ it('lets admins into /admin', async () => {
   expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0)
 })
 
+it('shows the admin area to an admin who has no household yet', async () => {
+  mount('/admin/logs', { ...ME, isAdmin: true, onboarding: 'create_household' })
+  expect(await screen.findByRole('navigation', { name: 'Admin' })).toBeInTheDocument()
+})
+
 it('switches theme and remembers it', async () => {
   mount('/profile', ME)
   await userEvent.click(screen.getByRole('button', { name: 'Dark' }))

@@ -172,7 +172,7 @@ func (s *Service) FinishLogin(ctx context.Context, cookieState, state, code, pre
 				return err
 			}
 			actx := audit.WithActor(ctx, user.ID, hh)
-			tok, err = s.createSession(actx, q, user.ID, hh, id.IDToken)
+			tok, err = s.createSession(actx, q, user.ID, hh, id.IDToken, id.Groups)
 			if err != nil {
 				return err
 			}
@@ -227,7 +227,7 @@ func avatarURL(u string) string {
 
 // createSession issues a session and marks the request as the user's, so its
 // access log row names them. householdID may be uuid.Nil.
-func (s *Service) createSession(ctx context.Context, q *dbq.Queries, user, household uuid.UUID, idToken string) (SessionToken, error) {
+func (s *Service) createSession(ctx context.Context, q *dbq.Queries, user, household uuid.UUID, idToken string, groups []string) (SessionToken, error) {
 	tok, hash := randomToken(32)
 	id := uuid.Must(uuid.NewV7())
 	expires := s.now().Add(s.sessionTTL())
@@ -241,7 +241,7 @@ func (s *Service) createSession(ctx context.Context, q *dbq.Queries, user, house
 	}
 	if err := q.CreateSession(ctx, dbq.CreateSessionParams{
 		ID: id, TokenHash: hash, UserID: user, CreatedAt: s.now(), ExpiresAt: expires,
-		IDToken: sealed, Ip: clientIP(ctx), UserAgent: ua,
+		IDToken: sealed, Ip: clientIP(ctx), UserAgent: ua, Groups: append([]string{}, groups...),
 	}); err != nil {
 		return SessionToken{}, err
 	}

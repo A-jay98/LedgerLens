@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { Onboarding } from '../routes/Onboarding'
 import { useMe } from '../session'
 import { Icon, type IconName } from './Icon'
@@ -37,6 +37,10 @@ function Group({ title }: { title: string }) {
 
 export function AppShell() {
   const { data: me } = useMe()
+  const { pathname } = useLocation()
+  // The admin area works before a household exists: it is how one gets set up and run.
+  const onboarding =
+    me && me.onboarding !== 'none' && !(me.isAdmin && pathname.startsWith('/admin')) ? me : null
   const link = (i: Item) => (
     <NavLink key={i.to} to={i.to} end={i.to === '/'} className={side}>
       <Icon name={i.icon} />
@@ -83,7 +87,7 @@ export function AppShell() {
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          {me && me.onboarding !== 'none' ? <Onboarding me={me} /> : <Outlet />}
+          {onboarding ? <Onboarding me={onboarding} /> : <Outlet />}
         </main>
       </div>
 

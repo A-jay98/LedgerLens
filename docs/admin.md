@@ -20,3 +20,16 @@
 - Pages that need new data add an operation to `api/openapi.yaml` and a query to `internal/db/queries/admin.sql`; the panel never reads tables directly from the handler.
 
 Not here yet: telemetry charts (M3), the backup page (waiting for the operator's backup solution), per-user device-token management.
+
+## Locked out? Break-glass
+
+Changing `auth.admins_group` is checked against the groups your own sign-in presented (stored on the session), so an admin can't switch it to a group they aren't in. A session that predates this check must sign in again first. `auth.users_group` can't lock an admin out, since admins may sign in whatever it says.
+
+If settings are still wrong and nobody can reach the panel (for example the group was renamed at the identity provider), fix them from the host, no database editing needed:
+
+```
+docker compose exec ledgerlens ledgerlens settings list            # settings changed from their defaults
+docker compose exec ledgerlens ledgerlens settings reset auth.admins_group
+```
+
+`reset` deletes the stored value so the default applies again, takes effect in the running server straight away, and is audited (`setting.reset`, via `cli`).

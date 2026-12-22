@@ -361,6 +361,9 @@ func (s *Service) SetSetting(ctx context.Context, key string, raw json.RawMessag
 	if err != nil {
 		return settings.View{}, err
 	}
+	if err := identity.GuardSetting(ctx, key, raw); err != nil {
+		return settings.View{}, err
+	}
 	return s.changeSetting(ctx, key, "setting.set", func(tx pgx.Tx) (settings.Change, error) {
 		return s.settings.SetTx(ctx, tx, key, raw, &p.UserID)
 	})
@@ -369,6 +372,9 @@ func (s *Service) SetSetting(ctx context.Context, key string, raw json.RawMessag
 // ResetSetting deletes the stored value so the default applies again.
 func (s *Service) ResetSetting(ctx context.Context, key string) (settings.View, error) {
 	if _, err := identity.RequireAdmin(ctx); err != nil {
+		return settings.View{}, err
+	}
+	if err := identity.GuardSetting(ctx, key, nil); err != nil {
 		return settings.View{}, err
 	}
 	return s.changeSetting(ctx, key, "setting.reset", func(tx pgx.Tx) (settings.Change, error) {
