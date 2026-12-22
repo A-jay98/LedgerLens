@@ -74,7 +74,7 @@ async function upload(page, name) {
   await page.getByText('Balanced to the cent and imported.').first().waitFor({ timeout: 30000 });
 }
 
-const ROUTES = ['', 'flow', 'trends', 'bills', 'goals', 'transactions', 'statements', 'review', 'household', 'profile', 'admin', 'admin/llm', 'admin/telemetry'];
+const ROUTES = ['', 'flow', 'trends', 'bills', 'goals', 'transactions', 'statements', 'review', 'orders', 'household', 'profile', 'admin', 'admin/llm', 'admin/telemetry'];
 
 // tour visits every screen in both colour schemes and both widths: a screenshot
 // each, and at phone width a check that nothing makes the page scroll sideways.
@@ -190,6 +190,53 @@ const main = async () => {
   await p.goto(BASE + `/transactions?month=${month}`);
   await p.getByText(/6 transactions/).waitFor();
   ok((await p.getByRole('status').first().innerText()).includes('$237.39'), 'Transactions shows $237.39');
+
+  console.log('online orders: split a charge by hand, then undo it');
+  const cats = (await api(p, '/categories')).categories;
+  const groceries = cats.find((c) => /grocer/i.test(c.name))?.id;
+  const household = cats.find((c) => c.kind === 'spend' && c.id !== groceries && !/grocer/i.test(c.name))?.id;
+  const grocery = (await api(p, '/transactions?from=2026-11-01&to=2026-11-30')).transactions.find((t) => /GROCERY MART/i.test(t.description));
+  ok(!!grocery && !!groceries, 'found the November grocery charge and a Groceries category');
+  await p.goto(BASE + '/transactions?month=2026-11');
+  await p.getByRole('button', { name: new RegExp(grocery.merchant, 'i') }).first().click();
+  await p.getByRole('dialog').getByRole('link', { name: 'Split by order…' }).click();
+  await p.getByText('What was in it').waitFor();
+  const fill = async (page) => {
+    const d = page.getByRole('dialog');
+    await d.getByLabel('Item 1 name').fill('Milk and eggs');
+    await d.getByLabel('Item 1 amount').fill('40.00');
+    await d.getByLabel('Item 1 category').selectOption(groceries);
+    await d.getByLabel('Item 2 name').fill('Dish soap');
+    await d.getByLabel('Item 2 amount').fill('50.00');
+    await d.getByLabel('Item 2 category').selectOption(household);
+  };
+  await fill(p);
+  ok(/\$8\.20 of shipping, tax or fees/.test(await p.getByRole('dialog').getByRole('status').innerText()), 'the sheet says $8.20 is spread over the items');
+  await shot(p, 'orders-sheet', { full: false });
+  const phone = await newUser(browser, 'light', 390);
+  await signIn(phone.page, 'admin');
+  await phone.page.goto(BASE + '/orders?txn=' + grocery.id);
+  await phone.page.getByText('What was in it').waitFor();
+  await fill(phone.page);
+  await shot(phone.page, 'orders-sheet', { full: false });
+  await phone.ctx.close();
+  await p.getByRole('button', { name: 'Split charge' }).click();
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  let split = (await api(p, '/transactions/' + grocery.id));
+  ok(split.splits.length === 2 && split.splits.reduce((a, x) => a + x.amountCents, 0) === grocery.amountCents, 'two parts that add up to the charge to the cent');
+  ok(split.splits.every((x) => x.source === 'order' && x.categoryId), 'parts are from the order and have categories');
+  ok((await api(p, '/insights/home?month=' + month)).out.cents === home.out.cents, 'splitting changes no total');
+  await p.goto(BASE + '/orders');
+  await p.getByRole('button', { name: 'Split', exact: true }).click();
+  await p.getByRole('button', { name: new RegExp(grocery.merchant, 'i') }).click();
+  await shot(p, 'orders-done', { full: false });
+  await p.getByRole('button', { name: 'Remove order' }).click();
+  await p.getByRole('dialog').waitFor({ state: 'hidden' });
+  split = await api(p, '/transactions/' + grocery.id);
+  ok(split.splits.length === 0 && split.amountCents === grocery.amountCents, 'removing the order puts the charge back');
+  await p.goto(BASE + '/orders');
+  await p.getByRole('heading', { name: 'Online orders' }).waitFor();
+  await shot(p, 'orders-page');
 
   console.log('an unbalanced statement is held and changes nothing');
   await p.goto(BASE + '/statements');
@@ -315,6 +362,44 @@ const main = async () => {
   const adm = await partner.page.request.get(BASE + '/api/admin/users');
   ok(adm.status() === 403, `a member is refused the admin API (${adm.status()})`);
   await shot(partner.page, 'partner-home');
+
+  console.log('places: name an unrecognised descriptor, then group a second one with it');
+  const outBefore = (await api(p, '/insights/home?month=' + month)).out.cents;
+  await p.goto(BASE + '/household?tab=places');
+  await p.getByRole('button', { name: /SQ \*COFFEE HOUSE/ }).waitFor();
+  await shot(p, 'places-list');
+  await p.getByRole('button', { name: /SQ \*COFFEE HOUSE/ }).click();
+  let pd = p.getByRole('dialog');
+  await pd.getByLabel('Name', { exact: true }).fill("Joe's Coffee");
+  await pd.getByRole('button', { name: 'Food' }).click();
+  await pd.getByRole('button', { name: 'Coffee' }).click();
+  await shot(p, 'places-sheet', { full: false });
+  await pd.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: /RESTAURANT BISTRO/ }).click();
+  pd = p.getByRole('dialog');
+  await pd.getByLabel('Name', { exact: true }).fill("joe's coffee");
+  await pd.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: /Joe's Coffee/ }).waitFor({ state: 'detached' }); // gone from "To name"
+  await p.getByRole('radio', { name: 'Named' }).or(p.getByRole('button', { name: 'Named' })).first().click();
+  await p.getByText('2 descriptors').waitFor();
+  await shot(p, 'places-named');
+  const named = (await api(p, '/places?filter=named')).places;
+  ok(named.length === 1 && named[0].txnCount === 3 && named[0].aliasCount === 1, 'two descriptors became one place with 3 charges');
+  ok((await api(p, '/insights/home?month=' + month)).out.cents === outBefore, 'grouping changed no total');
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  ok(await p.getByRole('dialog').getByLabel('Place name').isVisible(), 'the edit sheet has a place name field');
+  await shot(p, 'edit-sheet-place-name', { full: false });
+  await p.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await p.setViewportSize(SIZES[390]);
+  await p.goto(BASE + '/household?tab=places');
+  await p.getByRole('button', { name: 'Named' }).click();
+  await p.getByText('2 descriptors').waitFor();
+  await shot(p, 'places-named');
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  await shot(p, 'edit-sheet-place-name', { full: false });
+  await p.setViewportSize(SIZES[1280]);
 
   console.log('someone outside both groups is refused');
   const stranger = await browser.newContext();

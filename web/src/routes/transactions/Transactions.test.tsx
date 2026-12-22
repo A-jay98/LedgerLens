@@ -100,6 +100,40 @@ it('does not make a rule when the box is unticked', async () => {
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ categoryId: ids.shopping })
 })
 
+it('names the place first, then saves the rest', async () => {
+  const calls = mockApi({
+    'GET /api/transactions': page([grocer]),
+    'GET /api/transactions/:id': grocer,
+    'PATCH /api/places/:id': {
+      id: grocer.merchantId,
+      name: 'Corner Store',
+      named: true,
+      sample: '',
+      txnCount: 1,
+      spentCents: 0,
+      aliasCount: 0,
+    },
+    'PATCH /api/transactions/:id': patched,
+  })
+  renderWithProviders(<Transactions />)
+  fireEvent.click(await screen.findByRole('button', { name: /Corner Grocer/ }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.change(within(sheet).getByLabelText('Place name'), {
+    target: { value: ' Corner Store ' },
+  })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Shopping' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'PATCH' && c.path.startsWith('/api/transactions'))).toBe(
+      true,
+    ),
+  )
+  const patches = calls.filter((c) => c.method === 'PATCH')
+  expect(patches[0]?.path).toBe(`/api/places/${grocer.merchantId}`)
+  expect(patches[0]?.body).toEqual({ name: 'Corner Store' })
+  expect(patches[1]?.body).toEqual({ categoryId: ids.shopping })
+})
+
 it('asks "What is this?" for money in and offers a transfer', async () => {
   const calls = mockApi({
     'GET /api/transactions': page([payroll]),

@@ -15,6 +15,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 	"github.com/a-jay98/ledgerlens/internal/links"
 	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
 )
 
@@ -36,6 +37,7 @@ type Deps struct {
 	Insights   *insights.Service
 	Recurring  *recurring.Service
 	Links      *links.Service
+	Orders     *orders.Service
 	Categorise *categorise.Service
 	// Checks are probed by /api/health, keyed by the name reported to the client.
 	Checks map[string]Pinger
@@ -52,6 +54,7 @@ type Server struct {
 	insights   *insights.Service
 	recurring  *recurring.Service
 	links      *links.Service
+	orders     *orders.Service
 	categorise *categorise.Service
 	checks     map[string]Pinger
 	now        func() time.Time
@@ -68,7 +71,7 @@ func NewServer(d Deps) *Server {
 	return &Server{
 		identity: d.Identity, admin: d.Admin, checks: d.Checks, now: time.Now,
 		ledger: d.Ledger, imports: d.Imports, llm: d.LLM, insights: d.Insights,
-		recurring: d.Recurring, links: d.Links, categorise: d.Categorise,
+		recurring: d.Recurring, links: d.Links, orders: d.Orders, categorise: d.Categorise,
 	}
 }
 

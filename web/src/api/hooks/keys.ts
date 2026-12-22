@@ -7,6 +7,7 @@ export const K = {
   accounts: 'accounts',
   categories: 'categories',
   rules: 'rules',
+  places: 'places',
   imports: 'imports',
   statements: 'statements',
   transactions: 'transactions',
@@ -14,6 +15,7 @@ export const K = {
   insights: 'insights',
   goals: 'goals',
   deviceTokens: 'device-tokens',
+  orders: 'orders',
 } as const
 
 type Root = (typeof K)[keyof typeof K]

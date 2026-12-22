@@ -32,6 +32,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/links"
 	"github.com/a-jay98/ledgerlens/internal/llm"
 	"github.com/a-jay98/ledgerlens/internal/logging"
+	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
@@ -145,6 +146,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Insights   *insights.Service
 		Recurring  *recurring.Service
 		Links      *links.Service
+		Orders     *orders.Service
 		Categorise *categorise.Service
 	}{
 		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
@@ -153,13 +155,15 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, DueStatements: importsSvc.DueStatements}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Categorise: categoriser.Run}),
+		Orders:     orders.New(orders.Config{Pool: pool, Settings: store}),
 		Categorise: categoriser,
 	}
 	importRunner.Bind(svc.Imports)
-	// Order matters: categorise, then links, then recurring.
+	// Order matters: categorise, then links, then orders, then recurring.
 	if err := runner.Register(
 		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},
 		pipeline.Step{Name: "links", Run: svc.Links.Run},
+		pipeline.Step{Name: "orders", Run: svc.Orders.Run},
 		pipeline.Step{Name: "recurring", Run: svc.Recurring.Run},
 		pipeline.Step{Name: "llm", Run: svc.LLM.Enqueue},
 	); err != nil {
@@ -199,7 +203,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 			Admin:    admin.New(admin.Config{Pool: pool, Settings: store, Jobs: jobClient, DataDir: cfg.DataDir}),
 
 			Ledger: svc.Ledger, Imports: svc.Imports, LLM: svc.LLM, Insights: svc.Insights,
-			Recurring: svc.Recurring, Links: svc.Links, Categorise: svc.Categorise,
+			Recurring: svc.Recurring, Links: svc.Links, Orders: svc.Orders, Categorise: svc.Categorise,
 
 			Checks: map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
 		}),

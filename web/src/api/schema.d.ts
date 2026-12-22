@@ -512,6 +512,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Merchants with their latest descriptor, so the unrecognised ones can be named
+         * @description Biggest spending first. At most `limit` rows.
+         */
+        get: operations["listPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name a place, and optionally categorise it
+         * @description Names the merchant and marks it as the user's own: it is never sent to a language model.
+         *     If another merchant already has this name (any case) the two are merged: transactions,
+         *     rules and later imports of either descriptor follow the kept merchant, and the response
+         *     is that merchant. `categoryId` makes a user rule for the merchant, as "Always use this".
+         */
+        patch: operations["updatePlace"];
+        trace?: never;
+    };
     "/rules": {
         parameters: {
             query?: never;
@@ -863,6 +906,138 @@ export interface paths {
         get?: never;
         /** Confirm or reject a link */
         put: operations["decideLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Online shops' card charges with the orders that may explain them
+         * @description Debits whose merchant is an online shop (the `orders.shop_names` setting, and the shop of
+         *     every imported order). Each carries its live matches: `suggested` ones wait for a decision,
+         *     a `confirmed` one explains the charge. Rejected matches are not listed.
+         */
+        get: operations["listOrderCharges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Orders, newest first */
+        get: operations["listOrders"];
+        put?: never;
+        /**
+         * Add an order by hand
+         * @description An order with the same shop and reference is refreshed instead. Matches are proposed afterwards;
+         *     nothing is split.
+         */
+        post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an order
+         * @description For an order typed in wrongly. Its items and matches go; parts it wrote on a charge go too
+         *     (a category the user chose on a charge stays). The charge itself is untouched.
+         */
+        delete: operations["deleteOrder"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a shop's order file
+         * @description The body is the file itself (10 MB at most). Orders are upserted by shop and reference, so the
+         *     same file can be imported again. A file in a layout the importer does not know is refused
+         *     (`invalid_value`) naming the missing columns. `amazon_export` is Amazon's "Request My Data"
+         *     order-history CSV, CAD only.
+         */
+        post: operations["importOrders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/order-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pick the order that explains a charge
+         * @description For when no match was proposed, or not the right one. The pair is confirmed at once, and
+         *     `apply` says what happens to the charge. Any rejection of the pair is lifted.
+         */
+        post: operations["pickOrderMatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/order-matches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm or reject a proposed match
+         * @description Confirming applies `apply` (default: split) in the same transaction. A charge or an order
+         *     part already matched answers 409; parts the user made on the charge answer 409 too.
+         *     Rejecting a confirmed match removes the parts it wrote. A rejected pair is never proposed
+         *     again.
+         */
+        put: operations["decideOrderMatch"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1450,6 +1625,35 @@ export interface components {
         TxnKind: "spend" | "income" | "transfer" | "card_payment" | "refund" | "fee" | "interest";
         /** @enum {string} */
         Direction: "in" | "out";
+        Place: {
+            /**
+             * Format: uuid
+             * @description The merchant id, as on transactions.
+             */
+            id: string;
+            name: string;
+            /** @description A person typed this name. */
+            named: boolean;
+            /** @description The latest statement descriptor. */
+            sample: string;
+            txnCount: number;
+            /**
+             * Format: int64
+             * @description Spending, as a positive number.
+             */
+            spentCents: number;
+            /** Format: date */
+            lastOn?: string;
+            /** Format: uuid */
+            categoryId?: string;
+            /** @description Other descriptors grouped into this place. */
+            aliasCount: number;
+        };
+        PlaceUpdate: {
+            name: string;
+            /** Format: uuid */
+            categoryId?: string;
+        };
         Rule: {
             /** Format: uuid */
             id: string;
@@ -1672,6 +1876,146 @@ export interface components {
                 person?: boolean;
                 kind?: boolean;
             };
+        };
+        /**
+         * @description What confirming does to the charge. `split` (default): one part per item of the matched
+         *     order (or shipment), each with the item's category, the difference between the charge and the
+         *     items (shipping, tax, discount) shared in proportion with the last cent on the largest item,
+         *     so the parts add up exactly; parts have source `order`. `category`: the whole charge gets
+         *     `categoryId` and nothing is split. `none`: only record the match.
+         */
+        OrderApply: {
+            /**
+             * @default split
+             * @enum {string}
+             */
+            mode: "split" | "category" | "none";
+            /**
+             * Format: uuid
+             * @description Required with mode category.
+             */
+            categoryId?: string;
+            /** @description Categories for items; they are kept on the items. categoryId absent clears one. */
+            itemCategories?: {
+                /** Format: uuid */
+                itemId: string;
+                /** Format: uuid */
+                categoryId?: string;
+            }[];
+        };
+        OrderItem: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            name: string;
+            quantity: number;
+            /**
+             * Format: int64
+             * @description Quantity x price, tax included. Positive; the order's money is not in the household's sign.
+             */
+            totalCents: number;
+            /** @description Items charged together share one. Empty: unknown. */
+            shipment: string;
+            /** Format: date */
+            shippedOn?: string;
+            /** Format: uuid */
+            categoryId?: string;
+        };
+        OrderMatchRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            txnId: string;
+            shipment: string;
+            /** @enum {string} */
+            status: "suggested" | "confirmed";
+        };
+        Order: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "amazon_export" | "email" | "manual";
+            merchant: string;
+            orderRef: string;
+            /** Format: date */
+            orderedOn: string;
+            /**
+             * Format: int64
+             * @description Positive.
+             */
+            totalCents: number;
+            paymentHint: string;
+            items: components["schemas"]["OrderItem"][];
+            /** @description Live matches (not rejected). */
+            matches: components["schemas"]["OrderMatchRef"][];
+        };
+        OrderPage: {
+            orders: components["schemas"]["Order"][];
+            nextCursor?: string;
+        };
+        OrderWriteItem: {
+            name: string;
+            /** @default 1 */
+            quantity: number;
+            /**
+             * Format: int64
+             * @description Quantity x price, tax included.
+             */
+            totalCents: number;
+            shipment?: string;
+            /** Format: date */
+            shippedOn?: string;
+            /** Format: uuid */
+            categoryId?: string;
+        };
+        OrderWrite: {
+            /** @description The shop, e.g. Amazon.ca. */
+            merchant: string;
+            /** @description The shop's order number. */
+            orderRef: string;
+            /** Format: date */
+            orderedOn: string;
+            /** Format: int64 */
+            totalCents: number;
+            paymentHint?: string;
+            items?: components["schemas"]["OrderWriteItem"][];
+        };
+        OrderMatch: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            /** @description Empty: the whole order. */
+            shipment: string;
+            /** @enum {string} */
+            source: "auto" | "mcp" | "user";
+            /** @enum {string} */
+            status: "suggested" | "confirmed";
+            /**
+             * Format: int64
+             * @description What the matched part of the order adds up to; compare with the charge.
+             */
+            scopeCents: number;
+            order: components["schemas"]["Order"];
+        };
+        OrderCharge: {
+            txn: components["schemas"]["Txn"];
+            /** @description Confirmed first, then suggestions. */
+            matches: components["schemas"]["OrderMatch"][];
+        };
+        OrderChargePage: {
+            charges: components["schemas"]["OrderCharge"][];
+            nextCursor?: string;
+        };
+        OrderImportResult: {
+            importer: string;
+            created: number;
+            updated: number;
+            items: number;
+            /** @description Lines left out: cancelled, another currency, no readable date or amount. */
+            skippedRows: number;
+            /** @description Matches proposed after the import. */
+            suggested: number;
         };
         Split: {
             /** Format: uuid */
@@ -2917,6 +3261,61 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listPlaces: {
+        parameters: {
+            query?: {
+                filter?: "unnamed" | "named" | "all";
+                /** @description Text in the name. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        places: components["schemas"]["Place"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listRules: {
         parameters: {
             query?: never;
@@ -3527,6 +3926,195 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrderCharges: {
+        parameters: {
+            query?: {
+                /** @description open (default): nothing confirmed yet. matched: has a confirmed order. all: both. */
+                state?: "open" | "matched" | "all";
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderChargePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: {
+                /** @description Text in the shop, the reference or an item name. */
+                q?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderWrite"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    importOrders: {
+        parameters: {
+            query: {
+                importer: "amazon_export";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderImportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    pickOrderMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    txnId: string;
+                    /** Format: uuid */
+                    orderId: string;
+                    /** @description Empty: the whole order. */
+                    shipment?: string;
+                    apply?: components["schemas"]["OrderApply"];
+                };
+            };
+        };
+        responses: {
+            /** @description The charge with its matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCharge"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    decideOrderMatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "confirmed" | "rejected";
+                    apply?: components["schemas"]["OrderApply"];
+                };
+            };
+        };
+        responses: {
+            /** @description The charge with its matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCharge"];
+                };
             };
             default: components["responses"]["Problem"];
         };

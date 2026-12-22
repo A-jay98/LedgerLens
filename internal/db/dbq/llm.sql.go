@@ -48,7 +48,7 @@ func (q *Queries) LlmCallsSince(ctx context.Context, argTime time.Time) (int32, 
 
 const llmCountPendingMerchants = `-- name: LlmCountPendingMerchants :one
 SELECT count(*)::int FROM merchant AS m
-WHERE m.suggested_at IS NULL
+WHERE m.suggested_at IS NULL AND NOT m.user_named
   AND m.key !~* $1::text
   AND EXISTS (
       SELECT 1 FROM txn AS t
@@ -100,7 +100,7 @@ const llmPendingMerchants = `-- name: LlmPendingMerchants :many
 SELECT m.id, m.display_name
 FROM merchant AS m
 WHERE m.household_id = $1
-  AND m.suggested_at IS NULL
+  AND m.suggested_at IS NULL AND NOT m.user_named
   AND m.key !~* $2::text
   AND EXISTS (
       SELECT 1 FROM txn AS t
