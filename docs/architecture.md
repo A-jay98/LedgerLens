@@ -29,7 +29,7 @@ Migrations 00004 (ledger), 00005 (insights) and, for M4, 00006 (online orders); 
 - Device-token scope `capture` stays and means "upload statements". Route role `token_capture` admits only an active device token holding it; session roles (`signed_in`, `user`, `admin`) never admit a device token.
 - Balance invariant, household sign (out and owed negative) for every account kind: `opening + sum(lines) = closing`. Parsers convert card conventions; nothing downstream knows them.
 - `household_seed` records the seeds already applied to a household (`ledger.EnsureDefaults`: categories by `category.key`, rules by name), so a seed the user renamed, archived or deleted is never put back. Seeding runs when a household is created (`identity.Config.OnHouseholdCreated`) and at every server start.
-- After an import, the job `pipeline.after_import{household_id}` runs the steps `categorise`, `links`, `recurring` in order (unique per household while waiting). Each step covers the whole household, is idempotent and never touches a field whose source is `user`.
+- After an import, the job `pipeline.after_import{household_id}` runs the steps `categorise`, `links`, `recurring` in order (one job per commit on a single-worker queue; a pass cancels the household's other waiting jobs, see docs/imports.md). Each step covers the whole household, is idempotent and never touches a field whose source is `user`.
 
 ## Import pipeline (River job import.parse)
 1. Receive (web/Shortcut/MCP) → sha256 dedupe → encrypted blob → job enqueued in same tx.

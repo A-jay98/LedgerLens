@@ -52,7 +52,7 @@ func start(t *testing.T, runner *pipeline.Runner) (*jobs.Client, *pgxpool.Pool) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := jobs.New(jobs.Deps{Pool: pool, Settings: store, Workers: []func(*river.Workers) error{runner.Workers()}})
+	c, err := jobs.New(jobs.Deps{Pool: pool, Settings: store, Workers: []func(*river.Workers) error{runner.Workers()}, Queues: pipeline.Queues()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,23 +110,161 @@ func TestStepsRunInOrderAndFailureRetries(t *testing.T) {
 	t.Fatalf("pipeline did not finish: %v", rec.snapshot())
 }
 
-func TestEnqueueIsUniquePerHouseholdWhilePending(t *testing.T) {
+// gate is a step that blocks its first call until released, so a test can
+// act while a pass is running.
+type gate struct {
+	mu      sync.Mutex
+	runs    int
+	entered chan struct{}
+	release chan struct{}
+}
+
+func newGate() *gate { return &gate{entered: make(chan struct{}, 16), release: make(chan struct{})} }
+
+func (g *gate) step() pipeline.Step {
+	return pipeline.Step{Name: "gate", Run: func(ctx context.Context, _ uuid.UUID) error {
+		g.mu.Lock()
+		g.runs++
+		first := g.runs == 1
+		g.mu.Unlock()
+		g.entered <- struct{}{}
+		if first {
+			select {
+			case <-g.release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}}
+}
+
+func (g *gate) count() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.runs
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+// A commit that happens while a pass is running must still be processed
+// afterwards: River would have dropped the enqueue had the job been unique
+// while running. Several commits during the pass collapse into one more pass.
+func TestCommitDuringRunningPassIsProcessedAfterwards(t *testing.T) {
+	g := newGate()
 	runner := pipeline.NewRunner()
-	c, pool := start(t, runner) // not started: jobs stay available
-	a, b := uuid.New(), uuid.New()
+	if err := runner.Register(g.step()); err != nil {
+		t.Fatal(err)
+	}
+	c, pool := start(t, runner)
+	if err := c.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Stop(context.Background()) })
+
+	hh := uuid.New()
+	if err := pipeline.Enqueue(t.Context(), c, hh); err != nil {
+		t.Fatal(err)
+	}
+	<-g.entered // first pass is now running, blocked
+
+	// Three "commits" while it runs, through the transactional path the
+	// import commit uses.
 	for range 3 {
-		if err := pipeline.Enqueue(t.Context(), c, a); err != nil {
+		tx, err := pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pipeline.EnqueueTx(t.Context(), c, tx, hh); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := pipeline.Enqueue(t.Context(), c, b); err != nil {
+	close(g.release)
+
+	waitFor(t, "second pass", func() bool { return g.count() >= 2 })
+	// Give a wrongly uncoalesced third and fourth pass time to show up.
+	time.Sleep(1500 * time.Millisecond)
+	if got := g.count(); got != 2 {
+		t.Fatalf("%d passes, want 2 (running pass + one that covers the three commits)", got)
+	}
+	var waiting int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'pipeline.after_import' AND state NOT IN ('completed', 'cancelled')`).Scan(&waiting); err != nil {
 		t.Fatal(err)
 	}
-	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'pipeline.after_import'`).Scan(&n); err != nil {
+	if waiting != 0 {
+		t.Fatalf("%d passes still waiting", waiting)
+	}
+}
+
+// A job whose transaction rolled back never runs a pass.
+func TestEnqueueTxRolledBackRunsNothing(t *testing.T) {
+	g := newGate()
+	g.runs = 1 // never block
+	runner := pipeline.NewRunner()
+	if err := runner.Register(g.step()); err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Fatalf("%d jobs queued, want 2 (one per household)", n)
+	c, pool := start(t, runner)
+	if err := c.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Stop(context.Background()) })
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pipeline.EnqueueTx(t.Context(), c, tx, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	if got := g.count(); got != 1 {
+		t.Fatalf("a rolled-back enqueue ran a pass (%d runs)", got)
+	}
+}
+
+// Coalescing is per household: another household's waiting pass stays.
+func TestCoalescingKeepsOtherHouseholds(t *testing.T) {
+	g := newGate()
+	runner := pipeline.NewRunner()
+	if err := runner.Register(g.step()); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := start(t, runner)
+	if err := c.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Stop(context.Background()) })
+	a, b := uuid.New(), uuid.New()
+	if err := pipeline.Enqueue(t.Context(), c, a); err != nil {
+		t.Fatal(err)
+	}
+	<-g.entered
+	for _, hh := range []uuid.UUID{a, a, b} {
+		if err := pipeline.Enqueue(t.Context(), c, hh); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(g.release)
+	// first pass (a), then one for a (covering both a's), then one for b.
+	waitFor(t, "three passes", func() bool { return g.count() >= 3 })
+	time.Sleep(1500 * time.Millisecond)
+	if got := g.count(); got != 3 {
+		t.Fatalf("%d passes, want 3", got)
 	}
 }
