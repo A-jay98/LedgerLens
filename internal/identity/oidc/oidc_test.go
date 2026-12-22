@@ -129,13 +129,13 @@ func TestExchange(t *testing.T) {
 	pr := newProvider(t, p)
 	p.verifier = challenge("verifier-1")
 	p.nonce = "nonce-1"
-	p.claims = map[string]any{"email": "aj@example.test", "name": "AJ", "picture": "https://id.test/p.png", "groups": []string{"ledgerlens_users"}}
+	p.claims = map[string]any{"email": "alex@example.test", "name": "Alex", "picture": "https://id.test/p.png", "groups": []string{"ledgerlens_users"}}
 
 	id, err := pr.Exchange(t.Context(), identity.Exchange{Code: "c", CodeVerifier: "verifier-1", Nonce: "nonce-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Subject != "sub-1" || id.Provider != "oidc:"+p.srv.URL || id.Email != "aj@example.test" || id.Name != "AJ" ||
+	if id.Subject != "sub-1" || id.Provider != "oidc:"+p.srv.URL || id.Email != "alex@example.test" || id.Name != "Alex" ||
 		len(id.Groups) != 1 || id.Groups[0] != "ledgerlens_users" || id.IDToken == "" {
 		t.Fatalf("identity = %+v", id)
 	}

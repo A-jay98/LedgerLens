@@ -9,7 +9,7 @@ import { Login } from './routes/Login'
 
 const ME = {
   id: '018f0000-0000-7000-8000-000000000001',
-  displayName: 'AJ',
+  displayName: 'Alex',
   email: 'a@x',
   isAdmin: false,
   theme: 'system',
