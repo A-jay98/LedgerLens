@@ -1,6 +1,7 @@
 import { PageHeader } from '../../components/EmptyState'
+import { card, Loading, Pill } from '../../components/ui'
+import { bytes, uptime, when } from '../../lib/format'
 import { useOverview } from './api'
-import { bytes, card, Loading, Pill, uptime, when } from './ui'
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (

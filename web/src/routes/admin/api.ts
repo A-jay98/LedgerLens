@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { components, paths } from '../../api/schema'
+import { must, mustOk } from '../../lib/api'
 
 export type Overview = components['schemas']['AdminOverview']
 export type LogEntry = components['schemas']['LogEntry']
@@ -11,27 +12,6 @@ export type JobState = components['schemas']['JobState']
 export type Setting = components['schemas']['Setting']
 export type AdminUser = components['schemas']['AdminUser']
 export type LogLevel = components['schemas']['LogLevel']
-
-/** A problem document the server answered with. */
-export class ApiError extends Error {
-  constructor(
-    public code: string,
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
-type Result<T> = { data?: T; error?: unknown }
-
-/** Unwraps an openapi-fetch result, turning a problem document into an ApiError. */
-export function must<T>({ data, error }: Result<T>): T {
-  if (error || data === undefined) {
-    const p = (error ?? {}) as { code?: string; detail?: string; title?: string }
-    throw new ApiError(p.code ?? 'unknown', p.detail ?? p.title ?? 'Request failed')
-  }
-  return data
-}
 
 const POLL = 15_000
 
@@ -141,8 +121,7 @@ export function useRevokeSessions() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await api.DELETE('/admin/users/{id}/sessions', { params: { path: { id } } })
-      if (res.error) must(res)
+      mustOk(await api.DELETE('/admin/users/{id}/sessions', { params: { path: { id } } }))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   })
