@@ -142,6 +142,11 @@ type Household struct {
 	CreatedBy *uuid.UUID
 }
 
+type HouseholdSeed struct {
+	HouseholdID uuid.UUID
+	Key         string
+}
+
 type IdentityLink struct {
 	ID         uuid.UUID
 	UserID     uuid.UUID

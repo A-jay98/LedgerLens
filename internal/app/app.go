@@ -162,8 +162,14 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	}
 	ids, err := identity.New(identity.Config{
 		Pool: pool, Settings: store, Provider: provider, SecretKey: cfg.SecretKey, PublicURL: cfg.PublicURL,
+		OnHouseholdCreated: ledger.EnsureDefaults,
 	})
 	if err != nil {
+		return err
+	}
+
+	// Households that predate a seed (or the ledger itself) get it now.
+	if err := svc.Ledger.EnsureAllDefaults(ctx); err != nil {
 		return err
 	}
 

@@ -1,25 +1,42 @@
 package httpapi
 
-// Handlers for the persons area. Every operation answers 501 until its task
-// replaces the stub; the logic belongs in the feature package.
-
 import (
 	"context"
 
-	"github.com/a-jay98/ledgerlens/internal/apperr"
+	"github.com/a-jay98/ledgerlens/internal/ledger"
 )
 
-// ListPersons is not implemented yet.
-func (s *Server) ListPersons(_ context.Context, _ ListPersonsRequestObject) (ListPersonsResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+func personOut(p ledger.Person) Person {
+	return Person{Id: p.ID, DisplayName: p.DisplayName, HasLogin: p.HasLogin}
 }
 
-// CreatePerson is not implemented yet.
-func (s *Server) CreatePerson(_ context.Context, _ CreatePersonRequestObject) (CreatePersonResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// ListPersons lists the household's people.
+func (s *Server) ListPersons(ctx context.Context, _ ListPersonsRequestObject) (ListPersonsResponseObject, error) {
+	ps, err := s.ledger.ListPersons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Person, len(ps))
+	for i, p := range ps {
+		out[i] = personOut(p)
+	}
+	return ListPersons200JSONResponse{Persons: out}, nil
 }
 
-// UpdatePerson is not implemented yet.
-func (s *Server) UpdatePerson(_ context.Context, _ UpdatePersonRequestObject) (UpdatePersonResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// CreatePerson adds a person without a login.
+func (s *Server) CreatePerson(ctx context.Context, r CreatePersonRequestObject) (CreatePersonResponseObject, error) {
+	p, err := s.ledger.CreatePerson(ctx, r.Body.DisplayName)
+	if err != nil {
+		return nil, err
+	}
+	return CreatePerson201JSONResponse(personOut(p)), nil
+}
+
+// UpdatePerson renames a person.
+func (s *Server) UpdatePerson(ctx context.Context, r UpdatePersonRequestObject) (UpdatePersonResponseObject, error) {
+	p, err := s.ledger.UpdatePerson(ctx, r.Id, r.Body.DisplayName)
+	if err != nil {
+		return nil, err
+	}
+	return UpdatePerson200JSONResponse(personOut(p)), nil
 }
