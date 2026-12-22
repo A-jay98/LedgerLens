@@ -260,19 +260,30 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) lt ON true
 WHERE s.household_id = $1 AND s.status = 'active' AND s.kind IN ('bill', 'subscription')
-  AND s.next_on < $2::date
-  AND ($3::uuid IS NULL OR lt.person_id = $3::uuid)
+  AND s.next_on + $2::int < $3::date
+  AND EXISTS (SELECT 1 FROM import i
+              WHERE i.household_id = s.household_id AND i.account_id = s.account_id AND i.status = 'committed'
+                AND i.period_start <= s.next_on + $2::int AND i.period_end >= s.next_on + $2::int)
+  AND ($4::uuid IS NULL OR lt.person_id = $4::uuid)
 `
 
 type InsightsMissedBillsParams struct {
 	HouseholdID uuid.UUID
-	Before      pgtype.Date
+	Grace       int32
+	Today       pgtype.Date
 	PersonID    *uuid.UUID
 }
 
-// Active bills and subscriptions whose next date passed before a cut-off.
+// Active bills and subscriptions whose next date plus the grace has passed while
+// the account's statements cover that day (otherwise a late statement would look
+// like a missed bill). Same condition as RecurringList.missed.
 func (q *Queries) InsightsMissedBills(ctx context.Context, arg InsightsMissedBillsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, insightsMissedBills, arg.HouseholdID, arg.Before, arg.PersonID)
+	row := q.db.QueryRow(ctx, insightsMissedBills,
+		arg.HouseholdID,
+		arg.Grace,
+		arg.Today,
+		arg.PersonID,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
