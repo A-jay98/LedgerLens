@@ -209,3 +209,18 @@ func TestDetectBridgesOneMissedCycle(t *testing.T) {
 		t.Fatalf("found %+v", got)
 	}
 }
+
+func TestDetectIgnoresFrequentSameAmountCharges(t *testing.T) {
+	var dates []string
+	for day := d("2025-01-01"); day.Before(d("2025-10-01")); day = day.AddDate(0, 0, 1) {
+		dates = append(dates, day.Format("2006-01-02"))
+	}
+	if got := detect(hits(-500, dates...), false); len(got) != 0 {
+		t.Fatalf("a daily charge is not a series: %d found", len(got))
+	}
+	// A weekly habit with extra visits between is not one either.
+	h := hits(-500, "2025-01-06", "2025-01-08", "2025-01-10", "2025-01-13", "2025-01-15", "2025-01-17", "2025-01-20", "2025-01-22", "2025-01-24")
+	if got := detect(h, false); len(got) != 0 {
+		t.Fatalf("found %+v", got)
+	}
+}
