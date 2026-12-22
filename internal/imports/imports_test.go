@@ -883,3 +883,31 @@ func TestConcurrentPartlyOverlappingImportsOnlyOneCommits(t *testing.T) {
 		}
 	}
 }
+
+// A statement that shares only its boundary day with an earlier one, but whose
+// lines are partly skipped as already present, is held: a genuine second
+// purchase of the same merchant and amount that day would be skipped with them.
+func TestBoundaryDayWithSkippedLinesIsHeld(t *testing.T) {
+	e := newEnv(t)
+	wantProblem(t, e.run(fx{
+		institution: "Testbank", last4: "1234", kind: "credit", start: "2026-10-01", end: "2026-10-31",
+		opening: c(0), closing: c(-100), lines: []string{"2026-10-31 -100 COFFEE SHOP"},
+	}), imports.StatusCommitted, "")
+	im := e.run(fx{
+		institution: "Testbank", last4: "1234", kind: "credit", start: "2026-10-31", end: "2026-11-30",
+		opening: c(0), closing: c(-300),
+		lines: []string{"2026-10-31 -100 COFFEE SHOP", "2026-10-31 -100 COFFEE SHOP", "2026-11-02 -100 TEA"},
+	})
+	wantProblem(t, im, imports.StatusNeedsInput, imports.ProblemOverlap)
+}
+
+func TestOCRFlagIsStored(t *testing.T) {
+	e := newEnv(t)
+	im := e.run(fx{
+		institution: "Testbank", last4: "1234", kind: "credit", start: "2026-10-01", end: "2026-10-31",
+		opening: c(0), closing: c(-100), lines: []string{"2026-10-05 -100 COFFEE"}, extra: "OCRDOC",
+	})
+	if !im.OCRUsed {
+		t.Fatal("ocr_used not stored")
+	}
+}

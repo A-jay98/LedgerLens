@@ -169,7 +169,8 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 			opening, closing = cur.OpeningCents, cur.ClosingCents
 		}
 		if err := q.SetImportStaged(ctx, dbq.SetImportStagedParams{
-			ID: id, ParserID: parser.ID(), ParserVersion: int32(parser.Version()), //nolint:gosec // a small counter OcrUsed: doc.OCR,
+			ID: id, ParserID: parser.ID(), ParserVersion: int32(parser.Version()), //nolint:gosec // a small counter
+			OcrUsed:     doc.OCR,
 			PeriodStart: pgDate(stmt.PeriodStart), PeriodEnd: pgDate(stmt.PeriodEnd),
 			OpeningCents: opening, ClosingCents: closing, LinesCents: &sum,
 		}); err != nil {
@@ -371,6 +372,12 @@ func (s *Service) prepareBalances(ctx context.Context, hh, id uuid.UUID) (held b
 		if havePrev && prev.ClosingCents != nil && opening != nil {
 			days := cur.PeriodStart.Time.Sub(prev.PeriodEnd.Time).Hours() / 24
 			gap = *opening != *prev.ClosingCents || days > 1.5
+		}
+		if cur.ForcedReason != nil && (cur.OpeningCents == nil || opening == nil || *cur.OpeningCents != *opening) {
+			// The numbers an admin forced are not these: ask again.
+			if err := q.ClearImportForce(ctx, id); err != nil {
+				return err
+			}
 		}
 		var src *string
 		if source != "" {

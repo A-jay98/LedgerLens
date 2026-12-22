@@ -132,7 +132,7 @@ func (e *fakeExtractor) Extract(_ context.Context, name string, data []byte) (st
 	case bytes.HasPrefix(data, []byte("SCAN")):
 		return statement.Document{Name: name, MediaType: "application/pdf", Data: data}, nil
 	}
-	return statement.Document{Name: name, MediaType: "application/pdf", Data: data, Pages: []string{string(data)}}, nil
+	return statement.Document{Name: name, MediaType: "application/pdf", Data: data, Pages: []string{string(data)}, OCR: bytes.Contains(data, []byte("OCRDOC"))}, nil
 }
 
 // fx builds a fake statement.

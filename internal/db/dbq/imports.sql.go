@@ -49,6 +49,15 @@ func (q *Queries) ApplyImportAnswers(ctx context.Context, arg ApplyImportAnswers
 	return err
 }
 
+const clearImportForce = `-- name: ClearImportForce :exec
+UPDATE import SET forced_by = NULL, forced_reason = NULL, updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) ClearImportForce(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearImportForce, id)
+	return err
+}
+
 const deleteTxnsOfImport = `-- name: DeleteTxnsOfImport :execrows
 DELETE FROM txn WHERE household_id = $1 AND import_id = $2
 `

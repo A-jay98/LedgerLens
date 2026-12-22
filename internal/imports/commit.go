@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -107,6 +108,7 @@ func (s *Service) finalise(ctx context.Context, hh, id uuid.UUID, force *forceRe
 				fresh++
 			}
 		}
+		skipped := len(fps) - fresh
 
 		if fresh > 0 && !imp.AllowOverlap {
 			others, err := q.ListCommittedPeriods(ctx, dbq.ListCommittedPeriodsParams{HouseholdID: hh, AccountID: &acc.ID, ExcludeID: id})
@@ -114,7 +116,11 @@ func (s *Service) finalise(ctx context.Context, hh, id uuid.UUID, force *forceRe
 				return err
 			}
 			for _, o := range others {
-				if periodOverlapDays(imp.PeriodStart.Time, imp.PeriodEnd.Time, o.PeriodStart.Time, o.PeriodEnd.Time) > 1 {
+				days := periodOverlapDays(imp.PeriodStart.Time, imp.PeriodEnd.Time, o.PeriodStart.Time, o.PeriodEnd.Time)
+				// A shared boundary day is normal, unless lines are being
+				// skipped as already present: then a genuine repeat of one
+				// of them could be skipped with them, so a person decides.
+				if days > 1 || (days == 1 && skipped > 0) {
 					return s.hold(ctx, q, id, StatusNeedsInput, ProblemOverlap,
 						"The period overlaps an earlier import. Confirm to add only the lines not already there.")
 				}
@@ -197,13 +203,17 @@ func (s *Service) insertTxns(ctx context.Context, q *dbq.Queries, hh, account, i
 	lines []dbq.ListImportLinesRow, fps, keys, displays []string,
 ) (int, error) {
 	// One merchant per distinct key.
+	// Sorted by key: two commits sharing merchants lock them in one order.
+	first := map[string]string{}
+	for i, k := range keys {
+		if _, ok := first[k]; !ok {
+			first[k] = displays[i]
+		}
+	}
 	var mk, md []string
 	var mid []uuid.UUID
-	for i, k := range keys {
-		if slices.Contains(mk, k) {
-			continue
-		}
-		mk, md, mid = append(mk, k), append(md, displays[i]), append(mid, newID())
+	for _, k := range slices.Sorted(maps.Keys(first)) {
+		mk, md, mid = append(mk, k), append(md, first[k]), append(mid, newID())
 	}
 	var merchants []dbq.UpsertMerchantsRow
 	if len(mk) > 0 {
