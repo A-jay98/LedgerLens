@@ -33,6 +33,8 @@ tags:
     description: The category tree.
   - name: rules
     description: Categorisation rules.
+  - name: places
+    description: Merchants the household has named, grouped or categorised by hand.
   - name: imports
     description: Statement files and what became of them.
   - name: transactions
@@ -742,6 +744,51 @@ paths:
       responses:
         "204":
           description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /places:
+    get:
+      operationId: listPlaces
+      tags: [places]
+      x-roles: [user]
+      summary: "Merchants with their latest descriptor, so the unrecognised ones can be named"
+      description: "Biggest spending first. At most `limit` rows."
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [unnamed, named, all], default: unnamed } }
+        - { name: q, in: query, description: "Text in the name.", schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [places], properties: { places: { type: array, items: { $ref: "#/components/schemas/Place" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /places/{id}:
+    patch:
+      operationId: updatePlace
+      tags: [places]
+      x-roles: [user]
+      summary: "Name a place, and optionally categorise it"
+      description: |
+        Names the merchant and marks it as the user's own: it is never sent to a language model.
+        If another merchant already has this name (any case) the two are merged: transactions,
+        rules and later imports of either descriptor follow the kept merchant, and the response
+        is that merchant. `categoryId` makes a user rule for the merchant, as "Always use this".
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceUpdate" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Place" }
         default:
           $ref: "#/components/responses/Problem"
   /rules:
@@ -1939,6 +1986,27 @@ components:
     Direction:
       type: string
       enum: [in, out]
+    Place:
+      type: object
+      additionalProperties: false
+      required: [id, name, named, sample, txnCount, spentCents, aliasCount]
+      properties:
+        id: { type: string, format: uuid, description: "The merchant id, as on transactions." }
+        name: { type: string }
+        named: { type: boolean, description: "A person typed this name." }
+        sample: { type: string, description: "The latest statement descriptor." }
+        txnCount: { type: integer }
+        spentCents: { type: integer, format: int64, description: "Spending, as a positive number." }
+        lastOn: { type: string, format: date }
+        categoryId: { type: string, format: uuid }
+        aliasCount: { type: integer, description: "Other descriptors grouped into this place." }
+    PlaceUpdate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        categoryId: { type: string, format: uuid }
     Rule:
       type: object
       required: [id, source, matchType, pattern, hits, createdAt]
@@ -2099,7 +2167,7 @@ components:
         transactions: { type: array, items: { $ref: "#/components/schemas/Txn" } }
         nextCursor: { type: string }
         count: { type: integer, description: "All matches, not only this page." }
-        sumCents: { type: integer, format: int64 }
+        sumCents: { type: integer, format: int64, description: "Sum of all matches in household sign. Transfers and card payments are left out unless the kind filter asks for them, so it can differ from `count` rows added up by hand." }
     TxnUpdate:
       type: object
       additionalProperties: false

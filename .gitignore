@@ -31,3 +31,4 @@ internal/web/dist/*
 
 # Deployment config (deploy/README.md)
 .env
+e2e/out/

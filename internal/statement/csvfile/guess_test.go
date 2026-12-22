@@ -90,3 +90,39 @@ func TestGuessDebitCreditFromDataUnderUnknownHeaders(t *testing.T) {
 		t.Fatalf("guess = %+v", g)
 	}
 }
+
+func TestGuessHeaderlessFourColumnPreset(t *testing.T) {
+	pv := csvfile.Inspect("2026-10-05,GROCERY,45.10,\n2026-10-06,PAYROLL,,1200.00\n")
+	g := pv.Guess
+	if pv.Preset != "date, description, debit, credit" || *g.HasHeader || g.CardColumn != nil || *g.DebitColumn != 2 || *g.CreditColumn != 3 {
+		t.Fatalf("preset = %q guess = %+v", pv.Preset, g)
+	}
+	if g.DateFormat != "2006-1-2" {
+		t.Errorf("date format = %q", g.DateFormat)
+	}
+}
+
+func TestGuessWealthsimpleChequingHeaders(t *testing.T) {
+	// Column names as listed on Wealthsimple's help page for the chequing CSV.
+	pv := csvfile.Inspect("transaction_date,activity_sub_type,net_cash_amount\n2026-10-05,Purchase,-4.50\n2026-10-06,Deposit,10.00\n")
+	g := pv.Guess
+	if g.DateColumn != 0 || g.DescriptionColumn != 1 || g.AmountColumn == nil || *g.AmountColumn != 2 {
+		t.Fatalf("guess = %+v", g)
+	}
+	pv = csvfile.Inspect("Date and time,Payee,Amount,Currency\n2026-10-05 14:03:11,SHOP,-4.50,CAD\n2026-10-06 09:00:00,EMPLOYER,10.00,CAD\n")
+	g = pv.Guess
+	if g.DateColumn != 0 || g.DescriptionColumn != 1 || *g.AmountColumn != 2 || *g.CurrencyColumn != 3 || g.DateFormat != "2006-1-2" {
+		t.Fatalf("guess = %+v", g)
+	}
+}
+
+func TestHeaderlessFourColumnNeedsBothMoneyColumns(t *testing.T) {
+	for _, in := range []string{
+		"2026-10-05,A,4.50,\n2026-10-06,B,5.00,\n",
+		"2026-10-05,A,4.50,10.00\n2026-10-06,B,,3.00\n",
+	} {
+		if pv := csvfile.Inspect(in); pv.Preset != "" {
+			t.Errorf("preset %q for %q", pv.Preset, in)
+		}
+	}
+}

@@ -4,9 +4,10 @@ import { Segmented } from '../components/Segmented'
 import { Accounts } from './household/Accounts'
 import { Categories } from './household/Categories'
 import { People } from './household/People'
+import { Places } from './household/Places'
 import { Rules } from './household/Rules'
 
-const TABS = ['accounts', 'people', 'categories', 'rules'] as const
+const TABS = ['accounts', 'people', 'categories', 'places', 'rules'] as const
 type Tab = (typeof TABS)[number]
 
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t === v)
@@ -30,12 +31,14 @@ export function Household() {
           { value: 'accounts', label: 'Accounts' },
           { value: 'people', label: 'People' },
           { value: 'categories', label: 'Categories' },
+          { value: 'places', label: 'Places' },
           { value: 'rules', label: 'Rules' },
         ]}
       />
       {tab === 'accounts' && <Accounts />}
       {tab === 'people' && <People />}
       {tab === 'categories' && <Categories />}
+      {tab === 'places' && <Places />}
       {tab === 'rules' && <Rules />}
     </>
   )
