@@ -34,6 +34,8 @@ export type Row = {
   icon?: string
   /** True when it has subcategories to drill into. */
   hasChildren: boolean
+  /** The parent's own spend, which has nowhere further to go. */
+  direct?: boolean
 }
 
 const cid = (id?: string) => id ?? UNCATEGORISED
@@ -82,6 +84,7 @@ export function rowsFor(flow: Flow, index: CategoryIndex, parent?: string): Row[
         cents: direct,
         color: index.color(parent),
         hasChildren: false,
+        direct: true,
       })
   } else if (own.has(UNCATEGORISED)) {
     out.push({

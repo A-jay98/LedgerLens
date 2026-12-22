@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChartTip } from '../../components/ChartTip'
 import { useSize } from '../../components/useSize'
 import { formatDollars } from '../../lib/money'
@@ -30,15 +30,19 @@ export function Sankey({
 }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const width = Math.max(MIN_W, size.width)
-  const layout = layoutFlow(nodes, links, {
-    width,
-    height,
-    nodeWidth: NODE_W,
-    gap: 6,
-    minHeight: 3,
-    padLeft: 132,
-    padRight: 150,
-  })
+  const layout = useMemo(
+    () =>
+      layoutFlow(nodes, links, {
+        width,
+        height,
+        nodeWidth: NODE_W,
+        gap: 6,
+        minHeight: 3,
+        padLeft: 132,
+        padRight: 150,
+      }),
+    [nodes, links, width, height],
+  )
   const [tip, setTip] = useState<{ x: number; y: number; title: string; cents: number } | null>(
     null,
   )

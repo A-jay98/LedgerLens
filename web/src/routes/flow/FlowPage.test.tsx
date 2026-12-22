@@ -79,3 +79,12 @@ it('says so when the month has nothing in it', async () => {
   renderWithProviders(<FlowPage />, { path: '/flow' })
   expect(await screen.findByText('Nothing to follow this month')).toBeInTheDocument()
 })
+
+it('opens straight into a category from a `focus` link (as Home links to it)', async () => {
+  const calls = mockApi({ 'GET /api/insights/flow': FLOW, 'GET /api/transactions': TXN_PAGE })
+  renderWithProviders(<FlowPage />, { path: `/flow?month=2026-11&focus=${ids.food}` })
+  expect(await screen.findByRole('region', { name: 'Food transactions' })).toBeInTheDocument()
+  expect(
+    calls.some((c) => c.path === '/api/transactions' && c.query.get('categoryId') === ids.food),
+  ).toBe(true)
+})
