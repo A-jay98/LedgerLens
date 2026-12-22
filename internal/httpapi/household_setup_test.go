@@ -661,7 +661,7 @@ func TestRuleApplyToPastEnqueuesThePipeline(t *testing.T) {
 		t.Fatalf("%d passes after a default create", jobsOfKind())
 	}
 	e.do(t, "PUT", "/api/rules/"+r.Id.String(), `{"matchType":"merchant","pattern":"A2","categoryId":"`+cat+`","applyToPast":true}`, 200, nil)
-	if jobsOfKind() != 1 { // one pending pass per household
+	if jobsOfKind() != 2 { // each change queues its own pass; a running pass cancels the others
 		t.Fatalf("%d passes", jobsOfKind())
 	}
 	// A refused rule must not enqueue anything.
