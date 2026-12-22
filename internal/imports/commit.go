@@ -210,6 +210,16 @@ func (s *Service) insertTxns(ctx context.Context, q *dbq.Queries, hh, account, i
 			first[k] = displays[i]
 		}
 	}
+	// A descriptor the user grouped into another place keeps pointing there.
+	aliased, err := q.PlaceAliases(ctx, dbq.PlaceAliasesParams{HouseholdID: hh, Keys: slices.Collect(maps.Keys(first))})
+	if err != nil {
+		return 0, err
+	}
+	byKey := make(map[string]uuid.UUID, len(first))
+	for _, a := range aliased {
+		byKey[a.Key] = a.MerchantID
+		delete(first, a.Key)
+	}
 	var mk, md []string
 	var mid []uuid.UUID
 	for _, k := range slices.Sorted(maps.Keys(first)) {
@@ -217,13 +227,11 @@ func (s *Service) insertTxns(ctx context.Context, q *dbq.Queries, hh, account, i
 	}
 	var merchants []dbq.UpsertMerchantsRow
 	if len(mk) > 0 {
-		var err error
 		merchants, err = q.UpsertMerchants(ctx, dbq.UpsertMerchantsParams{HouseholdID: hh, Ids: mid, Keys: mk, DisplayNames: md})
 		if err != nil {
 			return 0, err
 		}
 	}
-	byKey := make(map[string]uuid.UUID, len(merchants))
 	for _, m := range merchants {
 		byKey[m.Key] = m.ID
 	}
