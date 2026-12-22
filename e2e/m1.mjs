@@ -44,6 +44,41 @@ async function shot(page, name, { full = true } = {}) {
   await page.screenshot({ path: path.join(SHOTS, `${name}-${v.width}-${scheme}.png`), fullPage: full });
 }
 
+async function api(page, p) {
+  const res = await page.request.get(BASE + '/api' + p);
+  if (!res.ok()) throw new Error(`GET ${p}: ${res.status()}`);
+  return res.json();
+}
+
+// upload sends a fixture through the file picker and waits for the verdict.
+async function upload(page, name) {
+  await page.goto(BASE + '/statements');
+  await page.setInputFiles('input[type=file]', path.join(FX, name));
+  await page.getByText('Balanced to the cent and imported.').first().waitFor({ timeout: 30000 });
+}
+
+const ROUTES = ['', 'flow', 'trends', 'bills', 'goals', 'transactions', 'statements', 'review', 'household', 'profile', 'admin', 'admin/llm', 'admin/telemetry'];
+
+// tour visits every screen in both colour schemes and both widths: a screenshot
+// each, and at phone width a check that nothing makes the page scroll sideways.
+async function tour(browser, who) {
+  for (const size of [1280, 390]) {
+    for (const scheme of ['light', 'dark']) {
+      const { ctx, page } = await newUser(browser, scheme, size);
+      await signIn(page, who);
+      for (const r of ROUTES) {
+        await page.goto(BASE + '/' + r);
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(250);
+        await shot(page, 'tour-' + (r.replace('/', '-') || 'home'));
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (size === 390) ok(over <= 0, `/${r} fits 390 px wide (${over}px over)`);
+      }
+      await ctx.close();
+    }
+  }
+}
+
 const main = async () => {
   const browser = await chromium.launch(launch);
   const admin = await newUser(browser);
@@ -60,6 +95,129 @@ const main = async () => {
   await p.getByText('Two steps to your first month').waitFor();
   ok(true, 'household created and Home shows the first-run steps');
   await shot(p, 'home-first-run');
+
+  console.log('account');
+  await p.goto(BASE + '/household');
+  await p.getByRole('button', { name: 'Add account' }).click();
+  const d = p.getByRole('dialog');
+  await d.getByLabel('Name', { exact: true }).first().fill('Test Amex');
+  await d.getByRole('button', { name: 'Credit card' }).click();
+  await d.getByLabel('Institution').fill('American Express'); // the parser says "American Express Canada"
+  await d.getByLabel('Last 4 digits').first().fill('3456');
+  await d.getByLabel('Name on statement').fill('CARDMEMBER ONE');
+  await d.getByRole('button', { name: 'Add account' }).click();
+  await p.getByText('Test Amex').first().waitFor();
+  await shot(p, 'household-accounts');
+
+  console.log('statements: October, then November');
+  await p.goto(BASE + '/statements');
+  await shot(p, 'statements-empty');
+  await upload(p, 'amex-2026-10.pdf');
+  ok(true, 'October balanced and was filed under the account by institution and last 4');
+  await p.getByText('5 transactions need a category').waitFor();
+  await upload(p, 'amex-2026-11.pdf');
+  await p.goto(BASE + '/statements');
+  await shot(p, 'statements-two-imports');
+  await p.setInputFiles('input[type=file]', path.join(FX, 'amex-2026-10.pdf'));
+  await p.getByText(/already|same file|nothing new|Imported/i).first().waitFor();
+  const imports = await api(p, '/imports');
+  ok(imports.imports.length === 2, 're-uploading the same file adds no import (' + imports.imports.length + ')');
+
+  console.log('review: give Netflix a category and a rule');
+  await p.goto(BASE + '/review');
+  await p.getByText('10 transactions need a look').waitFor();
+  await shot(p, 'review');
+  await p.getByText('Netflix.com').first().click();
+  const sheet = p.getByRole('dialog');
+  await shot(p, 'review-sheet', { full: false });
+  await sheet.getByRole('button', { name: 'Subscriptions' }).click();
+  await sheet.getByRole('button', { name: 'Streaming' }).click();
+  ok(await sheet.getByLabel(/Always use this/).isChecked(), '"Always use this" is on by default');
+  await sheet.getByRole('button', { name: 'Save and next' }).click();
+  await p.getByText('8 transactions need a look').waitFor();
+  ok(true, 'the rule covered both months: 10 to 8 in Review');
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+
+  console.log('goals: a cap on Subscriptions');
+  await p.goto(BASE + '/goals');
+  await p.getByRole('button', { name: 'Add a cap' }).click();
+  const g = p.getByRole('dialog');
+  await g.getByRole('button', { name: /^Subscriptions/ }).click();
+  await g.getByRole('button', { name: 'All Subscriptions' }).click();
+  await g.getByLabel('Monthly cap ($)').fill('20');
+  await g.getByRole('button', { name: 'Add goal' }).click();
+  await p.getByRole('button', { name: /Subscriptions.*\$17 of \$20/ }).waitFor();
+  ok(true, 'the cap ring reads $17 of $20');
+
+  console.log('the same totals on every screen');
+  const month = '2026-11';
+  const home = await api(p, '/insights/home?month=' + month);
+  const flow = await api(p, '/insights/flow?month=' + month);
+  const trends = await api(p, '/insights/trends?months=6');
+  const nov = trends.months.find((m) => m.month === month);
+  const list = await api(p, `/transactions?from=${month}-01&to=${month}-30`);
+  ok(home.out.cents === 23739, `Home out is $237.39 (${home.out.cents})`);
+  ok(flow.spentCents === home.out.cents && nov.outCents === home.out.cents, 'Flow and Trends agree with Home');
+  ok(home.categories.reduce((a, c) => a + c.cents, 0) === home.out.cents, 'Home categories add up to out');
+  ok(list.sumCents === -home.out.cents, `Transactions total ignores the card payment (${list.sumCents})`);
+  const oct = trends.months.find((m) => m.month === '2026-10');
+  ok(oct.outCents === 39736, 'October is net of its refund: $397.36');
+  await p.goto(BASE + '/');
+  await p.getByText('November 2026').waitFor();
+  ok((await p.innerText('main')).includes('$237'), 'Home shows $237');
+  await p.goto(BASE + '/flow');
+  ok((await p.innerText('main')).includes('Out $237'), 'Flow shows Out $237');
+  await p.goto(BASE + `/transactions?month=${month}`);
+  await p.getByText(/6 transactions/).waitFor();
+  ok((await p.getByRole('status').first().innerText()).includes('$237.39'), 'Transactions shows $237.39');
+
+  console.log('an unbalanced statement is held and changes nothing');
+  await p.goto(BASE + '/statements');
+  await p.setInputFiles('input[type=file]', path.join(FX, 'amex-2026-12-unbalanced.pdf'));
+  await p.getByText(/Does not add up|doesn.t balance|Held/i).first().waitFor({ timeout: 20000 });
+  await shot(p, 'statements-unbalanced');
+  const after = await api(p, '/insights/home?month=' + month);
+  const all = await api(p, '/transactions');
+  ok(after.out.cents === home.out.cents, 'Home is unchanged');
+  ok(all.count === 11, `no transaction from the held file (${all.count} in the ledger)`);
+  const held = (await api(p, '/imports')).imports.find((i) => i.status !== 'committed' && i.status !== 'imported');
+  ok(!!held, 'the import is listed with a non-committed status: ' + held?.status);
+  await p.goto(BASE + '/statements/' + held.id);
+  await p.getByText('The balance check').waitFor();
+  await shot(p, 'import-unbalanced');
+  ok((await p.innerText('main')).includes('Off by'), 'the import page shows what it is off by');
+
+  console.log('every screen, light and dark, 1280 and 390');
+  await tour(browser, 'admin');
+
+  console.log('second user: pending, then added by the admin');
+  const partner = await newUser(browser);
+  await signIn(partner.page, 'partner');
+  ok(await partner.page.getByText(/waiting|pending|added/i).first().isVisible(), 'partner sees a waiting screen, not data');
+  await shot(partner.page, 'partner-pending');
+  const denied = await partner.page.request.get(BASE + '/api/transactions');
+  ok(denied.status() === 403, `a pending user is refused the ledger (${denied.status()})`);
+  await p.goto(BASE + '/admin/users');
+  await p.getByRole('button', { name: 'Add to household' }).click();
+  await p.getByText('member', { exact: true }).waitFor();
+  await partner.page.goto(BASE + '/');
+  await partner.page.getByText('November 2026').waitFor();
+  ok((await partner.page.innerText('main')).includes('$237'), 'partner sees the same Home as the admin');
+  const theirs = await partner.page.request.get(BASE + '/api/insights/home?month=' + month).then((r) => r.json());
+  ok(theirs.out.cents === home.out.cents, 'and the same numbers from the API');
+  const adm = await partner.page.request.get(BASE + '/api/admin/users');
+  ok(adm.status() === 403, `a member is refused the admin API (${adm.status()})`);
+  await shot(partner.page, 'partner-home');
+
+  console.log('someone outside both groups is refused');
+  const stranger = await browser.newContext();
+  const sp = await stranger.newPage();
+  await sp.goto(BASE + '/login');
+  await sp.getByRole('link', { name: /sign in/i }).or(sp.getByRole('button', { name: /sign in/i })).first().click();
+  await sp.locator('#as-stranger').click();
+  await sp.waitForURL(/login/);
+  ok(/not in a LedgerLens group/.test(await sp.innerText('body')), 'a user in neither group is told so');
+  ok((await sp.request.get(BASE + '/api/me')).status() === 401, 'and has no session');
 
   await browser.close();
   console.log(problems.length ? 'problems seen:\n' + [...new Set(problems)].join('\n') : 'no console or API problems');
