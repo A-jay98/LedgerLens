@@ -18,11 +18,12 @@ export function Logo({ className = 'size-6' }: { className?: string }) {
   )
 }
 
-export function Wordmark() {
+/** `compact` drops the word on narrow phones (it stays for screen readers) to leave room for icons. */
+export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5 font-serif text-[19px] font-semibold leading-none">
       <Logo className="size-[26px]" />
-      LedgerLens
+      <span className={compact ? 'max-[430px]:sr-only' : undefined}>LedgerLens</span>
     </span>
   )
 }

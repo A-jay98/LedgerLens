@@ -166,6 +166,19 @@ func TestListPagesNewestFirstWithoutGapsOrRepeats(t *testing.T) {
 	e.problem(t, "GET", "/api/transactions?cursor=garbage", "", 400, "invalid_value")
 }
 
+func TestListSumLeavesOutMoneyBetweenOwnAccounts(t *testing.T) {
+	e := newTxnEnv(t)
+	e.txn(t, e.hh, e.card, "2026-03-03", -1000, "GROCERY MART")
+	pay := e.txn(t, e.hh, e.card, "2026-03-05", 5000, "PAYMENT THANK YOU")
+	e.exec(t, `UPDATE txn SET kind = 'card_payment' WHERE id = $1`, pay)
+	if p := e.list(t, ""); p.Count != 2 || p.SumCents != -1000 {
+		t.Fatalf("all kinds: count %d sum %d, want 2 and -1000", p.Count, p.SumCents)
+	}
+	if p := e.list(t, "kind=card_payment"); p.Count != 1 || p.SumCents != 5000 {
+		t.Fatalf("card payments: count %d sum %d, want 1 and 5000", p.Count, p.SumCents)
+	}
+}
+
 func TestListFilters(t *testing.T) {
 	e := newTxnEnv(t)
 	groceries, food := e.cat("food.groceries"), e.cat("food")
