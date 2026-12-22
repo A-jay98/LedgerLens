@@ -194,3 +194,6 @@ WHERE household_id = @household_id AND id = ANY(@ids::uuid[]);
 
 -- name: DeleteTxnsOfImport :execrows
 DELETE FROM txn WHERE household_id = @household_id AND import_id = @import_id;
+
+-- name: ClearImportForce :exec
+UPDATE import SET forced_by = NULL, forced_reason = NULL, updated_at = now() WHERE id = @id;
