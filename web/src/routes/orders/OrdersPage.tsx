@@ -52,19 +52,23 @@ function ChargeRow({ c, onOpen }: { c: OrderCharge; onOpen: (c: OrderCharge) => 
 export function OrdersPage() {
   const [state, setState] = useState<OrderState>('open')
   const list = useOrderCharges(state)
+  // Both lists are read so a charge opened from a transaction is found whatever its state.
+  const other = useOrderCharges(state === 'open' ? 'matched' : 'open')
   const importer = useImportOrders()
   const file = useRef<HTMLInputElement>(null)
   const [params, setParams] = useSearchParams()
-  const [open, setOpen] = useState<OrderCharge | undefined>()
+  const [openId, setOpenId] = useState<string | undefined>()
   const linked = useTransaction(params.get('txn') ?? undefined)
 
   const charges = list.data?.pages.flatMap((p) => p.charges) ?? []
   // A charge opened from a transaction may be from a shop the list does not know.
-  const fromList = charges.find((c) => c.txn.id === linked.data?.id)
+  const everyCharge = [...charges, ...(other.data?.pages.flatMap((p) => p.charges) ?? [])]
+  const wanted = openId ?? linked.data?.id
   const shown: OrderCharge | undefined =
-    open ?? fromList ?? (linked.data ? { txn: linked.data, matches: [] } : undefined)
+    everyCharge.find((c) => c.txn.id === wanted) ??
+    (linked.data && !openId ? { txn: linked.data, matches: [] } : undefined)
   const close = () => {
-    setOpen(undefined)
+    setOpenId(undefined)
     if (params.has('txn')) setParams({}, { replace: true })
   }
 
@@ -134,7 +138,7 @@ export function OrdersPage() {
       {charges.length > 0 && (
         <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border bg-surface p-0">
           {charges.map((c) => (
-            <ChargeRow key={c.txn.id} c={c} onOpen={setOpen} />
+            <ChargeRow key={c.txn.id} c={c} onOpen={(x) => setOpenId(x.txn.id)} />
           ))}
         </ul>
       )}

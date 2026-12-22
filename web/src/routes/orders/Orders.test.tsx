@@ -56,7 +56,7 @@ it('removes the order again when confirming it fails, so nothing is left behind'
   const calls = mockApi({
     'GET /api/orders/charges': none,
     'GET /api/transactions/:id': charge,
-    'POST /api/orders': { id: ids.card },
+    'POST /api/orders': { id: ids.card, matches: [] },
     'POST /api/order-matches': () =>
       new Response(
         JSON.stringify({ code: 'conflict', title: 'Conflict', detail: 'Already matched' }),
@@ -136,4 +136,47 @@ it('lists charges and offers a found order with its categories', async () => {
   }
   expect(put.status).toBe('confirmed')
   expect(put.apply.itemCategories[0]?.categoryId).toBe(ids.shopping)
+})
+
+it('opened from a transaction that is already split, shows the order with Remove order', async () => {
+  const order = {
+    id: ids.card,
+    source: 'manual',
+    merchant: 'Corner Grocer',
+    orderRef: `manual-${charge.id}`,
+    orderedOn: '2026-11-28',
+    totalCents: 8412,
+    paymentHint: '',
+    items: [
+      { id: ids.dining, position: 0, name: 'Rice', quantity: 1, totalCents: 8412, shipment: '' },
+    ],
+    matches: [],
+  }
+  const done = {
+    txn: charge,
+    matches: [
+      {
+        id: ids.food,
+        orderId: order.id,
+        shipment: '',
+        source: 'user',
+        status: 'confirmed',
+        scopeCents: 8412,
+        order,
+      },
+    ],
+  }
+  const calls = mockApi({
+    'GET /api/orders/charges': (r: { query: URLSearchParams }) =>
+      r.query.get('state') === 'matched' ? { charges: [done] } : none,
+    'GET /api/transactions/:id': charge,
+    'DELETE /api/orders/:id': new Response(null, { status: 204 }),
+  })
+  renderWithProviders(<Orders />, { path: `/orders?txn=${charge.id}` })
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove order' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === `/api/orders/${order.id}`)).toBe(
+      true,
+    ),
+  )
 })
