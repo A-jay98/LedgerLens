@@ -26,7 +26,7 @@ Money is `int64` cents. The API reports spending and income as **positive** numb
 ## One-offs, steady lines (Trends)
 
 - A **spending part** is a one-off when it is at least the larger of $500 and 2 × the median month of its top-level category (median over all complete months, zeros included; uncategorised: $500) and is not in a recurring series (`recurring_txn`).
-- **Income** is a one-off when it is not in a recurring series and its category's key is not `salary` (uncategorised income counts).
+- **Income** is a one-off when it is not in a recurring series and its category's key is not `income.salary` (the key the household seed gives Salary; uncategorised income counts).
 - `oneOffInCents` / `oneOffOutCents` are inside `inCents` / `outCents`. **Steady** = median of (value − one-offs) over the last up-to-6 complete months up to and including that month; absent with fewer than 2, and an incomplete month shows the last complete months' value.
 - The window ends at the latest month with data and is `months` long (3 to 36, default 12) but never starts before the first month with data. Category `usualCents` is relative to the last month of the window.
 
@@ -44,3 +44,35 @@ Per top-level category, first that applies; top 3 by `savedCents`:
 `review` = transactions waiting in Review; `heldImports` = imports `needs_input` or `unbalanced`; `dueStatements` comes from `Config.DueStatements` (0 until reminders exist); `missedBills` = active bills/subscriptions whose `next_on` is more than 5 days past. `upcoming` = active bills/subscriptions due in the next 30 days (at most 5), category and person taken from the series' latest transaction.
 
 Notes: `review`, `heldImports` and `dueStatements` ignore the person filter (they are household to-dos). A category with no spend, or net-negative after a refund, can still win "lowest in N months". The pace day counts any transaction, transfers included.
+
+## Goals, streaks, badges
+
+Code: `internal/insights/goals.go` (constants at the top). Household-wide: the person filter does not apply. Everything is computed on read from `txn_part`; only the targets are stored (`goal`, one row per kind and category). Streaks and badges look at **complete months** only (see Months and completeness) and, like `streakUnder`, count complete months with data in a row (a month with no transactions at all is skipped, not a break). With no complete month every badge is unearned with 0 % progress and every streak is 0.
+
+- **Kept %** of a month = (income − spending) × 100 ÷ income, rounded down; absent when income is 0 or less. `GET /goals` gives `keptHistory` for the last 6 complete months up to the requested one; `hit` is set only when a kept % goal exists (kept % ≥ target).
+- **Goal progress** is for the requested month, complete or not: a kept % goal's `actualPct`, a cap's `actualCents` = spending in the category and everything below it (refunds net, positive number). A cap goal may name any spending category at any depth (income and other households' categories are `invalid_value`).
+- **Suggestions** (only for goals not set): kept % = median kept % of the last up-to-6 complete months (needs 3), rounded down to a multiple of 5, at least 5. Cap = median monthly spending of the category (subtree, zeros included) over the same months minus 5 %, rounded down, for spending categories with spending in at least 3 of them, biggest median first, at most 8.
+- **Changes**: only when the requested month and the one before are both complete. Per category, spending booked to it directly (each transaction once), this month minus last month (positive = spent more), skipping 0; the 5 largest by size. Uncategorised is left out.
+
+Streaks (`current` of `target`), as of the latest complete month at or before the requested one:
+
+| Key | Counts complete months in a row where | Target |
+|---|---|---|
+| `months_under_usual` | total spending is under that month's own usual (as Home's `underUsualStreak`) | 6 |
+| `caps_kept` | every category cap goal is met (spending ≤ target; 0 while no cap exists). Today's targets are applied to past months | 6 |
+| `statements_on_time` | the month has at least one committed statement ending in it and every one reached the app within 5 days of its period end (`import.created_at`) | 12 |
+
+Badges (`progressPct` = months so far ÷ months needed, capped at 100; `isNew` = earned as of the latest complete month but not as of the complete month before it):
+
+| Key | Earned when |
+|---|---|
+| `under_usual` | `months_under_usual` ≥ 4 |
+| `cap_keeper` | `caps_kept` ≥ 3 |
+| `keeper` | kept % ≥ 25 in at least 3 of the last 12 complete months |
+| `clean_inbox` | at least one transaction exists and none has waited in Review for more than 7 days. Progress when not earned: share of the waiting items that are within the week |
+| `on_time` | `statements_on_time` ≥ 3 |
+| `sub_sleuth` | a subscription series is `ended` or `cancelled` |
+| `six_under` | `months_under_usual` ≥ 6 |
+| `year_of_keeping` | 12 complete months in a row with income above spending |
+
+`clean_inbox` and `sub_sleuth` read the current state (nothing records when they were earned), so they are never `isNew`.
