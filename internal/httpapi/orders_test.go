@@ -145,7 +145,7 @@ func TestOrderChargesAreProposedThenConfirmedIntoExactSplits(t *testing.T) {
 	// 22.60 + 45.20 = 67.80: the card was charged exactly that.
 	big := e.txn(t, e.hh, e.card, "2026-03-03", -6780, "AMAZON.CA*1A2B3C4D")
 	beans := e.txn(t, e.hh, e.card, "2026-03-12", -1800, "AMZN Mktp CA*2K4HG8Z1")
-	e.txn(t, e.hh, e.card, "2026-03-05", -6780, "NETFLIX.COM")  // not a shop: never listed
+	e.txn(t, e.hh, e.card, "2026-03-05", -6780, "NETFLIX.COM")   // not a shop: never listed
 	e.txn(t, e.hh, e.card, "2026-03-05", -999, "AMAZON.CA*ZZZZ") // no order of that amount
 	e.run(t)
 

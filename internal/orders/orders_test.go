@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +16,11 @@ func TestSpreadSumsExactlyAndPutsTheRemainderOnTheLargest(t *testing.T) {
 		items  []int64
 		charge int64
 	}{
-		{[]int64{1000, 2000}, 3000},        // no difference
-		{[]int64{1000, 2000}, 3390},        // shipping and tax
-		{[]int64{333, 333, 334}, 1000},     // rounding
-		{[]int64{999, 1, 1}, 1100},         // tiny items
-		{[]int64{5000, 5000}, 9001},        // a discount, an odd cent
+		{[]int64{1000, 2000}, 3000},    // no difference
+		{[]int64{1000, 2000}, 3390},    // shipping and tax
+		{[]int64{333, 333, 334}, 1000}, // rounding
+		{[]int64{999, 1, 1}, 1100},     // tiny items
+		{[]int64{5000, 5000}, 9001},    // a discount, an odd cent
 		{[]int64{1_000_000_000_00, 3}, 1_000_000_000_07},
 	}
 	for _, c := range cases {
@@ -178,8 +179,8 @@ func TestAmazonExportParsesByHeader(t *testing.T) {
 
 func TestAmazonExportRefusesAnUnknownLayoutNamingTheColumns(t *testing.T) {
 	_, err := AmazonExport{}.Parse(strings.NewReader("Order ID,Date,Item\n1,2026-01-01,x\n"))
-	me, ok := err.(*MissingColumnsError)
-	if !ok {
+	var me *MissingColumnsError
+	if !errors.As(err, &me) {
 		t.Fatalf("%v", err)
 	}
 	if strings.Join(me.Missing, "|") != "Order Date|Product Name|Total Owed" {

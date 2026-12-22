@@ -161,7 +161,7 @@ func (s *Service) ListOrders(ctx context.Context, q, cursor string, limit int) (
 		return OrderPage{}, apperr.Invalid("q is at most 100 characters")
 	}
 	n := pageSize(limit)
-	p := dbq.ListOrdersPageParams{HouseholdID: household, Q: q, PageSize: int32(n + 1)}
+	p := dbq.ListOrdersPageParams{HouseholdID: household, Q: q, PageSize: int32(n + 1)} //nolint:gosec // at most 201
 	if cursor != "" {
 		day, id, err := decodeCursor(cursor)
 		if err != nil {
@@ -220,7 +220,7 @@ func (s *Service) ListCharges(ctx context.Context, state, cursor string, limit i
 		return ChargePage{}, err
 	}
 	n := pageSize(limit)
-	p := dbq.ListOrderChargeIDsParams{HouseholdID: household, State: state, Shops: shops, PageSize: int32(n + 1)}
+	p := dbq.ListOrderChargeIDsParams{HouseholdID: household, State: state, Shops: shops, PageSize: int32(n + 1)} //nolint:gosec // at most 201
 	if cursor != "" {
 		day, id, err := decodeCursor(cursor)
 		if err != nil {

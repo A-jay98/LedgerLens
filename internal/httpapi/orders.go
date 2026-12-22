@@ -206,4 +206,3 @@ func (s *Server) chargeResponse(ctx context.Context, txn uuid.UUID) (OrderCharge
 	}
 	return s.orderChargeOut(ctx, c)
 }
-

@@ -3,8 +3,8 @@ package orders
 import (
 	"context"
 	"errors"
-	"strconv"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -48,13 +48,13 @@ type OrderInput struct {
 	Items       []ItemInput
 }
 
-func text(field, s string, max int, required bool) (string, error) {
+func text(field, s string, limit int, required bool) (string, error) {
 	s = strings.TrimSpace(s)
 	if required && s == "" {
 		return "", apperr.Invalid(field + " is required")
 	}
-	if utf8.RuneCountInString(s) > max || strings.ContainsFunc(s, unicode.IsControl) {
-		return "", apperr.Invalid(field + " must be at most " + strconv.Itoa(max) + " characters, without control characters")
+	if utf8.RuneCountInString(s) > limit || strings.ContainsFunc(s, unicode.IsControl) {
+		return "", apperr.Invalid(field + " must be at most " + strconv.Itoa(limit) + " characters, without control characters")
 	}
 	return s, nil
 }
@@ -182,7 +182,7 @@ func upsertOrder(ctx context.Context, q *dbq.Queries, household uuid.UUID, sourc
 			p.Ids = append(p.Ids, uuid.Must(uuid.NewV7()))
 			p.Positions = append(p.Positions, int32(i))
 			p.Names = append(p.Names, it.Name)
-			p.Quantities = append(p.Quantities, int32(it.Quantity))
+			p.Quantities = append(p.Quantities, int32(it.Quantity)) //nolint:gosec // at most 10000
 			p.Totals = append(p.Totals, it.TotalCents)
 			p.Shipments = append(p.Shipments, it.Shipment)
 			if it.ShippedOn != nil {
@@ -200,7 +200,7 @@ func upsertOrder(ctx context.Context, q *dbq.Queries, household uuid.UUID, sourc
 			return uuid.Nil, false, err
 		}
 	}
-	if err := q.DeleteOrderItemsFrom(ctx, dbq.DeleteOrderItemsFromParams{OrderID: row.ID, FromPosition: int32(len(items))}); err != nil {
+	if err := q.DeleteOrderItemsFrom(ctx, dbq.DeleteOrderItemsFromParams{OrderID: row.ID, FromPosition: int32(len(items))}); err != nil { //nolint:gosec // at most 500
 		return uuid.Nil, false, err
 	}
 	return row.ID, row.Inserted, nil
