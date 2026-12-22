@@ -137,13 +137,13 @@ func guessFromHeader(g *Profile, head []string) {
 			*dst = &i
 		}
 	}
-	if i := find("posted date", "posting date", "post date", "date", "transaction date", "trans date", "booking date"); i >= 0 {
+	if i := find("posted date", "posting date", "post date", "date", "transaction date", "trans date", "booking date", "date and time", "transaction date and time"); i >= 0 {
 		g.DateColumn = i
 	}
-	if i := find("description", "transaction description", "details", "memo", "payee", "merchant", "narrative", "name", "transaction"); i >= 0 {
+	if i := find("description", "transaction description", "details", "memo", "payee", "merchant", "narrative", "name", "payee", "transaction", "activity sub type"); i >= 0 {
 		g.DescriptionColumn = i
 	}
-	set(&g.AmountColumn, "amount", "transaction amount", "amount cad", "cad", "cad$", "amount (cad)")
+	set(&g.AmountColumn, "amount", "transaction amount", "amount cad", "cad", "cad$", "amount (cad)", "net cash amount")
 	set(&g.DebitColumn, "debit", "debit amount", "withdrawal", "withdrawals", "money out", "paid out", "charges")
 	set(&g.CreditColumn, "credit", "credit amount", "deposit", "deposits", "money in", "paid in", "payments")
 	set(&g.BalanceColumn, "balance", "running balance", "account balance", "ending balance")
@@ -162,15 +162,18 @@ func guessFromHeader(g *Profile, head []string) {
 	}
 }
 
-// guessHeaderless recognises two layouts reported (not confirmed) for a bank
-// export, by column count and shape. It names the preset it used.
+// guessHeaderless recognises headerless bank layouts by column count and
+// shape, and names the preset it used. Both are reported by third-party
+// projects and users, not by the bank (see docs/imports.md): a pre-fill only.
+//
+//	5 columns: date, description, debit, credit, card   (CIBC credit card)
+//	4 columns: date, description, debit, credit         (CIBC chequing)
 func guessHeaderless(g *Profile, body [][]string, cols int) string {
-	if cols != 5 || len(body) == 0 {
+	if (cols != 5 && cols != 4) || len(body) == 0 {
 		return ""
 	}
-	// date, description, debit, credit, card
 	for _, r := range body {
-		if len(r) != 5 || len(dateFormats([]string{r[0]})) == 0 || r[1] == "" {
+		if len(r) != cols || len(dateFormats([]string{r[0]})) == 0 || r[1] == "" {
 			return ""
 		}
 		for _, c := range r[2:4] {
@@ -178,11 +181,19 @@ func guessHeaderless(g *Profile, body [][]string, cols int) string {
 				return ""
 			}
 		}
+		// A debit and a credit on one line is not this layout.
+		if r[2] != "" && r[3] != "" {
+			return ""
+		}
 	}
 	d, c := 2, 3
-	card := 4
 	g.DateColumn, g.DescriptionColumn = 0, 1
-	g.DebitColumn, g.CreditColumn, g.CardColumn = &d, &c, &card
+	g.DebitColumn, g.CreditColumn = &d, &c
+	if cols == 4 {
+		return "date, description, debit, credit"
+	}
+	card := 4
+	g.CardColumn = &card
 	return "date, description, debit, credit, card"
 }
 
