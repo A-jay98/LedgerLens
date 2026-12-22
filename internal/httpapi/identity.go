@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,14 +48,22 @@ func authCookie(svc *identity.Service, name, value string, expires time.Time) *h
 	return c
 }
 
-// SessionLoader loads the caller's session from its cookie into the request
-// context (identity.PrincipalFrom, reqctx.Info). An invalid cookie is
-// cleared and the request goes on anonymous; authorization decides.
+// SessionLoader loads the caller into the request context
+// (identity.PrincipalFrom, reqctx.Info). A request with an Authorization
+// header is a device-token request: only the bearer token is consulted, never
+// a cookie, and anything but a valid token is 401. Otherwise the session
+// cookie is used; an invalid cookie is cleared and the request goes on
+// anonymous, and authorization decides.
 func SessionLoader(svc *identity.Service) func(http.Handler) http.Handler {
+	failures := newFailureLimiter(time.Now, maxBearerFailures, bearerFailureWindow)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !strings.HasPrefix(r.URL.Path, ServerUrlApi+"/") {
 				next.ServeHTTP(w, r) // the SPA and its assets carry no session
+				return
+			}
+			if _, has := r.Header["Authorization"]; has {
+				loadBearer(svc, failures, next, w, r)
 				return
 			}
 			var rc requestCookies
@@ -91,6 +100,61 @@ func SessionLoader(svc *identity.Service) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(identity.WithPrincipal(ctx, p)))
 		})
 	}
+}
+
+// Failed bearer attempts allowed per client IP in one window.
+const (
+	maxBearerFailures   = 10
+	bearerFailureWindow = time.Minute
+)
+
+// loadBearer authenticates a device token. It never looks at cookies.
+func loadBearer(svc *identity.Service, failures *failureLimiter, next http.Handler, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	info := reqctx.From(ctx)
+	ip := ""
+	if info != nil {
+		ip = info.ClientIP
+	}
+	if wait := failures.blocked(ip); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeProblem(w, r, http.StatusTooManyRequests, CodeRateLimited, "Too many failed attempts. Try again later.")
+		return
+	}
+	token, ok := bearerToken(r.Header.Values("Authorization"))
+	var p *identity.Principal
+	var err error
+	if ok {
+		p, err = svc.AuthenticateDeviceToken(ctx, token)
+	} else {
+		err = identity.ErrUnauthenticated
+	}
+	switch {
+	case errors.Is(err, identity.ErrUnauthenticated):
+		failures.fail(ip)
+		writeProblem(w, r, http.StatusUnauthorized, CodeUnauthenticated, "")
+		return
+	case err != nil:
+		slog.ErrorContext(ctx, "load device token", "err", err)
+		writeProblem(w, r, http.StatusInternalServerError, CodeInternal, "")
+		return
+	}
+	if info != nil {
+		info.UserID, info.HouseholdID = p.UserID, p.HouseholdID
+	}
+	next.ServeHTTP(w, r.WithContext(identity.WithPrincipal(ctx, p)))
+}
+
+// bearerToken extracts the token of exactly one "Bearer <token>" header.
+func bearerToken(values []string) (string, bool) {
+	if len(values) != 1 {
+		return "", false
+	}
+	scheme, tok, found := strings.Cut(values[0], " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") || tok == "" || strings.ContainsAny(tok, " \t") {
+		return "", false
+	}
+	return tok, true
 }
 
 // IdentityAuthorizer enforces x-roles with the identity policy.
