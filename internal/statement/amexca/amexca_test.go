@@ -385,3 +385,21 @@ func TestTwoColumnSummaryRealLayout(t *testing.T) {
 		t.Fatal("rewards rows are not transactions")
 	}
 }
+
+func TestTwoColumnSummaryCreditBalance(t *testing.T) {
+	body := `American Express Canada
+Account Ending 1-23456
+Opening Date Oct 1, 2024   Closing Date Oct 31, 2024
+Previous Balance      $50.00CR  Credit Limit   $5,000.00
+Less Payments         $0.00
+Plus Purchases        $0.00
+Equals New Balance    $50.00 CREDIT   Credit Limit   $5,000.00
+`
+	s, err := amexca.New().Parse(doc(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *s.Opening != 5000 || *s.Closing != -5000 {
+		t.Fatalf("balances %d %d", *s.Opening, *s.Closing)
+	}
+}

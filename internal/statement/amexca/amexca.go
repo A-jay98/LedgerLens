@@ -97,7 +97,7 @@ func (Parser) Detect(d statement.Document) float64 {
 
 var (
 	amountRe  = `-?\$?\s?[\d,]+\.\d{2}(?:\s?-|\s?CR)?`
-	anyAmt    = regexp.MustCompile(amountRe)
+	anyAmt    = regexp.MustCompile(strings.Replace(amountRe, "CR", `CR\b`, 1)) // "CREDIT" is not a CR suffix
 	cardNumRe = regexp.MustCompile(`\b[X*\d]{4}\s+[X*\d]{5,6}\s+(\d{4,5})\b`)
 	acctNumRe = regexp.MustCompile(`(?i)account\s+number`)
 	tailAmt   = regexp.MustCompile(`(?:^|\s)(` + amountRe + `)\s*$`)
