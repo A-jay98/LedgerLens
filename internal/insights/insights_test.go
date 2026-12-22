@@ -47,7 +47,7 @@ func newMain(t *testing.T) *main {
 	m.food = f.category("food", "Food", "spend", nil)
 	m.rest = f.category("", "Restaurants", "spend", &m.food)
 	m.travel = f.category("travel", "Travel", "spend", nil)
-	m.salary = f.category("salary", "Salary", "income", nil)
+	m.salary = f.category("income.salary", "Salary", "income", nil)
 	m.c1, m.c2, m.c3 = f.account("Card", "credit", false), f.account("Chequing", "chequing", false), f.account("Savings", "savings", false)
 	arch := f.account("Old", "credit", true)
 	f.cover(arch, "2025-01-01", "2025-02-28") // archived accounts never hold a month back
@@ -458,7 +458,7 @@ func TestTrends(t *testing.T) {
 func TestOneOffRules(t *testing.T) {
 	f := newHousehold(t, testdb.New(t))
 	home, health := f.category("", "Home", "spend", nil), f.category("", "Health", "spend", nil)
-	pay, other := f.category("salary", "Salary", "income", nil), f.category("", "Side work", "income", nil)
+	pay, other := f.category("income.salary", "Salary", "income", nil), f.category("", "Side work", "income", nil)
 	a := f.account("Chequing", "chequing", false)
 	f.cover(a, "2025-01-01", "2025-04-30")
 	for _, mo := range []string{"01", "02", "03"} {
