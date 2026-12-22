@@ -216,3 +216,19 @@ func TestParserNeverClaimsOtherMedia(t *testing.T) {
 	}
 	_ = cents
 }
+
+func TestSingleRowBalanceClaimsNothing(t *testing.T) {
+	p := amountProfile
+	p.BalanceColumn = ip(3)
+	st, _ := csvfile.Read("Date,Description,Amount,Balance\n2026-10-01,A,10.00,110.00\n", p)
+	if st.Opening != nil || st.Closing != nil {
+		t.Error("one row cannot show which way balances move")
+	}
+}
+
+func TestDollarBeforeMinus(t *testing.T) {
+	st, err := csvfile.Read("Date,Description,Amount\n2026-10-05,X,$-12.30\n", amountProfile)
+	if err != nil || st.Lines[0].AmountCents != -1230 {
+		t.Fatalf("%v %+v", err, st.Lines)
+	}
+}

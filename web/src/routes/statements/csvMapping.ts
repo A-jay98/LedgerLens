@@ -152,6 +152,7 @@ export function readCents(text: string): number | undefined {
   let s = text.trim()
   if (!s) return undefined
   let neg = false
+  s = s.replace(/^\$/, '').trim()
   if (s.startsWith('(') && s.endsWith(')')) {
     neg = true
     s = s.slice(1, -1).trim()
@@ -289,7 +290,11 @@ export function readRow(p: CsvProfile, row: string[]): ReadRow {
   } else {
     const o = readCents(cell(p.debitColumn))
     const i = readCents(cell(p.creditColumn))
-    if (o !== undefined || i !== undefined) out.cents = Math.abs(i ?? 0) - Math.abs(o ?? 0)
+    // A filled cell that is not a number makes the row unreadable, as on the server.
+    const bad = (i: number | undefined, v: number | undefined) =>
+      cell(i).trim() !== '' && v === undefined
+    if (!bad(p.debitColumn, o) && !bad(p.creditColumn, i) && (o !== undefined || i !== undefined))
+      out.cents = Math.abs(i ?? 0) - Math.abs(o ?? 0)
   }
   return out
 }
