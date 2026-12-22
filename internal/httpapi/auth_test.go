@@ -389,6 +389,7 @@ func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blo
 		o.Imports(&importsCfg)
 	}
 	a.imports = imports.New(importsCfg)
+	cat := categorise.New(categorise.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc})
 	return Deps{
 		Identity: ids, Admin: adm,
 		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
@@ -396,7 +397,7 @@ func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blo
 		LLM:        llm.New(llm.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
-		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
-		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc, Categorise: cat.Run}),
+		Categorise: cat,
 	}
 }

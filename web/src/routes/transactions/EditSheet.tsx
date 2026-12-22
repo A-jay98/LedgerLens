@@ -249,7 +249,6 @@ function EditForm({
         </span>
       </label>
 
-      {/* T18 fills this slot (confirm, reject, link by hand). */}
       <EditSheetLinks txn={txn} />
 
       {splitting ? (
