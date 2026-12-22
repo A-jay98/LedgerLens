@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
+	"github.com/a-jay98/ledgerlens/internal/blob"
 	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/identity"
 	"github.com/a-jay98/ledgerlens/internal/imports"
@@ -56,17 +57,29 @@ func (f *fakeIDP) LogoutURL(context.Context, string) (string, error) {
 	return "https://id.test/logout", nil
 }
 
-type app struct {
-	pool *pgxpool.Pool
-	jobs *jobs.Client
-	h    http.Handler
-	idp  *fakeIDP
-	now  time.Time
-	jar  map[string]string
+// testOpts adjusts the services newApp builds.
+type testOpts struct {
+	// Imports edits the imports service config (a fake parser and extractor).
+	Imports func(*imports.Config)
 }
 
-func newApp(t *testing.T) *app {
+type app struct {
+	pool    *pgxpool.Pool
+	jobs    *jobs.Client
+	blobs   blob.Store
+	imports *imports.Service
+	h       http.Handler
+	idp     *fakeIDP
+	now     time.Time
+	jar     map[string]string
+}
+
+func newApp(t *testing.T, opts ...func(*testOpts)) *app {
 	t.Helper()
+	var o testOpts
+	for _, f := range opts {
+		f(&o)
+	}
 	pool := testdb.New(t)
 	key := []byte("0123456789abcdef0123456789abcdef")
 	st, err := settings.NewStore(pool, key)
@@ -85,11 +98,17 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.jobs, err = jobs.New(jobs.Deps{Pool: pool, Settings: st, Workers: []func(*river.Workers) error{pipeline.NewRunner().Workers()}}); err != nil {
+	if a.jobs, err = jobs.New(jobs.Deps{
+		Pool: pool, Settings: st, Queues: pipeline.Queues(),
+		Workers: []func(*river.Workers) error{imports.NewRunner().Workers(), pipeline.NewRunner().Workers()},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if a.blobs, err = blob.NewFS(t.TempDir(), key); err != nil {
 		t.Fatal(err)
 	}
 	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
-	a.h, err = NewHandler(NewServer(testDeps(pool, st, a.jobs, ids, adm)), Options{
+	a.h, err = NewHandler(NewServer(testDeps(pool, st, a.jobs, a.blobs, ids, adm, o, a)), Options{
 		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{},
 	})
 	if err != nil {
@@ -364,15 +383,20 @@ func TestParseRolesRejectsMissingAndUnknown(t *testing.T) {
 }
 
 // testDeps builds the same service set app.Serve wires, over the test pool.
-func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, ids *identity.Service, adm *admin.Service) Deps {
+func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blob.Store, ids *identity.Service, adm *admin.Service, o testOpts, a *app) Deps {
+	importsCfg := imports.Config{Pool: pool, Settings: st, Jobs: jc, Blobs: blobs}
+	if o.Imports != nil {
+		o.Imports(&importsCfg)
+	}
+	a.imports = imports.New(importsCfg)
 	return Deps{
 		Identity: ids, Admin: adm,
-		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: st, Jobs: jc}),
-		Imports:    imports.New(imports.Config{Pool: pool, Settings: st, Jobs: jc}),
-		LLM:        llm.New(llm.Config{Pool: pool, Settings: st, Jobs: jc}),
-		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Jobs: jc}),
-		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Jobs: jc}),
-		Links:      links.New(links.Config{Pool: pool, Settings: st, Jobs: jc}),
-		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Imports:    a.imports,
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 	}
 }
