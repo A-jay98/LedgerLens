@@ -50,5 +50,5 @@ func (s *Service) pickMonth(sn *snapshot, requested *string) (ym, error) {
 	if m, ok := sn.defaultMonth(); ok {
 		return m, nil
 	}
-	return monthOf(s.now().UTC()), nil
+	return monthOf(s.now().In(time.Local)), nil
 }
