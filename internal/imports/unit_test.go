@@ -95,6 +95,7 @@ func TestMatchAccount(t *testing.T) {
 		"unknown last4 with parser":   {statement.Statement{Institution: "Testbank", Last4: "9999", AccountKind: "credit"}, uuid.Nil},
 		"no last4: two on parser":     {statement.Statement{AccountKind: "credit"}, uuid.Nil},
 		"no last4: one on parser":     {statement.Statement{AccountKind: "chequing"}, uuid.Nil}, // parser id differs ("p")
+		"shorter institution name":    {statement.Statement{Institution: "Testbank Canada", Last4: "2222", AccountKind: "credit"}, a2},
 		"other institution":           {statement.Statement{Institution: "Elsewhere", Last4: "1111", AccountKind: "credit"}, uuid.Nil},
 		"account without institution": {statement.Statement{Institution: "Anything", Last4: "", AccountKind: "chequing"}, uuid.Nil},
 	} {

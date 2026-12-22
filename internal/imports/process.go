@@ -334,7 +334,7 @@ func matchAccount(accounts []dbq.ListAccountsForMatchRow, st statement.Statement
 	kindOK := func(a dbq.ListAccountsForMatchRow) bool { return st.AccountKind == "" || a.Kind == st.AccountKind }
 	// An account with a different institution than the statement's is never it.
 	bankOK := func(a dbq.ListAccountsForMatchRow) bool {
-		return a.Institution == "" || st.Institution == "" || strings.EqualFold(a.Institution, st.Institution)
+		return sameBank(a.Institution, st.Institution)
 	}
 	if st.Last4 != "" {
 		var hits []uuid.UUID
@@ -361,6 +361,21 @@ func matchAccount(accounts []dbq.ListAccountsForMatchRow, st statement.Statement
 		return hits[0], ""
 	}
 	return uuid.Nil, "Choose the account this statement belongs to."
+}
+
+// sameBank reports whether two institution names can be the same bank. People
+// type "American Express" while the parser says "American Express Canada", so
+// either may be a whole-word prefix of the other, ignoring case. An empty name
+// matches anything.
+func sameBank(a, b string) bool {
+	x, y := strings.Fields(strings.ToLower(a)), strings.Fields(strings.ToLower(b))
+	if len(x) == 0 || len(y) == 0 {
+		return true
+	}
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	return slices.Equal(x, y[:len(x)])
 }
 
 // prepareBalances settles opening and closing for the staged lines: what the
