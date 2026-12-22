@@ -20,6 +20,8 @@
 //     rows are followed by a "Reference ..." line). Text after a completed row
 //     that is not a new row is ignored; this covers foreign-currency detail
 //     lines, whose CAD amount is assumed to be the one on the main row.
+//     A wrapped line ending in a number with two decimals is taken as the
+//     amount (it cannot be told apart without column positions).
 //  5. Amounts print positive for charges and negative for credits, with a
 //     leading or trailing minus (or CR). Household sign is the opposite.
 //  6. "Plan It Installment" sections are skipped entirely. If the account's
