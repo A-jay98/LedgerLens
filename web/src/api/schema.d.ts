@@ -1893,6 +1893,8 @@ export interface components {
             nextOn: string;
             /** Format: date */
             lastOn: string;
+            /** @description A new charge brought a cancelled series back; stays until the user acts on it. */
+            reactivated?: boolean;
             isNew: boolean;
             missed: boolean;
             history: number[];

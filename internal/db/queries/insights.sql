@@ -151,7 +151,9 @@ ORDER BY s.next_on, m.display_name, s.id
 LIMIT sqlc.arg(max_rows)::int;
 
 -- name: InsightsMissedBills :one
--- Active bills and subscriptions whose next date passed before a cut-off.
+-- Active bills and subscriptions whose next date plus the grace has passed while
+-- the account's statements cover that day (otherwise a late statement would look
+-- like a missed bill). Same condition as RecurringList.missed.
 SELECT count(*)::int
 FROM recurring_series s
 LEFT JOIN LATERAL (
@@ -162,5 +164,8 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) lt ON true
 WHERE s.household_id = $1 AND s.status = 'active' AND s.kind IN ('bill', 'subscription')
-  AND s.next_on < sqlc.arg(before)::date
+  AND s.next_on + sqlc.arg(grace)::int < sqlc.arg(today)::date
+  AND EXISTS (SELECT 1 FROM import i
+              WHERE i.household_id = s.household_id AND i.account_id = s.account_id AND i.status = 'committed'
+                AND i.period_start <= s.next_on + sqlc.arg(grace)::int AND i.period_end >= s.next_on + sqlc.arg(grace)::int)
   AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid);
