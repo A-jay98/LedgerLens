@@ -2,6 +2,7 @@
 //
 //	ledgerlens serve     run the HTTP API and web app
 //	ledgerlens migrate   apply pending database migrations
+//	ledgerlens settings  list or reset runtime settings without signing in
 //	ledgerlens version   print the build
 package main
 
@@ -26,6 +27,9 @@ const usage = `usage: ledgerlens <command>
 commands:
   serve     run the HTTP API and web app
   migrate   apply pending database migrations
+  settings  break-glass: "settings list" shows changed settings,
+            "settings reset <key>" restores a default
+            (docker compose exec ledgerlens ledgerlens settings …)
   version   print the build
 `
 
@@ -58,6 +62,18 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 			return err
 		}
 		return app.Migrate(ctx, cfg)
+	case "settings":
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		if sub := args[1:]; len(sub) == 1 && sub[0] == "list" {
+			return app.ListSettings(ctx, cfg, stdout)
+		} else if len(sub) == 2 && sub[0] == "reset" {
+			return app.ResetSetting(ctx, cfg, sub[1], stdout)
+		}
+		fmt.Fprint(os.Stderr, usage)
+		return errors.New("usage: ledgerlens settings list | reset <key>")
 	case "version":
 		bi := buildinfo.Get()
 		_, err := fmt.Fprintf(stdout, "ledgerlens %s (%s, built %s)\n", bi.Version, bi.Commit, bi.BuiltAt)

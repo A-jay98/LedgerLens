@@ -204,8 +204,8 @@ func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO session (id, token_hash, user_id, created_at, last_seen_at, admin_checked_at, expires_at, id_token, ip, user_agent)
-VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8)
+INSERT INTO session (id, token_hash, user_id, created_at, last_seen_at, admin_checked_at, expires_at, id_token, ip, user_agent, groups)
+VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8, $9)
 `
 
 type CreateSessionParams struct {
@@ -217,6 +217,7 @@ type CreateSessionParams struct {
 	IDToken   []byte
 	Ip        *netip.Addr
 	UserAgent string
+	Groups    []string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -229,6 +230,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.IDToken,
 		arg.Ip,
 		arg.UserAgent,
+		arg.Groups,
 	)
 	return err
 }
@@ -413,7 +415,7 @@ func (q *Queries) GetPersonByUser(ctx context.Context, userID *uuid.UUID) (Perso
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
-SELECT session.id, session.token_hash, session.user_id, session.created_at, session.last_seen_at, session.expires_at, session.revoked_at, session.admin_checked_at, session.id_token, session.ip, session.user_agent, app_user.id, app_user.display_name, app_user.email, app_user.avatar_url, app_user.status, app_user.is_admin, app_user.theme, app_user.created_at, app_user.updated_at, app_user.last_login_at
+SELECT session.id, session.token_hash, session.user_id, session.created_at, session.last_seen_at, session.expires_at, session.revoked_at, session.admin_checked_at, session.id_token, session.ip, session.user_agent, session.groups, app_user.id, app_user.display_name, app_user.email, app_user.avatar_url, app_user.status, app_user.is_admin, app_user.theme, app_user.created_at, app_user.updated_at, app_user.last_login_at
 FROM session JOIN app_user ON app_user.id = session.user_id
 WHERE session.token_hash = $1
 `
@@ -438,6 +440,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (
 		&i.Session.IDToken,
 		&i.Session.Ip,
 		&i.Session.UserAgent,
+		&i.Session.Groups,
 		&i.AppUser.ID,
 		&i.AppUser.DisplayName,
 		&i.AppUser.Email,
@@ -716,7 +719,7 @@ func (q *Queries) RevokeDeviceToken(ctx context.Context, arg RevokeDeviceTokenPa
 }
 
 const revokeSession = `-- name: RevokeSession :one
-UPDATE session SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id, token_hash, user_id, created_at, last_seen_at, expires_at, revoked_at, admin_checked_at, id_token, ip, user_agent
+UPDATE session SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id, token_hash, user_id, created_at, last_seen_at, expires_at, revoked_at, admin_checked_at, id_token, ip, user_agent, groups
 `
 
 func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) (Session, error) {
@@ -734,6 +737,7 @@ func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) (Session, err
 		&i.IDToken,
 		&i.Ip,
 		&i.UserAgent,
+		&i.Groups,
 	)
 	return i, err
 }

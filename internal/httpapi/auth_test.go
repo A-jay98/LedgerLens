@@ -14,8 +14,11 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/jobs"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 	"github.com/a-jay98/ledgerlens/internal/testdb"
 )
@@ -45,10 +48,12 @@ func (f *fakeIDP) LogoutURL(context.Context, string) (string, error) {
 }
 
 type app struct {
-	h   http.Handler
-	idp *fakeIDP
-	now time.Time
-	jar map[string]string
+	pool *pgxpool.Pool
+	jobs *jobs.Client
+	h    http.Handler
+	idp  *fakeIDP
+	now  time.Time
+	jar  map[string]string
 }
 
 func newApp(t *testing.T) *app {
@@ -62,7 +67,7 @@ func newApp(t *testing.T) *app {
 	if err := st.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	a := &app{idp: &fakeIDP{}, now: time.Now(), jar: map[string]string{}}
+	a := &app{pool: pool, idp: &fakeIDP{}, now: time.Now(), jar: map[string]string{}}
 	pub := &url.URL{Scheme: "https", Host: "ledgerlens.test"}
 	ids, err := identity.New(identity.Config{
 		Pool: pool, Settings: st, Provider: a.idp, SecretKey: key, PublicURL: pub, Now: func() time.Time { return a.now },
@@ -70,7 +75,11 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.h, err = NewHandler(NewServer(Deps{Identity: ids}), Options{
+	if a.jobs, err = jobs.New(jobs.Deps{Pool: pool, Settings: st}); err != nil {
+		t.Fatal(err)
+	}
+	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
+	a.h, err = NewHandler(NewServer(Deps{Identity: ids, Admin: adm}), Options{
 		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{},
 	})
 	if err != nil {
@@ -135,6 +144,15 @@ func TestAnonymousIsRefused(t *testing.T) {
 		{"GET", "/api/me"},
 		{"GET", "/api/household"},
 		{"GET", "/api/admin/users"},
+		{"GET", "/api/admin/overview"},
+		{"GET", "/api/admin/logs"},
+		{"GET", "/api/admin/access"},
+		{"GET", "/api/admin/audit"},
+		{"GET", "/api/admin/jobs"},
+		{"POST", "/api/admin/jobs/1/retry"},
+		{"GET", "/api/admin/settings"},
+		{"PUT", "/api/admin/settings/log.level"},
+		{"DELETE", "/api/admin/users/00000000-0000-0000-0000-000000000001/sessions"},
 		{"GET", "/api/me/device-tokens"},
 		{"POST", "/api/auth/logout"},
 	} {

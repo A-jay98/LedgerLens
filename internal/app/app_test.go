@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,4 +103,39 @@ func testdbPool(t *testing.T, pc *pgxpool.Config) (*pgxpool.Pool, error) {
 		t.Cleanup(pool.Close)
 	}
 	return pool, err
+}
+
+func TestSettingsBreakGlass(t *testing.T) {
+	pc := testdb.Config(t)
+	cfg := config.Config{
+		DatabaseURL: fmt.Sprintf("host=%s user=%s dbname=%s", pc.ConnConfig.Host, pc.ConnConfig.User, pc.ConnConfig.Database),
+		SecretKey:   []byte("0123456789abcdef0123456789abcdef"),
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(t.Context(), `INSERT INTO setting (key, value) VALUES ('auth.admins_group', '"typo_admins"')`); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	if err := app.ListSettings(t.Context(), cfg, &out); err != nil || !strings.Contains(out.String(), "auth.admins_group = typo_admins") {
+		t.Fatalf("list: %v %q", err, out.String())
+	}
+	if err := app.ResetSetting(t.Context(), cfg, "no.such_key", &out); err == nil {
+		t.Fatal("unknown key accepted")
+	}
+	out.Reset()
+	if err := app.ResetSetting(t.Context(), cfg, "auth.admins_group", &out); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM setting WHERE key = 'auth.admins_group'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("override remains: %d %v", n, err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_event WHERE action = 'setting.reset' AND after->>'via' = 'cli'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("not audited: %d %v", n, err)
+	}
 }

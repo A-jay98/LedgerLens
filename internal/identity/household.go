@@ -110,9 +110,10 @@ func (s *Service) household(ctx context.Context, q *dbq.Queries, hh dbq.Househol
 
 // AdminUser is a user as the admin list shows them.
 type AdminUser struct {
-	User          dbq.AppUser
-	HouseholdID   uuid.UUID
-	HouseholdRole string
+	User           dbq.AppUser
+	HouseholdID    uuid.UUID
+	HouseholdRole  string
+	ActiveSessions int
 }
 
 // Pending reports a user who signed in but isn't in a household yet.
@@ -131,6 +132,14 @@ func (s *Service) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	if err != nil {
 		return nil, err
 	}
+	live, err := s.q.CountActiveSessionsByUser(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	sessions := make(map[uuid.UUID]int, len(live))
+	for _, r := range live {
+		sessions[r.UserID] = int(r.Sessions)
+	}
 	first := make(map[uuid.UUID]dbq.ListMembershipsRow, len(ms))
 	for _, m := range ms {
 		if _, ok := first[m.UserID]; !ok {
@@ -140,7 +149,7 @@ func (s *Service) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	out := make([]AdminUser, len(users))
 	for i, u := range users {
 		m := first[u.ID]
-		out[i] = AdminUser{User: u, HouseholdID: m.HouseholdID, HouseholdRole: m.Role}
+		out[i] = AdminUser{User: u, HouseholdID: m.HouseholdID, HouseholdRole: m.Role, ActiveSessions: sessions[u.ID]}
 	}
 	return out, nil
 }
@@ -190,4 +199,28 @@ func (s *Service) AdminAddMember(ctx context.Context, user uuid.UUID, role strin
 		return Household{}, err
 	}
 	return s.household(ctx, s.q, hh)
+}
+
+// AdminRevokeSessions signs a user out everywhere: every live session and
+// device token is revoked. The user can sign in again while they are still in
+// the identity provider's groups.
+func (s *Service) AdminRevokeSessions(ctx context.Context, user uuid.UUID) error {
+	if _, err := requireAdmin(ctx); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.GetUser(ctx, user); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if err := q.RevokeUserSessions(ctx, user); err != nil {
+			return err
+		}
+		if err := q.RevokeUserDeviceTokens(ctx, user); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "user.sessions_revoke", audit.UserTarget(user), nil, nil)
+	})
 }

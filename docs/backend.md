@@ -10,7 +10,7 @@ Environment only; everything else is a runtime setting (admin panel). Secrets ac
 |---|---|---|
 | `LEDGERLENS_DATABASE_URL[_FILE]` | yes | libpq string or URL. The only variable `migrate` reads. |
 | `LEDGERLENS_PUBLIC_URL` | yes | Origin users reach the app at; CSRF check and OIDC redirect. |
-| `LEDGERLENS_SECRET_KEY_FILE` | yes | ≥ 32 characters, generate with `head -c 32 /dev/urandom \| base64`; surrounding whitespace is trimmed; HKDF-derived keys for secret settings and blobs. |
+| `LEDGERLENS_SECRET_KEY[_FILE]` | yes | ≥ 32 characters, generate with `head -c 32 /dev/urandom \| base64`; surrounding whitespace is trimmed; HKDF-derived keys for secret settings and blobs. |
 | `LEDGERLENS_LISTEN` | no | Default `:8087`. |
 | `LEDGERLENS_DATA_DIR` | no | Default `.data`; the image sets `/data`. Blobs live in `<dir>/blobs`. |
 | `LEDGERLENS_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET[_FILE]` | all or none | Read now, used by auth (m0-3). |

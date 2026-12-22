@@ -47,7 +47,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*Principal, S
 	}
 	p := &Principal{
 		UserID: user.ID, SessionID: sess.ID, DisplayName: user.DisplayName, Status: user.Status,
-		IsAdmin:    user.IsAdmin,
+		IsAdmin: user.IsAdmin, Groups: sess.Groups,
 		AdminFresh: now.Sub(sess.AdminCheckedAt) < time.Duration(AdminRecheckHours.Get(s.settings))*time.Hour,
 	}
 	if err := s.loadHousehold(ctx, p); err != nil {
