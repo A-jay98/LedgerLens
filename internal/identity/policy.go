@@ -41,6 +41,9 @@ type Principal struct {
 	// HouseholdID is the active household; uuid.Nil when the user has none.
 	HouseholdID   uuid.UUID
 	HouseholdRole string
+	// Groups are the identity provider groups presented at this session's
+	// sign-in; empty for sessions older than the column and device tokens.
+	Groups []string
 	// Scopes is set for device-token callers only.
 	Scopes []string
 }
@@ -141,3 +144,8 @@ func requireAdmin(ctx context.Context) (*Principal, error) {
 	}
 	return p, nil
 }
+
+// RequireAdmin returns the caller when they are an active admin whose group
+// was re-confirmed recently. Admin services call it as a second line behind
+// the x-roles check on the route.
+func RequireAdmin(ctx context.Context) (*Principal, error) { return requireAdmin(ctx) }

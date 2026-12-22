@@ -1,6 +1,10 @@
 package identity
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/a-jay98/ledgerlens/internal/settings"
@@ -49,6 +53,34 @@ var (
 func nonEmpty(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return &ValidationError{Field: "value", Msg: "must not be empty"}
+	}
+	return nil
+}
+
+// GuardSetting refuses a change to the sign-in group settings that would lock
+// the caller out: auth.admins_group must stay a group the caller's own
+// sign-in presented. raw is the JSON the setting would hold; nil means
+// "restore the default". Other keys pass. auth.users_group needs no guard,
+// since admins may sign in whatever it says and can always correct it.
+func GuardSetting(ctx context.Context, key string, raw json.RawMessage) error {
+	if key != AdminsGroup.Key() {
+		return nil
+	}
+	p, err := requireAdmin(ctx)
+	if err != nil {
+		return err
+	}
+	next := AdminsGroup.Default()
+	if raw != nil {
+		if err := json.Unmarshal(raw, &next); err != nil {
+			return nil // the setting's own validation reports the bad value
+		}
+	}
+	switch {
+	case len(p.Groups) == 0:
+		return &ValidationError{Field: "value", Msg: "sign out and back in first, so your groups are known and this change can be checked against them"}
+	case !slices.Contains(p.Groups, next):
+		return &ValidationError{Field: "value", Msg: fmt.Sprintf("you are not in the group %q, so you would lose admin access; admins can only switch to a group they belong to", next)}
 	}
 	return nil
 }
