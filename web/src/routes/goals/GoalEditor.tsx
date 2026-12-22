@@ -18,15 +18,23 @@ export const draftOf = (g: Goal): Draft => ({
   targetCents: g.targetCents,
 })
 
-export function GoalEditor({ draft, onClose }: { draft?: Draft; onClose: () => void }) {
+export function GoalEditor({
+  draft,
+  goals,
+  onClose,
+}: {
+  draft?: Draft
+  goals: Goal[]
+  onClose: () => void
+}) {
   return (
     <Sheet open={!!draft} onClose={onClose} title={draft?.id ? 'Edit goal' : 'New goal'}>
-      {draft && <Form draft={draft} onClose={onClose} />}
+      {draft && <Form draft={draft} goals={goals} onClose={onClose} />}
     </Sheet>
   )
 }
 
-function Form({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+function Form({ draft, goals, onClose }: { draft: Draft; goals: Goal[]; onClose: () => void }) {
   const set = useSetGoal()
   const del = useDeleteGoal()
   const { index } = useCategoryIndex()
@@ -39,12 +47,18 @@ function Form({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   )
   const existing = !!draft.id
 
-  const pctN = Number(pct)
+  const pctN = /^\d{1,3}$/.test(pct.trim()) ? Number(pct) : Number.NaN
   const cents = parseMoney(amount)
   const valid =
     kind === 'kept_pct'
       ? Number.isInteger(pctN) && pctN >= 1 && pctN <= 100
       : !!categoryId && cents !== undefined && cents >= 1
+
+  const replaces =
+    !existing &&
+    (kind === 'kept_pct'
+      ? goals.some((g) => g.kind === 'kept_pct')
+      : goals.some((g) => g.kind === 'category_cap' && g.categoryId === categoryId))
 
   const save = () => {
     const body: GoalWrite =
@@ -119,6 +133,12 @@ function Form({ draft, onClose }: { draft: Draft; onClose: () => void }) {
             </p>
           </div>
         </>
+      )}
+      {replaces && (
+        <p role="status" className="text-sm text-warn">
+          {kind === 'kept_pct' ? 'A keep goal' : 'This category'} is already set; saving replaces
+          its target.
+        </p>
       )}
       <ErrorLine error={set.error ?? del.error} />
       <div className="flex flex-wrap items-center gap-2">

@@ -47,7 +47,11 @@ export function GoalsPage() {
             <button
               type="button"
               className={`${btn} ml-auto`}
-              onClick={() => setDraft({ kind: 'kept_pct' })}
+              onClick={() =>
+                setDraft({
+                  kind: g.goals.some((x) => x.kind === 'kept_pct') ? 'category_cap' : 'kept_pct',
+                })
+              }
             >
               <Icon name="plus" className="mr-1 inline size-4 align-[-3px]" />
               New goal
@@ -65,7 +69,7 @@ export function GoalsPage() {
           </div>
         </>
       )}
-      <GoalEditor draft={draft} onClose={() => setDraft(undefined)} />
+      <GoalEditor draft={draft} goals={g?.goals ?? []} onClose={() => setDraft(undefined)} />
     </>
   )
 }
@@ -134,7 +138,11 @@ function KeptCard({
             value={fraction(pct, target)}
             size={120}
             stroke={12}
-            label={`Kept ${pct ?? 'no'}${pct === undefined ? ' income yet' : '%'} of income in ${monthLabel(g.month)}, goal ${target}%`}
+            label={
+              pct === undefined
+                ? `No income yet in ${monthLabel(g.month)}, goal ${target}%`
+                : `Kept ${pct}% of income in ${monthLabel(g.month)}, goal ${target}%`
+            }
           >
             <div className="text-center leading-tight">
               <b className="font-serif text-[28px]">{pct === undefined ? '–' : `${pct}%`}</b>
@@ -164,8 +172,14 @@ function KeptCard({
                       value={fraction(h.pct, target ?? 100)}
                       size={44}
                       stroke={6}
-                      color={h.hit ? 'var(--brand)' : 'var(--warn)'}
-                      label={`${monthLabel(h.month)}: kept ${h.pct}%${h.hit ? ', goal met' : target ? ', goal missed' : ''}`}
+                      color={
+                        h.hit === undefined
+                          ? 'var(--ink-muted)'
+                          : h.hit
+                            ? 'var(--brand)'
+                            : 'var(--warn)'
+                      }
+                      label={`${monthLabel(h.month)}: kept ${h.pct}%${h.hit ? ', goal met' : h.hit === false ? ', goal missed' : ''}`}
                     >
                       {h.hit ? (
                         <Icon name="check" className="size-4 text-brand" />
