@@ -33,6 +33,10 @@ export function Sheet({
       ref={ref}
       aria-labelledby={titleId}
       // Esc and d.close() both end in "close"; clicks on the backdrop land on the dialog itself.
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
       onClose={() => open && onClose()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()

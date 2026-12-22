@@ -19,8 +19,9 @@ export function CategoryPicker({
   const { index } = useCategoryIndex()
   const roots = index.tree.filter((n) => !kind || n.category.kind === kind)
   const selectedRoot = value ? index.root(value)?.id : undefined
-  const [openId, setOpenId] = useState<string | undefined>(selectedRoot)
-  const open = roots.find((n) => n.category.id === openId)
+  const [openId, setOpenId] = useState<string | undefined>()
+  // Until a parent is clicked, follow the value (it may arrive after categories load).
+  const open = roots.find((n) => n.category.id === (openId ?? selectedRoot))
 
   const choose = (n: CategoryNode) => {
     if (n.children.length === 0) onChange(n.category.id)

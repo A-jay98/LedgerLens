@@ -16,7 +16,7 @@ export function WhoFilter({
   return (
     <Segmented
       label="Whose money"
-      value={value ?? ALL}
+      value={data.some((p) => p.id === value) ? (value as string) : ALL}
       onChange={(v) => onChange(v === ALL ? undefined : v)}
       options={[
         { value: ALL, label: 'All' },

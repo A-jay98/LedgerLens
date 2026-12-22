@@ -28,7 +28,7 @@ export type MoneyOpts = {
 export function formatMoney(cents: number, opts: MoneyOpts = {}): string {
   const text = body(cents, opts.whole ?? false)
   const sign = opts.sign ?? 'spend'
-  if (cents === 0 || sign === 'abs') return text
+  if (cents === 0 || sign === 'abs' || text === '$0') return text
   if (sign === 'signed') return cents < 0 ? MINUS + text : text
   return cents > 0 ? `+${text}` : text
 }

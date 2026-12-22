@@ -12,6 +12,7 @@ it('uses a true minus when asked and never signs zero', () => {
   expect(formatMoney(500, { sign: 'signed' })).toBe('$5.00')
   expect(formatMoney(-500, { sign: 'abs' })).toBe('$5.00')
   expect(formatMoney(0, { sign: 'signed' })).toBe('$0.00')
+  expect(formatMoney(-40, { sign: 'signed', whole: true })).toBe('$0')
 })
 
 it('rounds to whole dollars', () => {

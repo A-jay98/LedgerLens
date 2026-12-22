@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { act } from 'react'
@@ -87,8 +87,9 @@ it('ignores a malformed month', () => {
   expect(result.current.month).toBeUndefined()
 })
 
-it('exposes the query client for invalidation checks', () => {
-  const { W } = wrapper()
-  const { result } = renderHook(() => useQueryClient(), { wrapper: W })
-  expect(result.current).toBeDefined()
+it('keeps who when the month changes', () => {
+  const { W } = wrapper('/?who=p1')
+  const { result } = renderHook(() => useMonthAndWho(), { wrapper: W })
+  act(() => result.current.setMonth('2026-09'))
+  expect(result.current).toMatchObject({ month: '2026-09', who: 'p1' })
 })
