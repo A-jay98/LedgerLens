@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    # arm64, like the Docker host: the image is built natively.
+    # arm64: the image is built natively (amd64 is the image-amd64 job).
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -42,6 +42,17 @@ jobs:
 
       - name: Web lint, typecheck, tests
         run: nix develop -c make web-check
+
+      - name: Build the image
+        run: nix build .#image --print-build-logs
+
+  image-amd64:
+    # The image is published for amd64 as well; make sure it keeps building.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
 
       - name: Build the image
         run: nix build .#image --print-build-logs

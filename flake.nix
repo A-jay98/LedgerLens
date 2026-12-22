@@ -41,7 +41,7 @@
         }
       );
 
-      # Container image: aarch64-linux only (the Docker host). Built natively on an arm runner.
+      # Container image: linux, built natively per architecture (arm64 and amd64 runners).
       imageFor =
         pkgs:
         let
@@ -57,12 +57,12 @@
             (pkgs.tesseract.override { enableLanguages = [ "eng" ]; })
             pkgs.tzdata
             (pkgs.runCommand "ledgerlens-fs" { } ''
-              mkdir -p $out/data $out/control $out/tmp
+              mkdir -p $out/data $out/tmp
             '')
           ];
-          # Non-root; /data and /control are mounted volumes owned by this uid.
+          # Non-root; /data is a mounted volume owned by this uid.
           fakeRootCommands = ''
-            chown 10001:10001 data control
+            chown 10001:10001 data
             chmod 1777 tmp
           '';
           enableFakechroot = false;

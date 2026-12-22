@@ -1,12 +1,12 @@
-# Sample server block for ledgerlens: copy to /etc/nginx/sites-available,
-# point ssl_certificate at your certificate, then `nginx -t && systemctl reload nginx`.
+# Host nginx server block. Copy to /etc/nginx/sites-available/, set server_name and the cert,
+# then `nginx -t && systemctl reload nginx`.
 server {
     listen 443 ssl;
     http2 on;
-    server_name {{.Host}};
+    server_name ledgerlens.example.com;
 
-    ssl_certificate     /etc/ssl/certs/{{.Host}}.pem;      # adjust
-    ssl_certificate_key /etc/ssl/private/{{.Host}}.key;    # adjust
+    ssl_certificate     /etc/ssl/certs/ledgerlens.example.com.pem;   # adjust
+    ssl_certificate_key /etc/ssl/private/ledgerlens.example.com.key; # adjust
 
     client_max_body_size 25m; # statement uploads
 
