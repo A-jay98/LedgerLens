@@ -265,3 +265,141 @@ Oct 3  Oct 4  RETURN B                      5.00CR
 	}
 	balance(t, s)
 }
+
+// Invented text in the column layout of a real two-cardholder statement: a
+// two-column summary, a masked card number under "Account Number", a total
+// whose name wraps, a repeated page header mid-section, a fee under "Other
+// Account Transactions" and a rewards page of rows that are not transactions.
+const twoColumnStatement = `                                                          Account Summary
+Statement of Account                                                       Page 1 / 4
+
+Statement For                                  Account Number              Opening Date               Closing Date
+JANE EXAMPLE                         XXXX XXXXX1 23456            Nov 12, 2025             Dec 11, 2025
+ACCOUNT SUMMARY
+       Previous Balance                                      $1,234.56 Credit Limit                                                               $10,000.00
+Less   Payments                                                $800.00 Available Credit Limit                                                      $9,235.20
+Plus   Purchases                                               $300.25 Available Cash Limit                                                        $1,000.00
+Plus   Fees                                                     $29.99
+Equals New Balance                                             $764.80
+Minimum Amount Due on Jan 5, 2026                               $10.00
+
+  Account Number                    XXXX XXXXX1 23456
+  New Balance                              $764.80
+
+                  American Express Cobalt Card
+                                                                     Page 2 / 4
+
+Statement For                                   Account Number      Opening Date       Closing Date
+JANE EXAMPLE                          XXXX XXXXX1 23456        Nov 12, 2025       Dec 11, 2025
+
+Your Transactions
+Transaction    Posting   Details                                      Amount ($)
+Date           Date
+
+New Payments
+Nov 20         Nov 20    PAYMENT RECEIVED - THANK YOU                  -800.00
+                         Reference AB123456789012345678901
+
+Total of Payment Activity                                              -800.00
+
+New Transactions for JANE EXAMPLE
+Nov 21         Nov 21    EXAMPLE CAFE               TORONTO ON          100.00
+Nov 25         Nov 26    EXAMPLE GROCER #12         TORONTO ON           50.25
+Nov 30         Dec 1     EXAMPLE TRANSIT                                20.00
+
+                  American Express Cobalt Card
+                                                                     Page 3 / 4
+
+Statement For                                   Account Number      Opening Date       Closing Date
+JANE EXAMPLE                          XXXX XXXXX1 23456        Nov 12, 2025       Dec 11, 2025
+
+Your Transactions
+Transaction    Posting   Details                                      Amount ($)
+Date           Date
+
+Dec 3          Dec 3     EXAMPLE BOOKS              TORONTO ON           30.00
+Total of New Transactions for                                          200.25
+JANE EXAMPLE
+
+New Transactions for SAM SAMPLE
+Nov 22         Nov 22    EXAMPLE PHARMACY           TORONTO ON           75.00
+Nov 28         Nov 28    EXAMPLE STORE REFUND                           -15.00
+Dec 5          Dec 6     EXAMPLE FUEL                                   40.00
+Total of New Transactions for                                          100.00
+SAM SAMPLE
+
+Other Account Transactions
+Dec 11         Dec 11    EXAMPLE CARD FEE                                29.99
+Total of Other Account Transactions                                     29.99
+
+                  American Express Cobalt Card
+                                                                     Page 4 / 4
+
+Rewards Summary
+Summary of Points Earned
+                     12/11/2025             EXAMPLE CAFE               $100.00        100
+                     12/11/2025             EXAMPLE BOOKS               $30.00         30
+`
+
+func TestTwoColumnSummaryRealLayout(t *testing.T) {
+	d := doc("American Express Canada\n" + twoColumnStatement)
+	p := amexca.New()
+	if p.Detect(d) < statement.MinConfidence {
+		t.Fatal("should detect")
+	}
+	s, err := p.Parse(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *s.Opening != -123456 || *s.Closing != -76480 {
+		t.Fatalf("balances %d %d (credit limit must not be read as a balance)", *s.Opening, *s.Closing)
+	}
+	if s.Last4 != "3456" {
+		t.Fatalf("last4 %q", s.Last4)
+	}
+	if s.PeriodStart != statement.Day(2025, 11, 12) || s.PeriodEnd != statement.Day(2025, 12, 11) {
+		t.Fatalf("period %v %v", s.PeriodStart, s.PeriodEnd)
+	}
+	if len(s.Lines) != 9 {
+		t.Fatalf("lines %d", len(s.Lines))
+	}
+	balance(t, s)
+	byHolder := map[string]int{}
+	var fee, refund int
+	for _, l := range s.Lines {
+		byHolder[l.Cardholder]++
+		switch l.KindHint {
+		case "fee":
+			fee++
+		case "refund":
+			refund++
+		}
+	}
+	if byHolder["JANE EXAMPLE"] != 4 || byHolder["SAM SAMPLE"] != 3 || byHolder[""] != 2 || fee != 1 || refund != 1 {
+		t.Fatalf("holders %v fee %d refund %d", byHolder, fee, refund)
+	}
+	if p.Version() < 2 {
+		t.Fatal("output changed: version must be bumped")
+	}
+	if strings.Contains(s.Lines[8].Description, "Rewards") {
+		t.Fatal("rewards rows are not transactions")
+	}
+}
+
+func TestTwoColumnSummaryCreditBalance(t *testing.T) {
+	body := `American Express Canada
+Account Ending 1-23456
+Opening Date Oct 1, 2024   Closing Date Oct 31, 2024
+Previous Balance      $50.00CR  Credit Limit   $5,000.00
+Less Payments         $0.00
+Plus Purchases        $0.00
+Equals New Balance    $50.00 CREDIT   Credit Limit   $5,000.00
+`
+	s, err := amexca.New().Parse(doc(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *s.Opening != 5000 || *s.Closing != -5000 {
+		t.Fatalf("balances %d %d", *s.Opening, *s.Closing)
+	}
+}
