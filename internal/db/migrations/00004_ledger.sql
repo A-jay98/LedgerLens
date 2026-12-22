@@ -194,6 +194,8 @@ CREATE TABLE txn (
     category_hint   text        NOT NULL DEFAULT '',
     -- Why it waits in Review; NULL = nothing to do.
     review          text        CHECK (review IN ('new_merchant', 'unsure', 'person', 'money_in')),
+    -- Set when the user acted on it (edit, accept, split): categorising never puts it back in Review.
+    reviewed_at     timestamptz,
     note            text        NOT NULL DEFAULT '',
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at      timestamptz NOT NULL DEFAULT now(),
