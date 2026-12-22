@@ -38,17 +38,13 @@ func TestInsightsEndpoints(t *testing.T) {
 	if err := a.pool.QueryRow(ctx, `SELECT id FROM person WHERE household_id = $1`, hh).Scan(&personID); err != nil {
 		t.Fatal(err)
 	}
-	acct, file, imp, mer := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	// The household was seeded with the starting categories when it was created.
-	var cat uuid.UUID
-	if err := a.pool.QueryRow(ctx, `SELECT id FROM category WHERE household_id = $1 AND key = 'food'`, hh).Scan(&cat); err != nil {
-		t.Fatal(err)
-	}
+	acct, file, imp, mer, cat := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
 		{`INSERT INTO account (id, household_id, name, kind) VALUES ($1, $2, 'Card', 'credit')`, []any{acct, hh}},
+		{`INSERT INTO category (id, household_id, key, name, kind) VALUES ($1, $2, 'food_test', 'Food test', 'spend')`, []any{cat, hh}},
 		{`INSERT INTO merchant (id, household_id, key, display_name) VALUES ($1, $2, 'shop', 'Shop')`, []any{mer, hh}},
 		{`INSERT INTO statement_file (id, household_id, sha256, media_type, size_bytes, via) VALUES ($1, $2, repeat('d', 64), 'application/pdf', 1, 'web')`, []any{file, hh}},
 		{`INSERT INTO import (id, household_id, file_id, account_id, status, period_start, period_end, forced_reason, committed_at)

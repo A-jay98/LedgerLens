@@ -51,3 +51,43 @@ func (r iteratorForInsertAccessLog) Err() error {
 func (q *Queries) InsertAccessLog(ctx context.Context, arg []InsertAccessLogParams) (int64, error) {
 	return q.db.CopyFrom(ctx, []string{"access_log"}, []string{"time", "request_id", "user_id", "session_id", "household_id", "method", "route", "path", "status", "duration_ms", "ip", "user_agent"}, &iteratorForInsertAccessLog{rows: arg})
 }
+
+// iteratorForStageImportLines implements pgx.CopyFromSource.
+type iteratorForStageImportLines struct {
+	rows                 []StageImportLinesParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForStageImportLines) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForStageImportLines) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].ImportID,
+		r.rows[0].LineNo,
+		r.rows[0].PostedOn,
+		r.rows[0].TxnOn,
+		r.rows[0].AmountCents,
+		r.rows[0].Description,
+		r.rows[0].Cardholder,
+		r.rows[0].CategoryHint,
+		r.rows[0].KindHint,
+	}, nil
+}
+
+func (r iteratorForStageImportLines) Err() error {
+	return nil
+}
+
+func (q *Queries) StageImportLines(ctx context.Context, arg []StageImportLinesParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"import_line"}, []string{"import_id", "line_no", "posted_on", "txn_on", "amount_cents", "description", "cardholder", "category_hint", "kind_hint"}, &iteratorForStageImportLines{rows: arg})
+}
