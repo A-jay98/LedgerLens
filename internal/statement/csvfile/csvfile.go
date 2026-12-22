@@ -440,3 +440,41 @@ func digits(s string) bool {
 	}
 	return true
 }
+
+// CardLast4 returns the last four digits shared by every card cell of the file,
+// when the profile has a card column. It reports false when there is no card
+// column, a cell has fewer than four digits, or the cells differ: a file with
+// two cards says nothing about which account it is.
+func CardLast4(text string, p Profile) (string, bool) {
+	if p.CardColumn == nil {
+		return "", false
+	}
+	rows, err := records(text, detectDelimiter(text), MaxRows+2)
+	if err != nil {
+		return "", false
+	}
+	if p.header() && len(rows) > 0 {
+		rows = rows[1:]
+	}
+	found := ""
+	for _, r := range rows {
+		if *p.CardColumn >= len(r) || strings.TrimSpace(r[*p.CardColumn]) == "" {
+			continue
+		}
+		var digits []rune
+		for _, c := range r[*p.CardColumn] {
+			if c >= '0' && c <= '9' {
+				digits = append(digits, c)
+			}
+		}
+		if len(digits) < 4 {
+			return "", false
+		}
+		l4 := string(digits[len(digits)-4:])
+		if found != "" && found != l4 {
+			return "", false
+		}
+		found = l4
+	}
+	return found, found != ""
+}

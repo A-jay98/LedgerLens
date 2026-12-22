@@ -108,7 +108,11 @@ export function StatementImport() {
         {showSum && <BalanceSum imp={imp} kind={account?.kind} />}
 
         {held && imp.problem === 'account_unknown' && (
-          <AccountPicker imp={imp} accounts={accounts.data ?? []} />
+          <AccountPicker
+            imp={imp}
+            accounts={accounts.data ?? []}
+            suggestedId={detail.suggestedAccountId}
+          />
         )}
         {detail.csv && imp.problem === 'unknown_layout' && (
           <div className="rounded-lg border border-border bg-surface p-4">
