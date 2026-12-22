@@ -294,6 +294,15 @@ func TestCSVTwoAccountsSharingALayoutNeverGuess(t *testing.T) {
 		t.Fatalf("two accounts fit, so nothing may be pre-selected: %v", d.SuggestedAccount)
 	}
 
+	// One account's mapping fits, but the file names another card: do not pre-select the wrong one.
+	e.exec(`UPDATE account SET csv_profile = NULL WHERE id = $1`, second)
+	im = e.process(e.uploadCSV(file("4500********9999"), nil).ID)
+	wantProblem(t, im, imports.StatusNeedsInput, imports.ProblemAccountUnknown)
+	if d, _ := e.svc.Get(t.Context(), e.hh, im.ID); d.SuggestedAccount != nil {
+		t.Fatalf("the card number contradicts the only fitting account, yet %v was suggested", d.SuggestedAccount)
+	}
+	e.exec(`UPDATE account SET csv_profile = $2::jsonb WHERE id = $1`, second, raw)
+
 	// Two cards in one file say nothing about the account either.
 	mixed := "2026-10-05,A,1.00,,4500********1234\n2026-10-06,B,2.00,,4500********4321\n"
 	wantProblem(t, e.process(e.uploadCSV(mixed, nil).ID), imports.StatusNeedsInput, imports.ProblemAccountUnknown)

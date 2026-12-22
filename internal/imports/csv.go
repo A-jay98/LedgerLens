@@ -108,15 +108,15 @@ func csvFits(text string, cands []csvCand) []csvCand {
 // only one whose mapping reads the file. Nil when several do, or none. It is
 // only a pre-selection; the person confirms it.
 func (s *Service) csvSuggestion(ctx context.Context, hh uuid.UUID, im Import) (*uuid.UUID, error) {
-	if im.Status != StatusNeedsInput || im.Problem != ProblemAccountUnknown {
+	if im.Status != StatusNeedsInput || im.Problem != ProblemAccountUnknown || im.AccountID != nil {
 		return nil, nil
-	}
-	if csv, err := s.isCSV(ctx, hh, im.ID); err != nil || !csv {
-		return nil, err
 	}
 	file, err := s.q.GetImportFile(ctx, dbq.GetImportFileParams{HouseholdID: hh, ID: im.ID})
 	if err != nil {
 		return nil, err
+	}
+	if file.MediaType != statement.MediaCSV {
+		return nil, nil
 	}
 	data, err := s.readBlob(ctx, blob.Ref(file.Sha256))
 	if err != nil {
@@ -126,7 +126,12 @@ func (s *Service) csvSuggestion(ctx context.Context, hh uuid.UUID, im Import) (*
 	if err != nil {
 		return nil, err
 	}
-	if fits := csvFits(statement.DecodeText(data), cands); len(fits) == 1 {
+	text := statement.DecodeText(data)
+	if fits := csvFits(text, cands); len(fits) == 1 {
+		// A card number that contradicts the account's own makes the guess a likely mistake.
+		if l4, ok := csvfile.CardLast4(text, fits[0].p); ok && fits[0].last4 != "" && fits[0].last4 != l4 {
+			return nil, nil
+		}
 		return &fits[0].id, nil
 	}
 	return nil, nil
