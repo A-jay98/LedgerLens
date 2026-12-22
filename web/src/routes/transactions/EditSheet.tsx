@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useAccounts } from '../../api/hooks/accounts'
 import { useCategoryIndex } from '../../api/hooks/categories'
 import { usePersons } from '../../api/hooks/household'
@@ -269,6 +270,11 @@ function EditForm({
             >
               {onSaved ? 'Save and next' : 'Save'}
             </button>
+            {!moves && !credit && (
+              <Link to={`/orders?txn=${txn.id}`} className={`${btn} inline-flex items-center`}>
+                Split by order…
+              </Link>
+            )}
             {!moves && (
               <button type="button" className={btn} onClick={() => setSplitting(true)}>
                 {split ? 'Change split' : 'Split…'}
