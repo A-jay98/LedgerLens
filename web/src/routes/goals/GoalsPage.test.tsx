@@ -111,3 +111,27 @@ it('adds a new kept goal and refuses a bad number', async () => {
     }),
   )
 })
+
+it('history without a goal is neutral, not a miss', async () => {
+  mockApi({
+    'GET /api/goals': {
+      ...GOALS_SUGGESTED,
+      keptHistory: GOALS_SUGGESTED.keptHistory.map(({ hit: _h, ...x }) => x),
+    },
+  })
+  renderWithProviders(<GoalsPage />, { path: '/goals' })
+  const ring = await screen.findByRole('img', { name: 'June 2026: kept 18%' })
+  expect(ring).toBeInTheDocument()
+  expect(screen.queryByText(/goal missed/)).toBeNull()
+})
+
+it('warns when a new goal would replace an existing one, and rejects 1e1', async () => {
+  const user = userEvent.setup()
+  mockApi({ 'GET /api/goals': GOALS_FULL })
+  renderWithProviders(<GoalsPage />, { path: '/goals' })
+  await user.click(await screen.findByRole('button', { name: 'New goal' }))
+  await user.click(screen.getByRole('button', { name: 'Keep a share' }))
+  expect(screen.getByRole('status')).toHaveTextContent('already set')
+  await user.type(screen.getByLabelText(/Share of income/), '1e1')
+  expect(screen.getByRole('button', { name: 'Add goal' })).toBeDisabled()
+})
