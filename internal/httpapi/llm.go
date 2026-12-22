@@ -1,25 +1,71 @@
 package httpapi
 
-// Handlers for the llm area. Every operation answers 501 until its task
-// replaces the stub; the logic belongs in the feature package.
-
 import (
 	"context"
+	"time"
 
-	"github.com/a-jay98/ledgerlens/internal/apperr"
+	"github.com/a-jay98/ledgerlens/internal/llm"
 )
 
-// AdminLlmStatus is not implemented yet.
-func (s *Server) AdminLlmStatus(_ context.Context, _ AdminLlmStatusRequestObject) (AdminLlmStatusResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+func llmUsage(u llm.Usage) LlmUsage {
+	return LlmUsage{Calls: u.Calls, Failed: u.Failed, Merchants: u.Merchants, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
 }
 
-// AdminLlmRun is not implemented yet.
-func (s *Server) AdminLlmRun(_ context.Context, _ AdminLlmRunRequestObject) (AdminLlmRunResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// AdminLlmStatus reports providers, use and recent failures.
+func (s *Server) AdminLlmStatus(ctx context.Context, _ AdminLlmStatusRequestObject) (AdminLlmStatusResponseObject, error) {
+	st, err := s.llm.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := AdminLlm{
+		Enabled: st.Enabled, PendingMerchants: st.PendingMerchants,
+		Today: llmUsage(st.Today), Month: llmUsage(st.Month),
+	}
+	for _, p := range st.Providers {
+		out.Providers = append(out.Providers, struct {
+			Configured bool   `json:"configured"`
+			Id         string `json:"id"` //nolint:revive // matches the generated type
+			Model      string `json:"model"`
+		}{p.Configured, p.ID, p.Model})
+	}
+	for _, e := range st.RecentErrors {
+		out.RecentErrors = append(out.RecentErrors, struct {
+			Error    string    `json:"error"`
+			Provider string    `json:"provider"`
+			Time     time.Time `json:"time"`
+		}{e.Error, e.Provider, e.Time})
+	}
+	return AdminLlmStatus200JSONResponse(out), nil
 }
 
-// AdminLlmTest is not implemented yet.
-func (s *Server) AdminLlmTest(_ context.Context, _ AdminLlmTestRequestObject) (AdminLlmTestResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// AdminLlmRun queues categorisation of merchants never asked about.
+func (s *Server) AdminLlmRun(ctx context.Context, _ AdminLlmRunRequestObject) (AdminLlmRunResponseObject, error) {
+	if err := s.llm.RunNow(ctx); err != nil {
+		return nil, err
+	}
+	return AdminLlmRun202Response{}, nil
+}
+
+// AdminLlmTest sends one made-up merchant to each configured provider.
+func (s *Server) AdminLlmTest(ctx context.Context, _ AdminLlmTestRequestObject) (AdminLlmTestResponseObject, error) {
+	rs, err := s.llm.Test(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := AdminLlmTest200JSONResponse{}
+	for _, r := range rs {
+		ms := r.DurationMs
+		item := struct {
+			DurationMs *int    `json:"durationMs,omitempty"`
+			Error      *string `json:"error,omitempty"`
+			Ok         bool    `json:"ok"`
+			Provider   string  `json:"provider"`
+		}{DurationMs: &ms, Ok: r.OK, Provider: r.Provider}
+		if r.Error != "" {
+			e := r.Error
+			item.Error = &e
+		}
+		out.Results = append(out.Results, item)
+	}
+	return out, nil
 }
