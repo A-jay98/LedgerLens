@@ -37,15 +37,14 @@ it('lists only live bills and subscriptions, with totals from the API', async ()
   await open()
   const fixed = screen.getByRole('region', { name: /Fixed bills/ })
   expect(within(fixed).getByText('$2,053/mo')).toBeInTheDocument()
-  expect(
-    within(fixed)
-      .getAllByRole('button')
-      .map((b) => b.getAttribute('aria-label')),
-  ).toEqual([
-    'Maple Rent Co, $1,850.00 monthly. Manage',
-    'Northern Hydro, $118.40 monthly. Manage',
-    'Summit Mobile, $85.00 monthly. Manage',
-  ])
+  const rows = within(fixed).getAllByRole('button')
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toHaveTextContent('Maple Rent Co')
+  expect(rows[1]).toHaveTextContent('Northern Hydro')
+  expect(rows[2]).toHaveTextContent('Summit Mobile')
+  // facts are in the button's own text (not hidden behind a label), so screen readers get them
+  expect(rows[2]).toHaveTextContent('+$5.00 since Oct 28')
+  expect(rows[1]).toHaveTextContent('range $84 to $153')
   const subs = screen.getByRole('region', { name: /^Subscriptions\$70/ })
   expect(within(subs).getByText('Roadside Club')).toBeInTheDocument()
   expect(within(subs).getByText('$129/yr')).toBeInTheDocument()
@@ -61,6 +60,22 @@ it('flags a reactivated subscription prominently, not just as a chip', async () 
   expect(alert).toHaveTextContent('Tunebox charged you again after you cancelled it')
   expect(alert).toHaveTextContent('$11.99 on Dec 3')
   expect(screen.getByText('Back after cancelling')).toBeInTheDocument()
+})
+
+it('marks a missed series cancelled in one tap from the heads-up chip', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const calls = mockApi({
+    'GET /api/insights/bills': BILLS_FULL,
+    'PATCH /api/recurring/:id': (r: { body?: unknown }) => ({
+      ...BILLS_FULL.series[0],
+      ...(r.body as object),
+    }),
+  })
+  renderWithProviders(<BillsPage />, { path: '/bills' })
+  await user.click(await screen.findByRole('button', { name: 'Mark cancelled' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'cancelled' }),
+  )
 })
 
 it('shows heads-up chips: price, new, missed', async () => {
@@ -98,19 +113,19 @@ it('marks cancelled, not recurring, and moves between bills and subscriptions', 
     }),
   })
   renderWithProviders(<BillsPage />, { path: '/bills' })
-  await user.click(await screen.findByRole('button', { name: /^Summit Mobile.*Manage/ }))
+  await user.click(await screen.findByRole('button', { name: /^Summit Mobile/ }))
   await user.click(screen.getByRole('button', { name: 'Move to subscriptions' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1))
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ kind: 'subscription' })
 
-  await user.click(await screen.findByRole('button', { name: /^StreamBox.*Manage/ }))
+  await user.click(await screen.findByRole('button', { name: /^StreamBox/ }))
   await user.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark cancelled' }),
   )
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2))
   expect(calls.filter((c) => c.method === 'PATCH')[1]?.body).toEqual({ status: 'cancelled' })
 
-  await user.click(await screen.findByRole('button', { name: /^Northern Hydro.*Manage/ }))
+  await user.click(await screen.findByRole('button', { name: /^Northern Hydro/ }))
   await user.click(screen.getByRole('button', { name: 'Not recurring' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(3))
   expect(calls.filter((c) => c.method === 'PATCH')[2]?.body).toEqual({ status: 'dismissed' })

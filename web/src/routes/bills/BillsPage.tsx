@@ -19,6 +19,13 @@ import { Agenda, Calendar, Monogram } from './Calendar'
 import { CADENCE, group, headsUp, lockedShare, perYear } from './model'
 
 const $ = (c: number) => formatDollars(c, { sign: 'abs' })
+const PER = {
+  weekly: 'wk',
+  biweekly: '2wk',
+  monthly: 'mo',
+  quarterly: 'qtr',
+  yearly: 'yr',
+} as const
 const $2 = (c: number) => formatMoney(c, { sign: 'abs' })
 
 export function BillsPage() {
@@ -28,6 +35,10 @@ export function BillsPage() {
   const [managing, setManaging] = useState<Recurring>()
   const b = q.data
   const g = useMemo(() => (b ? group(b) : undefined), [b])
+  const upcoming = useMemo(() => {
+    const live = new Set([...(g?.fixed ?? []), ...(g?.subs ?? [])].map((s) => s.id))
+    return (b?.upcoming ?? []).filter((u) => live.has(u.seriesId))
+  }, [b, g])
   const now = today()
 
   return (
@@ -48,7 +59,7 @@ export function BillsPage() {
             <div className="grid grid-cols-1 gap-4">
               <Reactivated g={g} onManage={setManaging} />
               <Summary b={b} />
-              <HeadsUp g={g} onManage={setManaging} />
+              <HeadsUp g={g} />
               <section className={card} aria-labelledby="bills-next">
                 <h2
                   id="bills-next"
@@ -57,15 +68,15 @@ export function BillsPage() {
                   <Icon name="cal" className="size-5 text-brand" />
                   Next 30 days
                   <span className="ml-auto font-sans">
-                    <Chip icon="receipt">{$(b.upcoming.reduce((s, u) => s + u.cents, 0))} due</Chip>
+                    <Chip icon="receipt">{$(upcoming.reduce((s, u) => s + u.cents, 0))} due</Chip>
                   </span>
                 </h2>
-                {b.upcoming.length === 0 ? (
+                {upcoming.length === 0 ? (
                   <p className="text-sm text-ink-muted">Nothing is due in the next 30 days.</p>
                 ) : (
                   <>
-                    <Calendar now={now} items={b.upcoming} index={index} />
-                    <Agenda now={now} items={b.upcoming} index={index} />
+                    <Calendar now={now} items={upcoming} index={index} />
+                    <Agenda now={now} items={upcoming} index={index} />
                   </>
                 )}
               </section>
@@ -239,13 +250,8 @@ function Reactivated({
   )
 }
 
-function HeadsUp({
-  g,
-  onManage,
-}: {
-  g: ReturnType<typeof group>
-  onManage: (s: Recurring) => void
-}) {
+function HeadsUp({ g }: { g: ReturnType<typeof group> }) {
+  const update = useUpdateRecurring()
   const items = headsUp(g).filter((h) => h.type !== 'reactivated')
   if (items.length === 0) return null
   return (
@@ -268,7 +274,7 @@ function HeadsUp({
             )}
             {h.type === 'new' && (
               <Chip tone="brand" icon="bolt">
-                New: {h.s.name} {$2(h.s.amountCents)}/{h.s.cadence === 'yearly' ? 'yr' : 'mo'}
+                New: {h.s.name} {$2(h.s.amountCents)}/{PER[h.s.cadence]}
               </Chip>
             )}
             {h.type === 'missed' && (
@@ -278,7 +284,8 @@ function HeadsUp({
                 <button
                   type="button"
                   className="ml-1 h-7 rounded-full px-2.5 text-brand hover:bg-brand-soft"
-                  onClick={() => onManage(h.s)}
+                  disabled={update.isPending}
+                  onClick={() => update.mutate({ id: h.s.id, status: 'cancelled' })}
                 >
                   Mark cancelled
                 </button>
@@ -287,6 +294,7 @@ function HeadsUp({
           </li>
         ))}
       </ul>
+      <ErrorLine error={update.error} />
     </section>
   )
 }
@@ -330,7 +338,7 @@ function SeriesList({
             <li key={s.id}>
               <button
                 type="button"
-                aria-label={`${s.name}, ${$2(s.amountCents)} ${CADENCE[s.cadence].toLowerCase()}. Manage`}
+                aria-haspopup="dialog"
                 onClick={() => onManage(s)}
                 className="flex w-full items-center gap-3 rounded-md py-2.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
               >
