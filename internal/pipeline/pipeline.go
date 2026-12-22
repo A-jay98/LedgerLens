@@ -36,9 +36,11 @@ type AfterImportArgs struct {
 // Kind names the job in River's tables.
 func (AfterImportArgs) Kind() string { return "pipeline.after_import" }
 
-// InsertOpts keeps one job per household while one is waiting. A job that is
-// already running does not block a new one: data imported meanwhile may have
-// been missed by the running pass.
+// InsertOpts keeps one job per household while one is waiting or running
+// (River requires running among the unique states). An enqueue that arrives
+// while a pass runs is therefore dropped; the import task (T05) must call
+// Enqueue after its transaction commits and accept that a pass already
+// running may have missed the new rows, or re-enqueue from a periodic check.
 func (AfterImportArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{UniqueOpts: river.UniqueOpts{
 		ByArgs: true,

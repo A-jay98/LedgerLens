@@ -124,6 +124,9 @@ func (s *Service) AuthenticateDeviceToken(ctx context.Context, token string) (*P
 		return nil, ErrUnauthenticated
 	}
 	p := &Principal{UserID: user.ID, DisplayName: user.DisplayName, Status: user.Status, Scopes: dt.Scopes}
+	if p.Scopes == nil {
+		p.Scopes = []string{} // non-nil marks a device caller
+	}
 	if err := s.loadHousehold(ctx, p); err != nil {
 		return nil, err
 	}
