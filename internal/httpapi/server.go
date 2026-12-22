@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
+	"github.com/a-jay98/ledgerlens/internal/identity"
 )
 
 // Pinger is a dependency the health check probes, e.g. the database pool.
@@ -16,6 +17,8 @@ type Pinger interface {
 
 // Deps are the services the API is built on. Each feature adds its own.
 type Deps struct {
+	// Identity serves sign-in, the account and the household. Required.
+	Identity *identity.Service
 	// Checks are probed by /api/health, keyed by the name reported to the client.
 	Checks map[string]Pinger
 }
@@ -23,8 +26,9 @@ type Deps struct {
 // Server implements StrictServerInterface. Handlers live in one file per
 // feature area.
 type Server struct {
-	checks map[string]Pinger
-	now    func() time.Time
+	identity *identity.Service
+	checks   map[string]Pinger
+	now      func() time.Time
 
 	mu       sync.Mutex
 	cachedAt time.Time
@@ -34,7 +38,7 @@ type Server struct {
 var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer returns the API implementation.
-func NewServer(d Deps) *Server { return &Server{checks: d.Checks, now: time.Now} }
+func NewServer(d Deps) *Server { return &Server{identity: d.Identity, checks: d.Checks, now: time.Now} }
 
 // healthTimeout bounds each dependency probe; the updater polls often.
 const healthTimeout = 2 * time.Second

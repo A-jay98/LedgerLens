@@ -19,6 +19,8 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/config"
 	"github.com/a-jay98/ledgerlens/internal/db"
 	"github.com/a-jay98/ledgerlens/internal/httpapi"
+	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/identity/oidc"
 	"github.com/a-jay98/ledgerlens/internal/jobs"
 	"github.com/a-jay98/ledgerlens/internal/logging"
 	"github.com/a-jay98/ledgerlens/internal/settings"
@@ -94,6 +96,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 
 	sweepers := []jobs.Sweeper{jobs.AppLogSweeper(pool)}
 	sweepers = append(sweepers, audit.Sweepers(pool)...)
+	sweepers = append(sweepers, identity.Sweepers(pool)...)
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
@@ -104,14 +107,38 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 
+	var provider identity.Provider
+	if cfg.OIDCIssuer != "" {
+		p, err := oidc.New(oidc.Config{
+			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL:           cfg.PublicURL.JoinPath("/api/auth/callback").String(),
+			PostLogoutRedirectURL: cfg.PublicURL.JoinPath("/login").String(),
+		})
+		if err != nil {
+			return err
+		}
+		provider = p
+	} else {
+		slog.WarnContext(ctx, "OIDC is not configured: sign-in is unavailable (set LEDGERLENS_OIDC_ISSUER, _CLIENT_ID, _CLIENT_SECRET_FILE)")
+	}
+	ids, err := identity.New(identity.Config{
+		Pool: pool, Settings: store, Provider: provider, SecretKey: cfg.SecretKey, PublicURL: cfg.PublicURL,
+	})
+	if err != nil {
+		return err
+	}
+
 	handler, err := httpapi.NewHandler(
 		httpapi.NewServer(httpapi.Deps{
-			Checks: map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
+			Identity: ids,
+			Checks:   map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
 		}),
 		httpapi.Options{
 			PublicURL:      cfg.PublicURL,
 			TrustedProxies: cfg.TrustedProxies,
 			AccessLog:      accessLogger{access},
+			Session:        httpapi.SessionLoader(ids),
+			Authorizer:     httpapi.IdentityAuthorizer{},
 			SPA:            web.FS(),
 		},
 	)

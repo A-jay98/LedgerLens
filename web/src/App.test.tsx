@@ -4,8 +4,17 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AppRoutes } from './App'
-import { redirectToLogin } from './api/client'
+import { apiFetch, redirectToLogin } from './api/client'
 import { Login } from './routes/Login'
+
+const ME = {
+  id: '018f0000-0000-7000-8000-000000000001',
+  displayName: 'AJ',
+  email: 'a@x',
+  isAdmin: false,
+  theme: 'system',
+  onboarding: 'none',
+}
 
 function mount(path: string, me: object | number) {
   vi.stubGlobal(
@@ -28,26 +37,26 @@ beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
 it('renders the nav and an empty Home', async () => {
-  mount('/', { displayName: 'AJ', email: 'a@x', isAdmin: false })
+  mount('/', ME)
   expect(screen.getAllByRole('link', { name: 'Flow' }).length).toBeGreaterThan(0)
   expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
   expect(screen.getByText('Nothing here yet')).toBeInTheDocument()
 })
 
 it('hides Admin from non-admins and blocks /admin', async () => {
-  mount('/admin', { displayName: 'P', email: 'p@x', isAdmin: false })
+  mount('/admin', { ...ME, displayName: 'P', email: 'p@x' })
   expect(await screen.findByText('Admins only')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
 })
 
 it('lets admins into /admin', async () => {
-  mount('/admin', { displayName: 'AJ', email: 'a@x', isAdmin: true })
+  mount('/admin', { ...ME, isAdmin: true })
   expect(await screen.findByText('Nothing to administer yet')).toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0)
 })
 
 it('switches theme and remembers it', async () => {
-  mount('/profile', { displayName: 'AJ', email: 'a@x', isAdmin: false })
+  mount('/profile', ME)
   await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('ll-theme')).toBe('dark')
@@ -67,4 +76,48 @@ it('only forwards same-origin next paths to sign-in', () => {
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/api/auth/login?next=%2F')
     unmount()
   }
+})
+
+it('shows why sign-in failed', () => {
+  window.history.pushState({}, '', '/login?error=not_authorized')
+  render(<Login />)
+  expect(screen.getByRole('alert')).toHaveTextContent('not in a LedgerLens group')
+})
+
+it('asks an admin with a stale check to re-confirm, not to sign in again', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { pathname: '/admin', search: '', assign })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ code: 'reauth_required', status: 401 }, { status: 401 })),
+  )
+  await apiFetch(new Request('http://localhost/api/admin/users'))
+  expect(assign).toHaveBeenCalledWith('/api/auth/login?next=%2Fadmin')
+})
+
+it('walks the first admin through creating the household', async () => {
+  const fetchMock = vi.fn(async (req: Request) =>
+    req.method === 'POST'
+      ? Response.json({ id: 'h', name: 'Home', members: [] }, { status: 201 })
+      : Response.json({ ...ME, isAdmin: true, onboarding: 'create_household' }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await userEvent.type(await screen.findByLabelText('Household name'), 'Home')
+  await userEvent.click(screen.getByRole('button', { name: 'Create household' }))
+  const post = fetchMock.mock.calls.map(([r]) => r).find((r) => r.method === 'POST')
+  expect(post?.url).toMatch(/\/api\/household$/)
+  expect(await post?.clone().json()).toEqual({ name: 'Home' })
+})
+
+it('tells a user who is not in a household yet to wait', async () => {
+  mount('/', { ...ME, onboarding: 'awaiting_admin' })
+  expect(await screen.findByText('Waiting for an admin')).toBeInTheDocument()
 })

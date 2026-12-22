@@ -8,16 +8,30 @@ info:
 
     Errors are RFC 9457 problem documents (`application/problem+json`) with a
     stable machine-readable `code`.
+
+    Every operation lists the roles allowed to call it in `x-roles` (any one
+    suffices): `public`, `signed_in` (a session, even before the user is in a
+    household), `user` (a session and a household) and `admin`. A missing or
+    unknown role fails server start-up.
 servers:
   - url: /api
 tags:
   - name: system
     description: Health and build metadata.
+  - name: auth
+    description: Sign-in through the identity provider (Pocket ID).
+  - name: account
+    description: The signed-in user's profile and device tokens.
+  - name: household
+    description: The household and its members.
+  - name: admin
+    description: Administration. Needs the admins group, re-confirmed with the identity provider within `auth.admin_recheck_hours`.
 paths:
   /health:
     get:
       operationId: getHealth
       tags: [system]
+      x-roles: [public]
       summary: Liveness and readiness of the server and its database
       description: |
         Polled by the host updater after every update; a non-2xx answer rolls
@@ -38,6 +52,256 @@ paths:
                 $ref: "#/components/schemas/Health"
         default:
           $ref: "#/components/responses/Problem"
+  /auth/login:
+    get:
+      operationId: startLogin
+      tags: [auth]
+      x-roles: [public]
+      summary: Start sign-in
+      description: |
+        Redirects the browser to the identity provider. `next` is where to
+        land afterwards: a same-origin path only, anything else is replaced by
+        `/` (no open redirect).
+      parameters:
+        - name: next
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+      responses:
+        "302":
+          description: Redirect to the identity provider.
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/callback:
+    get:
+      operationId: finishLogin
+      tags: [auth]
+      x-roles: [public]
+      summary: Complete sign-in (the identity provider's redirect URI)
+      description: |
+        Always redirects: to the validated `next` on success, to
+        `/login?error=<code>` when the sign-in failed or isn't allowed.
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+        - { name: state, in: query, required: false, schema: { type: string, maxLength: 256 } }
+        - { name: error, in: query, required: false, schema: { type: string, maxLength: 256 } }
+        - { name: error_description, in: query, required: false, schema: { type: string, maxLength: 1024 } }
+      responses:
+        "302":
+          description: Redirect to the app.
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      x-roles: [signed_in]
+      summary: Sign out
+      description: Ends this session. Visit `logoutUrl`, when present, to end the identity provider's session too.
+      responses:
+        "200":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              description: Clears the session cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResult"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me:
+    get:
+      operationId: getMe
+      tags: [account]
+      x-roles: [signed_in]
+      summary: The signed-in user
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMe
+      tags: [account]
+      x-roles: [signed_in]
+      summary: Change display name or theme
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+      responses:
+        "200":
+          description: The updated caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/device-tokens:
+    get:
+      operationId: listDeviceTokens
+      tags: [account]
+      x-roles: [user]
+      summary: The caller's live device tokens
+      responses:
+        "200":
+          description: Tokens, oldest first. Secrets are never returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeviceToken"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createDeviceToken
+      tags: [account]
+      x-roles: [user]
+      summary: Mint a device token
+      description: The secret is in the response only; it can't be retrieved again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenCreated"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/device-tokens/{id}:
+    delete:
+      operationId: revokeDeviceToken
+      tags: [account]
+      x-roles: [user]
+      summary: Revoke a device token
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /household:
+    get:
+      operationId: getHousehold
+      tags: [household]
+      x-roles: [user]
+      summary: The caller's household and its members
+      responses:
+        "200":
+          description: The household.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createHousehold
+      tags: [household]
+      x-roles: [admin]
+      summary: Create the household
+      description: First-run setup. The calling admin becomes its owner. Answers 409 `household_exists` once one exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin]
+      x-roles: [admin]
+      summary: Everyone who has signed in, pending users included
+      responses:
+        "200":
+          description: Users, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{id}/household:
+    post:
+      operationId: adminAddMember
+      tags: [admin]
+      x-roles: [admin]
+      summary: Add a pending user to the household
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: "#/components/schemas/HouseholdRole"
+      responses:
+        "200":
+          description: The household with its new member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -47,6 +311,119 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    HouseholdRole:
+      type: string
+      enum: [owner, member]
+    Theme:
+      type: string
+      enum: [light, dark, system]
+    Onboarding:
+      type: string
+      description: |
+        What the user must do next: `none`, `create_household` (an admin and
+        no household exists yet) or `awaiting_admin` (waiting to be added).
+      enum: [none, create_household, awaiting_admin]
+    Me:
+      type: object
+      required: [id, displayName, email, isAdmin, theme, onboarding]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string }
+        avatarUrl: { type: string, description: The identity provider's picture (https), when it has one. }
+        isAdmin: { type: boolean }
+        theme: { $ref: "#/components/schemas/Theme" }
+        onboarding: { $ref: "#/components/schemas/Onboarding" }
+        household: { $ref: "#/components/schemas/MeHousehold" }
+        person: { $ref: "#/components/schemas/MePerson" }
+    MeHousehold:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/HouseholdRole" }
+    MePerson:
+      type: object
+      description: Who the user's spending is attributed to.
+      required: [id, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        theme: { $ref: "#/components/schemas/Theme" }
+    LogoutResult:
+      type: object
+      properties:
+        logoutUrl:
+          type: string
+          description: The identity provider's end-session URL, when it has one.
+    Household:
+      type: object
+      required: [id, name, members]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/HouseholdMember" }
+    HouseholdMember:
+      type: object
+      required: [userId, personId, displayName, role]
+      properties:
+        userId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/HouseholdRole" }
+    AdminUser:
+      type: object
+      required: [id, displayName, email, isAdmin, status, pending, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string }
+        isAdmin: { type: boolean }
+        status: { type: string, enum: [active, disabled] }
+        pending: { type: boolean, description: Signed in but not in a household yet. }
+        householdRole: { $ref: "#/components/schemas/HouseholdRole" }
+        createdAt: { type: string, format: date-time }
+        lastLoginAt: { type: string, format: date-time }
+    DeviceTokenScope:
+      type: string
+      enum: [capture]
+    DeviceToken:
+      type: object
+      required: [id, name, scopes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/DeviceTokenScope" }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+    DeviceTokenCreate:
+      type: object
+      additionalProperties: false
+      required: [name, scopes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        scopes:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/DeviceTokenScope" }
+    DeviceTokenCreated:
+      type: object
+      required: [token, secret]
+      properties:
+        token: { $ref: "#/components/schemas/DeviceToken" }
+        secret:
+          type: string
+          description: The bearer token. Shown once.
     Health:
       type: object
       required: [status, version, commit, builtAt, checks]
