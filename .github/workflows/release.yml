@@ -1,7 +1,6 @@
 # Every push to main becomes release r<run number>: a cosign-signed image on GHCR
-# and a GitHub Release with the digest and the CLI binaries. The host updater
-# (`ledgerlens host update`) verifies the signature against THIS workflow's
-# identity, so keep the file name and the main-branch trigger stable.
+# and a GitHub Release with the digest and the CLI binaries. Signatures name THIS
+# workflow's identity (docs/release.md), so keep the file name and main trigger stable.
 name: Release
 
 on:
@@ -19,13 +18,20 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  image:
+    # One image per architecture, each built natively; `release` joins them.
     needs: ci
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     permissions:
-      contents: write # create the release
+      contents: read
       packages: write # push to GHCR
-      id-token: write # cosign keyless (OIDC)
     env:
       TAG: r${{ github.run_number }}
       IMAGE: ghcr.io/a-jay98/ledgerlens
@@ -45,15 +51,39 @@ jobs:
         run: |
           nix develop -c skopeo copy \
             --dest-creds "$REGISTRY_CREDS" \
-            --digestfile digest.txt \
-            docker-archive:image.tar.gz "docker://$IMAGE:$TAG"
-          echo "DIGEST=$(cat digest.txt)" >> "$GITHUB_ENV"
+            docker-archive:image.tar.gz "docker://$IMAGE:$TAG-${{ matrix.arch }}"
+
+  release:
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write # create the release
+      packages: write # push to GHCR
+      id-token: write # cosign keyless (OIDC)
+    env:
+      TAG: r${{ github.run_number }}
+      IMAGE: ghcr.io/a-jay98/ledgerlens
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Publish the multi-arch image
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$TAG" -t "$IMAGE:latest" \
+            "$IMAGE:$TAG-arm64" "$IMAGE:$TAG-amd64"
+          echo "DIGEST=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')" >> "$GITHUB_ENV"
 
       - name: Sign the image (keyless)
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Signs the index; its digest pins both architectures.
           # cosign pushes the signature as an OCI artefact, so it needs registry credentials too.
           echo "$REGISTRY_TOKEN" | nix develop -c cosign login ghcr.io -u "$REGISTRY_USER" --password-stdin
           nix develop -c cosign sign --yes "$IMAGE@$DIGEST"
@@ -62,7 +92,7 @@ jobs:
         run: |
           nix develop -c make web-install web-embed
           mkdir -p dist
-          for target in linux/arm64 darwin/arm64; do
+          for target in linux/arm64 linux/amd64 darwin/arm64; do
             os=${target%/*}
             arch=${target#*/}
             GOOS=$os GOARCH=$arch RELEASE_TAG=$TAG RELEASE_COMMIT=$GITHUB_SHA \
@@ -75,10 +105,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" --arg image "$IMAGE" --arg digest "$DIGEST" \
-            '{tag: $tag, commit: $commit, image: $image, digest: $digest}' > dist/release.json
-          # The image signature covers the digest only; sign release.json too so tag and commit are authentic.
-          nix develop -c cosign sign-blob --yes --bundle dist/release.json.bundle dist/release.json
           # A re-run of the same workflow run reuses the tag: replace the release.
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/* \

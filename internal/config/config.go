@@ -31,7 +31,7 @@ type Config struct {
 	// Listen is the TCP address to bind. Default ":8087".
 	Listen string
 	// PublicURL is the origin users reach the app at, e.g.
-	// https://ledgerlens.jamadi.me. CSRF checks and OIDC redirects are bound to it.
+	// https://ledgerlens.example.com. CSRF checks and OIDC redirects are bound to it.
 	PublicURL *url.URL
 	// SecretKey encrypts secret runtime settings and blobs at rest. Required.
 	SecretKey []byte
@@ -85,7 +85,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 
 	switch publicURL := env("LEDGERLENS_PUBLIC_URL"); publicURL {
 	case "":
-		errs = append(errs, errors.New("LEDGERLENS_PUBLIC_URL is required (e.g. https://ledgerlens.jamadi.me)"))
+		errs = append(errs, errors.New("LEDGERLENS_PUBLIC_URL is required (e.g. https://ledgerlens.example.com)"))
 	default:
 		u, err := parseOrigin(publicURL)
 		if err != nil {
