@@ -29,5 +29,5 @@ web/dist/
 internal/web/dist/*
 !internal/web/dist/.gitkeep
 
-# Deploy secrets (deploy/README.md)
-deploy/secrets/
+# Deployment config (deploy/README.md)
+.env
