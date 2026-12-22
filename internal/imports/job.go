@@ -27,7 +27,12 @@ func (ParseArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAtte
 
 // Workers registers the worker; pass it in jobs.Deps.Workers.
 func (r *Runner) Workers() func(*river.Workers) error {
-	return func(w *river.Workers) error { return river.AddWorkerSafely(w, &worker{runner: r}) }
+	return func(w *river.Workers) error {
+		if err := river.AddWorkerSafely(w, &worker{runner: r}); err != nil {
+			return err
+		}
+		return river.AddWorkerSafely(w, &ocrWorker{runner: r})
+	}
 }
 
 type worker struct {
