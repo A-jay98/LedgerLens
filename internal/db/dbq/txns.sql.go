@@ -791,8 +791,8 @@ UPDATE txn SET
     person_source   = CASE WHEN $3::uuid IS NULL THEN person_source ELSE 'user' END,
     note            = COALESCE($4::text, note),
     rule_id         = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN NULL ELSE rule_id END,
-    review          = NULL,
-    reviewed_at     = now(),
+    review          = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN NULL ELSE review END,
+    reviewed_at     = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN now() ELSE reviewed_at END,
     updated_at      = now()
 WHERE id = $5 AND household_id = $6
 `
@@ -806,7 +806,8 @@ type UpdateTxnUserParams struct {
 	HouseholdID uuid.UUID
 }
 
-// The user's choice: given fields become source user, the Review reason goes.
+// The user's choice: given fields become source user and the Review reason goes.
+// A note alone answers nothing, so a note-only change leaves Review as it is.
 func (q *Queries) UpdateTxnUser(ctx context.Context, arg UpdateTxnUserParams) error {
 	_, err := q.db.Exec(ctx, updateTxnUser,
 		arg.Kind,
