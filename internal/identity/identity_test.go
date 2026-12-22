@@ -107,7 +107,7 @@ func (e *env) principal(t *testing.T, res identity.LoginResult) (*identity.Princ
 }
 
 var (
-	alex      = identity.Identity{Subject: "sub-alex", Email: "alex@example.test", Name: "Alex", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
+	alex    = identity.Identity{Subject: "sub-alex", Email: "alex@example.test", Name: "Alex", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
 	partner = identity.Identity{Subject: "sub-p", Email: "p@example.test", Name: "Pat", Groups: []string{"ledgerlens_users"}}
 )
 
