@@ -14,9 +14,18 @@ import { formatMoney, parseMoney } from '../../lib/money'
 const box = 'flex flex-col gap-3 rounded-lg border border-border bg-surface p-4'
 
 /** Which account is it? Cards and accounts both file under one. */
-export function AccountPicker({ imp, accounts }: { imp: Import; accounts: Account[] }) {
+export function AccountPicker({
+  imp,
+  accounts,
+  suggestedId,
+}: {
+  imp: Import
+  accounts: Account[]
+  /** The likely account, pre-selected so confirming is one tap. Never applied by itself. */
+  suggestedId?: string
+}) {
   const resolve = useResolveImport()
-  const [id, setId] = useState(imp.accountId ?? '')
+  const [id, setId] = useState(imp.accountId ?? suggestedId ?? '')
   const live = accounts.filter((a) => !a.archived)
   return (
     <form
@@ -28,7 +37,10 @@ export function AccountPicker({ imp, accounts }: { imp: Import; accounts: Accoun
     >
       <h2 className="font-serif text-xl font-semibold">Account</h2>
       <label className="flex flex-col gap-1 text-sm">
-        <span>Which account is this statement for?</span>
+        <span>
+          Which account is this statement for?
+          {suggestedId && !imp.accountId && ' Check that the one chosen is right.'}
+        </span>
         <select className={input} value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Choose an account…</option>
           {live.map((a) => (
