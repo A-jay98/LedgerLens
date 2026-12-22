@@ -7,6 +7,8 @@
 - **Input**: the last 13 months of spending and fees (money out) and income (money in) per merchant and account. Transfers, card payments, refunds and interest never form a series. Splits are ignored: the whole transaction counts.
 - **Cadence**: weekly 7 days (±1), biweekly 14 (±2), monthly, quarterly, yearly by calendar (±3 days, month-end clamped: 31 Jan, 28 Feb, 31 Mar). Hits needed: 3, yearly 2. Each charge is compared with the one before it in its series, so extra off-cycle charges are skipped.
 - **Amount**: each charge within 15 % of the one before it. A merchant charging two amounts is two series; a price rise above 15 % in one step starts a new series. Exception: a charge whose category is under **Home** (key `home.*`) may vary freely, only its dates must be regular (utilities).
+- **Density**: a series must hold at least half of the merchant's charges between its first and last date; a daily coffee or a transit fare is not a bill.
+- **Known gaps**: twice-a-month charges (1st and 15th) have no cadence of their own and may show as a biweekly series; a stored series the user fixed the kind of that is no longer found keeps its status.
 - **One missed cycle is bridged** once a series has 3 charges, so a lapse that came back stays one series. Two in a row end it.
 - **Kind**: `income` for money in; `subscription` when the latest charge's category is under Subscriptions (key `subscriptions.*`); otherwise `bill`. A kind the user sets wins (`kind_source = user`).
 - **Price change**: the latest step of more than 2 % between consecutive charges sets `previous_cents` and `changed_on`. The API reports `changeCents` (positive = dearer) for 180 days.

@@ -24,6 +24,8 @@ const (
 	EndedAfterMissed = 2
 	// NewMaxOccurrences: a series with this many charges or fewer was first seen within two cycles.
 	NewMaxOccurrences = 3
+	// MinChainSharePct is the least share of a merchant's charges a series must hold over its span.
+	MinChainSharePct = 50
 	// HistoryMax is how many past amounts a series reports.
 	HistoryMax = 12
 	// maxSeriesPerGroup bounds the series found for one merchant and account.
@@ -145,6 +147,20 @@ func chainFrom(hits []hit, i int, c cadenceSpec, flexible bool) []int {
 	}
 }
 
+// dense reports whether the chain is at least MinChainSharePct of the merchant's
+// charges between its first and last date: a merchant charged far more often
+// than the cadence (a daily coffee, a transit fare) is not a bill.
+func dense(hits []hit, chain []int) bool {
+	from, to := hits[chain[0]].On, hits[chain[len(chain)-1]].On
+	n := 0
+	for _, h := range hits {
+		if !h.On.Before(from) && !h.On.After(to) {
+			n++
+		}
+	}
+	return len(chain)*100 >= n*MinChainSharePct
+}
+
 // bestChain finds the longest chain over every cadence and start. Ties go to
 // the later chain, then to the shorter cadence.
 func bestChain(hits []hit, flexible bool) (cadenceSpec, []int, bool) {
@@ -153,7 +169,7 @@ func bestChain(hits []hit, flexible bool) (cadenceSpec, []int, bool) {
 	for _, c := range cadences {
 		for i := range hits {
 			ch := chainFrom(hits, i, c, flexible)
-			if len(ch) < c.min {
+			if len(ch) < c.min || !dense(hits, ch) {
 				continue
 			}
 			switch {

@@ -215,6 +215,9 @@ func (s *Service) UpdateRecurring(ctx context.Context, id uuid.UUID, in Update) 
 		return Series{}, apperr.Invalid("status must be active, cancelled or dismissed")
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "recurring:"+hh.String()); err != nil {
+			return err
+		}
 		q := dbq.New(tx)
 		cur, err := s.list(ctx, q, hh, nil, &id)
 		if err != nil {
