@@ -206,3 +206,11 @@ func (s *Server) chargeResponse(ctx context.Context, txn uuid.UUID) (OrderCharge
 	}
 	return s.orderChargeOut(ctx, c)
 }
+
+// DeleteOrder removes an order and the parts it wrote.
+func (s *Server) DeleteOrder(ctx context.Context, r DeleteOrderRequestObject) (DeleteOrderResponseObject, error) {
+	if err := s.orders.Delete(ctx, r.Id); err != nil {
+		return nil, err
+	}
+	return DeleteOrder204Response{}, nil
+}

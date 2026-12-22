@@ -306,3 +306,36 @@ func (s *Service) Propose(ctx context.Context, source string, txn, order uuid.UU
 	})
 	return id, err
 }
+
+// Delete removes an order, for one typed in wrongly. Parts it wrote on the
+// charges it explained go too; a category the user chose stays theirs.
+func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
+	household, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lock(ctx, tx, household); err != nil {
+			return err
+		}
+		q := dbq.New(tx)
+		if _, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: id, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound()
+		} else if err != nil {
+			return err
+		}
+		txns, err := q.ConfirmedMatchTxns(ctx, dbq.ConfirmedMatchTxnsParams{OrderID: id, HouseholdID: household})
+		if err != nil {
+			return err
+		}
+		for _, t := range txns {
+			if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: t, HouseholdID: household}); err != nil {
+				return err
+			}
+		}
+		if _, err := q.DeleteOrder(ctx, dbq.DeleteOrderParams{ID: id, HouseholdID: household}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "order.delete", audit.Target{Type: "order", ID: id.String()}, nil, map[string]any{"charges": len(txns)})
+	})
+}

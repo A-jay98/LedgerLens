@@ -173,3 +173,11 @@ SELECT t.id, t.amount_cents, t.kind, t.category_id FROM txn t WHERE t.id = $1 AN
 
 -- name: TxnInHousehold :one
 SELECT count(*) FROM txn WHERE id = $1 AND household_id = $2;
+
+-- name: ConfirmedMatchTxns :many
+-- The charges an order explains.
+SELECT txn_id FROM order_match WHERE order_id = $1 AND household_id = $2 AND status = 'confirmed';
+
+-- name: DeleteOrder :execrows
+-- Items and matches go with it (cascade).
+DELETE FROM online_order WHERE id = $1 AND household_id = $2;

@@ -41,6 +41,36 @@ func (q *Queries) ConfirmedMatchConflicts(ctx context.Context, arg ConfirmedMatc
 	return count, err
 }
 
+const confirmedMatchTxns = `-- name: ConfirmedMatchTxns :many
+SELECT txn_id FROM order_match WHERE order_id = $1 AND household_id = $2 AND status = 'confirmed'
+`
+
+type ConfirmedMatchTxnsParams struct {
+	OrderID     uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// The charges an order explains.
+func (q *Queries) ConfirmedMatchTxns(ctx context.Context, arg ConfirmedMatchTxnsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, confirmedMatchTxns, arg.OrderID, arg.HouseholdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var txn_id uuid.UUID
+		if err := rows.Scan(&txn_id); err != nil {
+			return nil, err
+		}
+		items = append(items, txn_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCategories = `-- name: CountCategories :one
 SELECT count(*) FROM category WHERE household_id = $1 AND id = ANY($2::uuid[]) AND kind = 'spend' AND archived_at IS NULL
 `
@@ -111,6 +141,24 @@ func (q *Queries) DeleteCompetingSuggestions(ctx context.Context, arg DeleteComp
 		arg.Shipment,
 	)
 	return err
+}
+
+const deleteOrder = `-- name: DeleteOrder :execrows
+DELETE FROM online_order WHERE id = $1 AND household_id = $2
+`
+
+type DeleteOrderParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// Items and matches go with it (cascade).
+func (q *Queries) DeleteOrder(ctx context.Context, arg DeleteOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOrder, arg.ID, arg.HouseholdID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteOrderItemsFrom = `-- name: DeleteOrderItemsFrom :exec
