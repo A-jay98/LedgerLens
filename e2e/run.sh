@@ -60,6 +60,7 @@ for _ in $(seq 60); do
   curl -sf "http://127.0.0.1:$APP_PORT/api/health" >/dev/null && curl -sf "http://127.0.0.1:$OIDC_PORT/healthz" >/dev/null && break
   sleep 1
 done
+curl -sf "http://127.0.0.1:$APP_PORT/api/health" >/dev/null || { echo "server did not become healthy"; tail -n 40 "$WORK/app.log"; exit 1; }
 
 # --- Fixtures and the browser run ---
 mkdir -p "$WORK/fx"; go run ./e2e/fixtures "$WORK/fx"

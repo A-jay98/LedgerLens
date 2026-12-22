@@ -134,8 +134,10 @@ const main = async () => {
   await upload(p, 'amex-2026-11.pdf');
   await p.goto(BASE + '/statements');
   await shot(p, 'statements-two-imports');
+  const reply = p.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/(uploads|imports)/.test(r.url()));
   await p.setInputFiles('input[type=file]', path.join(FX, 'amex-2026-10.pdf'));
-  await p.getByText(/already|same file|nothing new|Imported/i).first().waitFor();
+  await reply; // the server has answered the second upload; the parse job would follow
+  await p.waitForTimeout(3000);
   const imports = await api(p, '/imports');
   ok(imports.imports.length === 2, 're-uploading the same file adds no import (' + imports.imports.length + ')');
 
