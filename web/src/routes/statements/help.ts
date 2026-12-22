@@ -85,7 +85,7 @@ export function explain(i: Import, isAdmin: boolean): Explained {
               ? 'This CSV needs its columns mapped'
               : 'We do not recognise this statement\u2019s layout yet',
             next: isCsv(i.fileName)
-              ? 'Tell LedgerLens which column holds the date, description and amount.'
+              ? 'Say what each column holds below: at least the date, the description and the amount. This is asked once per account; the mapping is saved, so next month\u2019s CSV imports by itself.'
               : admin
                 ? 'Nothing was imported and the file is kept. Download the redacted layout below (names, digits and merchants are masked) so a parser can be written. Meanwhile, export OFX/QFX or CSV from your bank, which imports without a parser.'
                 : 'Nothing was imported and the file is kept. Ask an admin to download the redacted layout so a parser can be written. Meanwhile, export OFX/QFX or CSV from your bank, which imports without a parser.',

@@ -15,6 +15,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/blob"
 	"github.com/a-jay98/ledgerlens/internal/db/dbq"
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
+	"github.com/a-jay98/ledgerlens/internal/statement/csvfile"
 )
 
 func (s *Service) view(ctx context.Context, hh, id uuid.UUID) (Import, error) {
@@ -88,6 +89,12 @@ func (s *Service) Get(ctx context.Context, hh, id uuid.UUID) (Detail, error) {
 	if im.Diff != nil && im.Status == StatusUnbalanced {
 		d.Suspects = suspects(amounts, order, *im.Diff)
 	}
+	if d.CSV, err = s.csvPreview(ctx, hh, im); err != nil {
+		return Detail{}, err
+	}
+	if d.SuggestedAccount, err = s.csvSuggestion(ctx, hh, im); err != nil {
+		return Detail{}, err
+	}
 	return d, nil
 }
 
@@ -99,6 +106,9 @@ type Answers struct {
 	AllowOverlap bool
 	// FlipLines are line numbers whose sign was read the wrong way round.
 	FlipLines []int
+	// CSV maps a CSV file's columns. It is saved on the account (the one in
+	// AccountID, else the import's) and the file is read again with it.
+	CSV *csvfile.Profile
 }
 
 // Resolve applies the answers to a held import and queues it again from the
@@ -129,12 +139,34 @@ func (s *Service) Resolve(ctx context.Context, hh uuid.UUID, id uuid.UUID, a Ans
 		if cur.Status != StatusNeedsInput && cur.Status != StatusUnbalanced {
 			return apperr.Conflict("This import is not waiting for an answer.")
 		}
-		switch str(cur.Problem) {
-		case ProblemUnknownLayout, ProblemUnreadable, ProblemParseError, ProblemCurrency:
-			return apperr.Conflict("This file could not be read. Retry it after the app is updated.")
+		if a.CSV != nil {
+			if csv, err := s.isCSV(ctx, hh, id); err != nil {
+				return err
+			} else if !csv {
+				return apperr.Invalid("A column mapping only applies to a CSV file.")
+			}
+		} else {
+			switch str(cur.Problem) {
+			case ProblemUnknownLayout, ProblemUnreadable, ProblemParseError, ProblemCurrency:
+				return apperr.Conflict("This file could not be read. Retry it after the app is updated.")
+			}
 		}
 		if a.AccountID != nil {
 			if err := s.checkAccount(ctx, q, hh, *a.AccountID); err != nil {
+				return err
+			}
+		}
+		if a.CSV != nil {
+			account := a.AccountID
+			if account == nil {
+				account = cur.AccountID
+			}
+			if account != nil && a.AccountID == nil {
+				if err := s.checkAccount(ctx, q, hh, *account); err != nil {
+					return err
+				}
+			}
+			if err := s.applyCSVProfile(ctx, q, tx, hh, id, account, *a.CSV); err != nil {
 				return err
 			}
 		}
@@ -162,7 +194,7 @@ func (s *Service) Resolve(ctx context.Context, hh uuid.UUID, id uuid.UUID, a Ans
 		}
 		return audit.Record(ctx, tx, "import.resolve", audit.Target{Type: "import", ID: id.String()}, nil, map[string]any{
 			"account_set": a.AccountID != nil, "balances_set": a.OpeningCents != nil || a.ClosingCents != nil,
-			"flipped": len(flips), "allow_overlap": a.AllowOverlap,
+			"flipped": len(flips), "allow_overlap": a.AllowOverlap, "csv_mapped": a.CSV != nil,
 		})
 	})
 	if err != nil {
