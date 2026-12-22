@@ -55,7 +55,7 @@ func New(c Config) *Service {
 }
 
 func (s *Service) today() time.Time {
-	n := s.now().UTC()
+	n := s.now().In(time.Local)
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
 }
 

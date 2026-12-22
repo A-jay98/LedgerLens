@@ -19,6 +19,8 @@ x-app: &app
     LEDGERLENS_OIDC_CLIENT_ID: ${LEDGERLENS_OIDC_CLIENT_ID:-}
     LEDGERLENS_OIDC_CLIENT_SECRET: ${LEDGERLENS_OIDC_CLIENT_SECRET:-}
     LEDGERLENS_LOG_LEVEL: ${LEDGERLENS_LOG_LEVEL:-info}
+    # Day and month boundaries (Home, reminders, telemetry) follow this zone.
+    TZ: ${TZ:-UTC}
     # The reverse proxy reaches the app from the Compose network's gateway.
     LEDGERLENS_TRUSTED_PROXIES: ${LEDGERLENS_TRUSTED_PROXIES:-127.0.0.1/32,172.28.37.0/24}
   <<: *hardening
