@@ -7,6 +7,7 @@ export const K = {
   accounts: 'accounts',
   categories: 'categories',
   rules: 'rules',
+  places: 'places',
   imports: 'imports',
   statements: 'statements',
   transactions: 'transactions',
