@@ -251,6 +251,8 @@ type RecurringSeries struct {
 	LastOn        pgtype.Date
 	NextOn        pgtype.Date
 	Occurrences   int32
+	Variant       int16
+	ReactivatedOn pgtype.Date
 	UpdatedAt     time.Time
 }
 

@@ -215,7 +215,7 @@ func (s *Service) Home(ctx context.Context, month *string, person *uuid.UUID) (H
 	if err != nil {
 		return Home{}, fmt.Errorf("insights: needs you: %w", err)
 	}
-	missed, err := q.InsightsMissedBills(ctx, dbq.InsightsMissedBillsParams{HouseholdID: hh, PersonID: person, Before: pgDate(today.AddDate(0, 0, -MissedGraceDays))})
+	missed, err := q.InsightsMissedBills(ctx, dbq.InsightsMissedBillsParams{HouseholdID: hh, PersonID: person, Today: pgDate(today), Grace: MissedGraceDays})
 	if err != nil {
 		return Home{}, fmt.Errorf("insights: missed bills: %w", err)
 	}

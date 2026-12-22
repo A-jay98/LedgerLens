@@ -2110,6 +2110,7 @@ components:
         changedOn: { type: string, format: date }
         nextOn: { type: string, format: date }
         lastOn: { type: string, format: date }
+        reactivated: { type: boolean, description: "A new charge brought a cancelled series back; stays until the user acts on it." }
         isNew: { type: boolean }
         missed: { type: boolean }
         history: { type: array, items: { type: integer, format: int64 } }

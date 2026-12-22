@@ -9,14 +9,8 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/insights"
 )
-
-// GetBills is not implemented yet.
-func (s *Server) GetBills(_ context.Context, _ GetBillsRequestObject) (GetBillsResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
-}
 
 // alloc returns a non-nil slice of n zero elements of the same type as like, so
 // anonymous element types need not be spelled out.
