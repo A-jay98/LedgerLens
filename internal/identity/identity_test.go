@@ -107,13 +107,13 @@ func (e *env) principal(t *testing.T, res identity.LoginResult) (*identity.Princ
 }
 
 var (
-	aj      = identity.Identity{Subject: "sub-aj", Email: "aj@example.test", Name: "AJ", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
+	alex      = identity.Identity{Subject: "sub-alex", Email: "alex@example.test", Name: "Alex", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
 	partner = identity.Identity{Subject: "sub-p", Email: "p@example.test", Name: "Pat", Groups: []string{"ledgerlens_users"}}
 )
 
 func TestFirstAdminCreatesHouseholdAndAddsPartner(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "/flow")
+	res := e.signIn(t, alex, "/flow")
 	if res.Next != "/flow" {
 		t.Fatalf("next = %q", res.Next)
 	}
@@ -187,7 +187,7 @@ func TestFirstAdminCreatesHouseholdAndAddsPartner(t *testing.T) {
 
 func TestProfileUpdate(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	_, actx := e.principal(t, res)
 	if _, err := e.svc.CreateHousehold(actx, "Home"); err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestLoginRejectsBadCeremonies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.prov.ids["c"] = withProvider(e, aj)
+	e.prov.ids["c"] = withProvider(e, alex)
 
 	// The callback must come from the browser that started the login.
 	if _, err := e.svc.FinishLogin(ctx(t), "other", login.State, "c", ""); !errors.Is(err, identity.ErrCeremonyInvalid) {
@@ -260,7 +260,7 @@ func withProvider(e *env, id identity.Identity) identity.Identity {
 
 func TestNextIsValidatedBothWays(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "https://evil.example/")
+	res := e.signIn(t, alex, "https://evil.example/")
 	if res.Next != "/" {
 		t.Fatalf("next = %q", res.Next)
 	}
@@ -269,7 +269,7 @@ func TestNextIsValidatedBothWays(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), `UPDATE auth_ceremony SET next = 'https://evil.example/'`); err != nil {
 		t.Fatal(err)
 	}
-	e.prov.ids["c"] = withProvider(e, aj)
+	e.prov.ids["c"] = withProvider(e, alex)
 	got, err := e.svc.FinishLogin(ctx(t), login.State, login.State, "c", "")
 	if err != nil || got.Next != "/" {
 		t.Fatalf("next = %q, %v", got.Next, err)
@@ -290,8 +290,8 @@ func TestGroupsGateSignIn(t *testing.T) {
 	}
 
 	// A user who leaves the groups is signed out everywhere, and loses admin.
-	res := e.signIn(t, aj, "")
-	left := aj
+	res := e.signIn(t, alex, "")
+	left := alex
 	left.Groups = nil
 	login, _ = e.svc.BeginLogin(ctx(t), "/")
 	e.prov.ids["c"] = withProvider(e, left)
@@ -305,7 +305,7 @@ func TestGroupsGateSignIn(t *testing.T) {
 
 func TestAdminReauthWindow(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	p, _ := e.principal(t, res)
 	if err := identity.Allow(p, []string{identity.RoleAdmin}); err != nil {
 		t.Fatal(err)
@@ -320,7 +320,7 @@ func TestAdminReauthWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	login, _ := e.svc.BeginLogin(ctx(t), "/admin")
-	e.prov.ids["c"] = withProvider(e, aj)
+	e.prov.ids["c"] = withProvider(e, alex)
 	res2, err := e.svc.FinishLogin(ctx(t), login.State, login.State, "c", res.Session.Token)
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestAdminReauthWindow(t *testing.T) {
 func TestSessionLifecycle(t *testing.T) {
 	e := newEnv(t)
 	e.prov.logoutURL = "https://id.test/logout"
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	p, actx := e.principal(t, res)
 
 	// Sliding expiry renews the cookie at most once a minute.
@@ -380,7 +380,7 @@ func TestSessionLifecycle(t *testing.T) {
 
 func TestIDTokenIsSealedAtRest(t *testing.T) {
 	e := newEnv(t)
-	id := aj
+	id := alex
 	id.IDToken = "header.payload.signature"
 	e.e2eLogoutHint(t, id)
 }
@@ -417,7 +417,7 @@ func indexOf(h, n string) int {
 
 func TestDeviceTokens(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	_, actx := e.principal(t, res)
 	if _, _, err := e.svc.CreateDeviceToken(actx, "Shortcut", []string{"capture"}); !errors.Is(err, identity.ErrNoHousehold) {
 		t.Fatalf("token without household: %v", err)
@@ -482,7 +482,7 @@ func TestDeviceTokens(t *testing.T) {
 
 func TestAuditTrail(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	_, actx := e.principal(t, res)
 	if _, err := e.svc.CreateHousehold(actx, "Home"); err != nil {
 		t.Fatal(err)
@@ -511,7 +511,7 @@ func TestAuditTrail(t *testing.T) {
 
 func TestSessionsHaveAnAbsoluteLifetime(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	// Keep using it: the sliding expiry never lets it lapse, the absolute cap does.
 	for range 10 {
 		e.now = e.now.Add(10 * 24 * time.Hour)
@@ -526,7 +526,7 @@ func TestSessionsHaveAnAbsoluteLifetime(t *testing.T) {
 
 func TestLeavingTheGroupsRevokesDeviceTokens(t *testing.T) {
 	e := newEnv(t)
-	res := e.signIn(t, aj, "")
+	res := e.signIn(t, alex, "")
 	_, actx := e.principal(t, res)
 	if _, err := e.svc.CreateHousehold(actx, "Home"); err != nil {
 		t.Fatal(err)
@@ -536,7 +536,7 @@ func TestLeavingTheGroupsRevokesDeviceTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	left := aj
+	left := alex
 	left.Groups = nil
 	login, _ := e.svc.BeginLogin(ctx(t), "/")
 	e.prov.ids["c"] = withProvider(e, left)
