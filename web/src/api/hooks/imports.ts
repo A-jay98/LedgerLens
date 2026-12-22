@@ -67,7 +67,7 @@ export function useRetryImport() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) =>
-      mustOk(await api.POST('/imports/{id}/retry', { params: { path: { id } } })),
+      must(await api.POST('/imports/{id}/retry', { params: { path: { id } } })),
     onSuccess: () => invalidate(qc, ...LEDGER),
   })
 }
