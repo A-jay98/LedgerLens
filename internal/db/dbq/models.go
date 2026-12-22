@@ -223,6 +223,13 @@ type Merchant struct {
 	SuggestedConfidence *float32
 	SuggestedAt         *time.Time
 	CreatedAt           time.Time
+	UserNamed           bool
+}
+
+type MerchantAlias struct {
+	HouseholdID uuid.UUID
+	Key         string
+	MerchantID  uuid.UUID
 }
 
 type OnlineOrder struct {

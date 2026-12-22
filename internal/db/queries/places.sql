@@ -3,7 +3,8 @@
 
 -- name: PlacesList :many
 -- Merchants with at least one transaction. filter: unnamed, named or all. A
--- merchant_id narrows it to one. category_id is the latest transaction's.
+-- merchant_id narrows it to one. Unnamed lists only merchants with spending: payments,
+-- transfers and incoming money have no place to name. category_id is the latest transaction's.
 SELECT m.id, m.display_name, m.user_named,
        count(t.id)::int AS txn_count,
        COALESCE(sum(-t.amount_cents) FILTER (WHERE t.kind = 'spend'), 0)::bigint AS spent_cents,
@@ -11,7 +12,7 @@ SELECT m.id, m.display_name, m.user_named,
        (SELECT x.description FROM txn x WHERE x.merchant_id = m.id AND x.household_id = m.household_id
         ORDER BY x.posted_on DESC, x.id DESC LIMIT 1)::text AS sample,
        (SELECT x.category_id FROM txn x WHERE x.merchant_id = m.id AND x.household_id = m.household_id
-        ORDER BY x.posted_on DESC, x.id DESC LIMIT 1)::uuid AS category_id,
+        ORDER BY x.posted_on DESC, x.id DESC LIMIT 1) AS category_id,
        (SELECT count(*) FROM merchant_alias a WHERE a.merchant_id = m.id)::int AS alias_count
 FROM merchant m
 JOIN txn t ON t.merchant_id = m.id AND t.household_id = m.household_id
@@ -22,6 +23,7 @@ WHERE m.household_id = sqlc.arg(household_id)
        OR (sqlc.arg(filter)::text = 'named' AND m.user_named))
   AND (sqlc.arg(q)::text = '' OR position(lower(sqlc.arg(q)::text) in lower(m.display_name || ' ' || m.key)) > 0)
 GROUP BY m.id
+HAVING sqlc.arg(filter)::text <> 'unnamed' OR bool_or(t.kind = 'spend')
 ORDER BY spent_cents DESC, txn_count DESC, m.id
 LIMIT sqlc.arg(max_rows)::int;
 
@@ -31,7 +33,7 @@ WHERE id = $1 AND household_id = $2 FOR UPDATE;
 
 -- name: PlaceFindByName :one
 -- Another merchant already called this (any case), a named one first.
-SELECT id, key FROM merchant
+SELECT id, key, display_name, user_named FROM merchant
 WHERE household_id = $1 AND id <> $2 AND lower(display_name) = lower($3)
 ORDER BY user_named DESC, created_at, id
 LIMIT 1 FOR UPDATE;
@@ -59,10 +61,10 @@ DELETE FROM merchant WHERE id = $1 AND household_id = $2;
 -- Rules on the merged merchant's key now name the kept one, except a plain user
 -- rule when the kept merchant already has its own.
 UPDATE rule SET pattern = @to_key
-WHERE household_id = @household_id AND match_type = 'merchant' AND pattern = @from_key
-  AND NOT (source = 'user' AND account_id IS NULL AND account_kind IS NULL AND direction IS NULL
-           AND min_abs_cents IS NULL AND max_abs_cents IS NULL
-           AND EXISTS (SELECT 1 FROM rule k WHERE k.household_id = @household_id AND k.source = 'user'
+WHERE rule.household_id = @household_id AND rule.match_type = 'merchant' AND rule.pattern = @from_key
+  AND NOT (rule.source = 'user' AND rule.account_id IS NULL AND rule.account_kind IS NULL AND rule.direction IS NULL
+           AND rule.min_abs_cents IS NULL AND rule.max_abs_cents IS NULL
+           AND EXISTS (SELECT 1 FROM rule k WHERE k.household_id = rule.household_id AND k.source = 'user'
                        AND k.match_type = 'merchant' AND k.pattern = @to_key AND k.account_id IS NULL
                        AND k.account_kind IS NULL AND k.direction IS NULL
                        AND k.min_abs_cents IS NULL AND k.max_abs_cents IS NULL));

@@ -324,3 +324,33 @@ const ACCOUNTS_ONE = {
   last4: '1234',
   holders: [{ personId: ids.personA, role: 'primary' }],
 }
+
+it('Places: lists unnamed descriptors and names one with a category', async () => {
+  const place = {
+    id: '00000000-0000-7000-8000-000000000601',
+    name: 'XK77 LTD',
+    named: false,
+    sample: 'SQ *XK77 LTD TORONTO',
+    txnCount: 2,
+    spentCents: 2500,
+    aliasCount: 0,
+  }
+  const calls = mockApi({
+    'GET /api/places': { places: [place] },
+    'PATCH /api/places/:id': { ...place, name: "Joe's Coffee", named: true },
+  })
+  open('places')
+  await userEvent.click(await screen.findByRole('button', { name: /XK77 LTD/ }))
+  const d = dialog()
+  expect(within(d).getByText('SQ *XK77 LTD TORONTO')).toBeInTheDocument()
+  expect(within(d).getByRole('button', { name: 'Save' })).toBeDisabled()
+  await userEvent.type(within(d).getByLabelText('Name'), "Joe's Coffee")
+  await userEvent.click(within(d).getByRole('button', { name: /Food/ }))
+  await userEvent.click(within(d).getByRole('button', { name: /Dining out/ }))
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+    name: "Joe's Coffee",
+    categoryId: ids.dining,
+  })
+})
