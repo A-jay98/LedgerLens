@@ -50,6 +50,8 @@ type Principal struct {
 	Groups []string
 	// Scopes is set for device-token callers only.
 	Scopes []string
+	// TokenID names the device token of a device-token caller; uuid.Nil otherwise.
+	TokenID uuid.UUID
 }
 
 // Active reports an enabled user.
