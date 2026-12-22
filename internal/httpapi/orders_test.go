@@ -348,3 +348,32 @@ func TestOrdersAreScopedToTheHousehold(t *testing.T) {
 	c := e.chargeOf(t, "open", mine)
 	e.problem(t, "PUT", "/api/order-matches/"+c.Matches[0].Id.String(), fmt.Sprintf(`{"status":"confirmed","apply":{"mode":"category","categoryId":"%s"}}`, e.other.category), 400, "invalid_value")
 }
+
+func TestConfirmedPartsWithoutACategoryTakeTheChargesAndStayInReviewOtherwise(t *testing.T) {
+	e := newOrderEnv(t)
+	e.importCSV(t, ordersCSV, 200, nil)
+	beans := e.txn(t, e.hh, e.card, "2026-03-12", -1800, "AMAZON.CA*BEANS")
+	e.run(t)
+	c := e.chargeOf(t, "open", beans)
+	if c.Txn.Review == nil {
+		t.Fatalf("an unknown merchant must wait in Review: %+v", c.Txn)
+	}
+	e.do(t, "PUT", "/api/order-matches/"+c.Matches[0].Id.String(), `{"status":"confirmed"}`, 200, nil)
+	x := e.txnOut(t, beans)
+	if len(x.Splits) != 1 || x.Review == nil {
+		t.Fatalf("uncategorised parts must leave the charge in Review: %+v", x)
+	}
+	// With a category on the charge, the parts take it and Review is done.
+	groceries := e.cat("food.groceries")
+	e.exec(t, `UPDATE txn SET category_id = $2, category_source = 'user' WHERE id = $1`, beans, groceries)
+	e.do(t, "PUT", "/api/order-matches/"+c.Matches[0].Id.String(), `{"status":"confirmed"}`, 200, nil)
+	x = e.txnOut(t, beans)
+	if len(x.Splits) != 1 || x.Splits[0].CategoryId == nil || *x.Splits[0].CategoryId != groceries || x.Review != nil {
+		t.Fatalf("%+v", x)
+	}
+	// Confirming again with none keeps the parts.
+	e.do(t, "PUT", "/api/order-matches/"+c.Matches[0].Id.String(), `{"status":"confirmed","apply":{"mode":"none"}}`, 200, nil)
+	if x = e.txnOut(t, beans); len(x.Splits) != 1 {
+		t.Fatalf("%+v", x.Splits)
+	}
+}
