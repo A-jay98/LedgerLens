@@ -3,7 +3,10 @@ import type { ReactNode } from 'react'
 export const card = 'rounded-lg border border-border bg-surface p-5'
 export const btn =
   'h-9 rounded-md border border-border-strong px-3 text-sm font-medium hover:bg-surface-2 disabled:opacity-50'
+export const btnPrimary =
+  'h-9 rounded-md bg-brand px-3 text-sm font-medium text-on-brand hover:bg-brand-strong disabled:opacity-50'
 export const input = 'h-9 rounded-md border border-border-strong bg-bg px-3 text-sm'
+export const td = 'px-3 py-2 align-top'
 
 export function Loading({ query }: { query: { isPending: boolean; isError: boolean } }) {
   if (query.isError)
@@ -59,29 +62,4 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       </table>
     </div>
   )
-}
-
-export const td = 'px-3 py-2 align-top'
-
-export function when(iso?: string) {
-  return iso ? new Date(iso).toLocaleString() : ''
-}
-
-export function bytes(n: number) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`
-}
-
-export function uptime(since: string, now = Date.now()) {
-  const s = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000))
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
 }
