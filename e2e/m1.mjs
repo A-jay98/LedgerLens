@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 // PLAYWRIGHT_MODULE is set by the e2e dev shell; elsewhere a global `playwright` is used.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -205,6 +206,80 @@ const main = async () => {
   await p.getByText('The balance check').waitFor();
   await shot(p, 'import-unbalanced');
   ok((await p.innerText('main')).includes('Off by'), 'the import page shows what it is off by');
+
+  console.log('M2/M3: OFX, CSV mapping, phone token, card payment, transfer, Bills');
+  const post = (url, body) => p.evaluate(async ([u, b]) => {
+    const r = await fetch('/api' + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, [url, body]);
+  const me = (await api(p, '/persons')).persons[0];
+  const addAccount = async (name, kind, last4) => {
+    const r = await post('/accounts', { name, institution: 'Example Credit Union', kind, last4, holders: [{ personId: me.id, role: 'primary' }] });
+    ok(r.status === 201, `account ${name} created (${r.status})`);
+    return r.body;
+  };
+  const cheq = await addAccount('Test Chequing', 'chequing', '1122');
+  const sav = await addAccount('Test Savings', 'savings', '1133');
+  const union = await addAccount('Test Union', 'chequing', '9999');
+  const sendFile = (name) => p.evaluate(async ([n, body]) => {
+    const r = await fetch('/api/uploads?filename=' + n, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, [name, fs.readFileSync(path.join(FX, name), 'utf8')]);
+  const settle = async (id, want) => {
+    for (let i = 0; i < 60; i++) {
+      const im = await api(p, '/imports/' + id);
+      if (im.status === want || ['failed', 'unbalanced'].includes(im.status)) return im;
+      await p.waitForTimeout(500);
+    }
+    return api(p, '/imports/' + id);
+  };
+  const o1 = await sendFile('chequing-2026-11.ofx');
+  const o2 = await sendFile('savings-2026-11.ofx');
+  ok(o1.status === 202 && o2.status === 202, 'OFX files accepted');
+  const i1 = await settle(o1.body.id, 'committed'), i2 = await settle(o2.body.id, 'committed');
+  ok(i1.status === 'committed' && i1.accountId === cheq.id, `chequing OFX balanced and filed by account number (${i1.status})`);
+  ok(i2.status === 'committed' && i2.accountId === sav.id, `savings OFX balanced and filed by account number (${i2.status})`);
+
+  const novTxns = await api(p, `/transactions?from=2026-11-01&to=2026-11-30`);
+  const kindOf = (re) => novTxns.transactions.find((t) => re.test(t.description ?? ''))?.kind;
+  ok(kindOf(/AMEX PAYMENT/) === 'card_payment', `the Amex payment from chequing is a card payment (${kindOf(/AMEX PAYMENT/)})`);
+  ok(kindOf(/TRANSFER TO SAVINGS/) === 'transfer', `the move to savings is a transfer (${kindOf(/TRANSFER TO SAVINGS/)})`);
+  const homeNov = await api(p, '/insights/home?month=' + month);
+  ok(homeNov.out.cents === 23739, `card payment and transfer do not count as spending (${homeNov.out.cents})`);
+
+  // CSV with no mapping yet: held for input, then mapped once by the person.
+  const csvText = fs.readFileSync(path.join(FX, 'union-2026.csv'), 'utf8');
+  const up = await p.evaluate(async ([b, acc]) => {
+    const r = await fetch('/api/uploads?filename=union-2026.csv&accountId=' + acc, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: b });
+    return { status: r.status, body: await r.json() };
+  }, [csvText, union.id]);
+  const c1 = await settle(up.body.id, 'needs_input');
+  ok(c1.status === 'needs_input', `an unmapped CSV waits for a mapping (${c1.status})`);
+  const guess = (await api(p, '/imports/' + up.body.id)).csv?.guess;
+  ok(guess && guess.descriptionColumn === 1, 'the mapping form is pre-filled from the header names');
+  const rs = await post(`/imports/${up.body.id}/resolve`, { csvProfile: { hasHeader: true, dateColumn: 0, descriptionColumn: 1, amountColumn: 2, balanceColumn: 3, dateFormat: '2006-1-2' } });
+  ok(rs.status < 300, `mapping saved (${rs.status})`);
+  const c2 = await settle(up.body.id, 'committed');
+  ok(c2.status === 'committed', `CSV balanced from its running balance column (${c2.status}, off by ${c2.diffCents})`);
+
+  // Bills: three monthly gym charges form a series.
+  const bills = await api(p, '/insights/bills');
+  const gym = bills.series.find((s) => /gym/i.test(s.name));
+  ok(!!gym && gym.cadence === 'monthly' && gym.amountCents === 4500, `Bills finds the monthly gym charge (${gym?.cadence} ${gym?.amountCents})`);
+
+  // Phone upload: a device token can upload and nothing else; revoking stops it.
+  const tk = await post('/me/device-tokens', { name: 'e2e phone', scopes: ['capture'] });
+  ok(tk.status === 201 && /^llt_/.test(tk.body.secret), 'device token minted, secret shown once');
+  const curl = (args) => execFileSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', ...args]).toString();
+  const withTok = (t) => ['-H', 'Authorization: Bearer ' + t];
+  const stmt = path.join(FX, 'amex-2026-12-unbalanced.pdf');
+  ok(curl(['-X', 'GET', ...withTok(tk.body.secret), BASE + '/api/transactions']) === '403', 'the token is refused everywhere but uploads');
+  ok(curl(['-X', 'POST', '--data-binary', '@' + stmt, '-H', 'Content-Type: application/octet-stream', ...withTok('llt_bogus'), BASE + '/api/uploads?filename=x.pdf']) === '401', 'a wrong token is 401');
+  const viaPhone = curl(['-X', 'POST', '--data-binary', '@' + stmt, '-H', 'Content-Type: application/octet-stream', ...withTok(tk.body.secret), BASE + '/api/uploads?filename=phone.pdf']);
+  ok(viaPhone === '202', `upload with the token is accepted (${viaPhone})`);
+  const revoked = await p.evaluate(async (id) => (await fetch('/api/me/device-tokens/' + id, { method: 'DELETE' })).status, tk.body.token.id);
+  ok(revoked === 204, 'token revoked');
+  ok(curl(['-X', 'POST', '--data-binary', '@' + stmt, '-H', 'Content-Type: application/octet-stream', ...withTok(tk.body.secret), BASE + '/api/uploads?filename=phone.pdf']) === '401', 'a revoked token is 401');
 
   console.log('every screen, light and dark, 1280 and 390');
   await tour(browser, 'admin');
