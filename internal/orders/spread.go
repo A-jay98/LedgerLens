@@ -24,7 +24,7 @@ func Spread(items []int64, charge int64) ([]int64, error) {
 			return nil, errSpread
 		}
 		sum += v
-		if v > items[largest] {
+		if v > items[largest] { //nolint:gosec // largest is always a valid index
 			largest = i
 		}
 	}
