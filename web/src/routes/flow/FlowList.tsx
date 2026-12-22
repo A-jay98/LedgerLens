@@ -21,10 +21,11 @@ export function FlowList({
         return (
           <li key={r.id}>
             <button
+              disabled={r.direct}
               type="button"
               onClick={() => onDrill(r.id)}
               aria-label={`${text}. Show transactions`}
-              className="grid w-full grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-1 py-3 text-left hover:bg-surface-2"
+              className="grid w-full grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-1 py-3 text-left hover:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent"
             >
               <CategoryIcon icon={r.icon} color={r.color} />
               <span className="truncate font-medium">{r.name}</span>

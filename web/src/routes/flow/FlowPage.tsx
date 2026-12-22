@@ -36,7 +36,7 @@ const WIDE = 820
 export function FlowPage() {
   const { month: urlMonth, who, setMonth, setWho } = useMonthAndWho()
   const [params, setParams] = useSearchParams()
-  const focus = params.get('cat') || undefined
+  const focus = params.get('focus') || undefined
   const mode: Mode = params.get('view') === 'accounts' ? 'accounts' : 'inout'
   const setParam = (k: string, v?: string) =>
     setParams(
@@ -115,7 +115,7 @@ export function FlowPage() {
     focus && focus !== UNCATEGORISED ? index.path(focus).split(' › ') : focus ? [focusName] : []
   const drill = (id: string) => {
     // A category with no children (or the uncategorised bucket) opens its transactions.
-    setParam('cat', id)
+    setParam('focus', id)
   }
   const keptDrawn =
     !focus && mode === 'inout' ? graph?.links.find((l) => l.target === 'kept')?.value : undefined
@@ -163,7 +163,7 @@ export function FlowPage() {
             month={month}
             onChange={(m) => {
               setMonth(m)
-              setParam('cat')
+              setParam('focus')
             }}
             min={list[0]?.month}
             max={list[list.length - 1]?.month}
@@ -196,7 +196,7 @@ export function FlowPage() {
                 <button
                   type="button"
                   className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-brand hover:bg-surface-2"
-                  onClick={() => setParam('cat')}
+                  onClick={() => setParam('focus')}
                 >
                   <Icon name="chevL" className="size-4" />
                   All of {month ? monthLabel(month) : 'the month'}
@@ -298,7 +298,7 @@ function CategoryTransactions({
         {name} transactions
         {first && (
           <span className="ml-2 text-sm font-normal text-ink-muted tabular-nums">
-            {first.count} · <Amount cents={first.sumCents} sign="signed" />
+            {first.count} · <Amount cents={first.sumCents} />
           </span>
         )}
       </h2>

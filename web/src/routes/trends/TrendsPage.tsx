@@ -368,7 +368,7 @@ function InOutKeptCard({ months }: { months: TrendMonth[] }) {
       }
       table={
         <DataTable
-          head={['Month', 'In', 'of which one-off', 'Out', 'of which one-off', 'Kept']}
+          head={['Month', 'In', 'In: one-off part', 'Out', 'Out: one-off part', 'Kept']}
           rows={months.map((m) => [
             label(m),
             money(m.inCents),
@@ -616,7 +616,7 @@ function CategoriesCard({
       }
       table={
         <DataTable
-          head={['Category', ...months.map((m) => monthLabel(m.month, 'short')), 'Usual']}
+          head={['Category', ...months.map(label), 'Usual']}
           rows={series.map((c) => [
             name(c.categoryId),
             ...c.cents.map(money),
