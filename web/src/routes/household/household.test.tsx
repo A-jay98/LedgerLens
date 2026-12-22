@@ -343,7 +343,9 @@ it('Places: lists unnamed descriptors and names one with a category', async () =
   await userEvent.click(await screen.findByRole('button', { name: /XK77 LTD/ }))
   const d = dialog()
   expect(within(d).getByText('SQ *XK77 LTD TORONTO')).toBeInTheDocument()
-  expect(within(d).getByRole('button', { name: 'Save' })).toBeDisabled()
+  // The guessed name can be confirmed as it is.
+  expect(within(d).getByRole('button', { name: 'Save' })).toBeEnabled()
+  await userEvent.clear(within(d).getByLabelText('Name'))
   await userEvent.type(within(d).getByLabelText('Name'), "Joe's Coffee")
   await userEvent.click(within(d).getByRole('button', { name: /Food/ }))
   await userEvent.click(within(d).getByRole('button', { name: /Dining out/ }))

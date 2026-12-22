@@ -86,6 +86,8 @@ function EditForm({
   const [kind, setKind] = useState<Kind>(txn.kind)
   const [note, setNote] = useState(txn.note)
   const [placeName, setPlaceName] = useState(txn.merchant)
+  // Naming can fold this merchant into another; a retry after a failed second step must use the result.
+  const [place, setPlace] = useState({ id: txn.merchantId, name: txn.merchant })
   // A first answer is almost always meant for every future charge from the merchant.
   const [rule, setRule] = useState(txn.review === 'new_merchant' || txn.review === 'unsure')
   const [splitting, setSplitting] = useState(false)
@@ -96,7 +98,7 @@ function EditForm({
   const personChanged = person !== undefined && person !== txn.personId
   const kindChanged = kind !== txn.kind
   const noteChanged = note.trim() !== txn.note
-  const nameChanged = placeName.trim() !== '' && placeName.trim() !== txn.merchant
+  const nameChanged = placeName.trim() !== '' && placeName.trim() !== place.name
   const suggested = txn.suggestedCategoryId
   const split = txn.splits.length > 0
 
@@ -134,9 +136,11 @@ function EditForm({
     if (!nameChanged) return patch()
     // Naming first: it may fold this merchant into another, and the rule below should follow it.
     namePlace.mutate(
-      { id: txn.merchantId, name: placeName.trim() },
+      { id: place.id, name: placeName.trim() },
       {
-        onSuccess: async () => {
+        onSuccess: async (p) => {
+          setPlace({ id: p.id, name: p.name })
+          setPlaceName(p.name)
           if (Object.keys(body).length) return patch()
           done(must(await api.GET('/transactions/{id}', { params: { path: { id: txn.id } } })))
         },

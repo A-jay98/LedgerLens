@@ -227,3 +227,20 @@ func TestRefundLinksAcrossGroupedDescriptors(t *testing.T) {
 		t.Fatalf("refund must net the purchase: %d", spent)
 	}
 }
+
+func TestAliasChainsFollowTheKeptPlace(t *testing.T) {
+	e := newTxnEnv(t)
+	a := e.merchantOf(t, e.txn(t, e.hh, e.card, "2026-03-01", -100, "ALPHA CAFE"))
+	b := e.merchantOf(t, e.txn(t, e.hh, e.card, "2026-03-02", -200, "BETA CAFE"))
+	c := e.merchantOf(t, e.txn(t, e.hh, e.card, "2026-03-03", -300, "GAMMA CAFE"))
+	e.name(t, b, `{"name":"Cafe"}`, 200)
+	e.name(t, a, `{"name":"cafe"}`, 200) // a folds into b
+	p := e.name(t, c, `{"name":"Cafe"}`, 200)
+	if p.Id != b || p.TxnCount != 3 || p.AliasCount != 2 {
+		t.Fatalf("chain: %+v", p)
+	}
+	// The same name on the kept place is a plain rename, not a merge into itself.
+	if p := e.name(t, b, `{"name":"CAFE"}`, 200); p.Id != b || p.AliasCount != 2 || p.Name != "CAFE" {
+		t.Fatalf("self rename: %+v", p)
+	}
+}

@@ -124,6 +124,39 @@ func (q *Queries) PlaceFindByName(ctx context.Context, arg PlaceFindByNameParams
 	return i, err
 }
 
+const placeGet = `-- name: PlaceGet :one
+SELECT id, display_name, user_named FROM merchant WHERE id = $1 AND household_id = $2
+`
+
+type PlaceGetParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+type PlaceGetRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	UserNamed   bool
+}
+
+// A merchant with no transactions (its imports were discarded) is not in PlacesList.
+func (q *Queries) PlaceGet(ctx context.Context, arg PlaceGetParams) (PlaceGetRow, error) {
+	row := q.db.QueryRow(ctx, placeGet, arg.ID, arg.HouseholdID)
+	var i PlaceGetRow
+	err := row.Scan(&i.ID, &i.DisplayName, &i.UserNamed)
+	return i, err
+}
+
+const placeHouseholdLock = `-- name: PlaceHouseholdLock :exec
+SELECT pg_advisory_xact_lock(hashtextextended('place:' || $1::uuid::text, 0))
+`
+
+// Serialises naming and merging with an import's merchant upsert (same key as inSetupTx "place").
+func (q *Queries) PlaceHouseholdLock(ctx context.Context, householdID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, placeHouseholdLock, householdID)
+	return err
+}
+
 const placeLock = `-- name: PlaceLock :one
 SELECT id, key, display_name, user_named FROM merchant
 WHERE id = $1 AND household_id = $2 FOR UPDATE

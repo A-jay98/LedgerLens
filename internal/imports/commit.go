@@ -210,6 +210,10 @@ func (s *Service) insertTxns(ctx context.Context, q *dbq.Queries, hh, account, i
 			first[k] = displays[i]
 		}
 	}
+	// Held to commit: a merge cannot fold a merchant between the alias lookup and the insert.
+	if err := q.PlaceHouseholdLock(ctx, hh); err != nil {
+		return 0, err
+	}
 	// A descriptor the user grouped into another place keeps pointing there.
 	aliased, err := q.PlaceAliases(ctx, dbq.PlaceAliasesParams{HouseholdID: hh, Keys: slices.Collect(maps.Keys(first))})
 	if err != nil {

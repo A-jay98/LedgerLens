@@ -88,10 +88,12 @@ export function Places() {
 
 function PlaceForm({ place, onClose }: { place: Place; onClose: () => void }) {
   const save = useNamePlace()
-  const [name, setName] = useState(place.named ? place.name : '')
+  const [name, setName] = useState(place.name)
   const [category, setCategory] = useState(place.categoryId)
   const categoryChanged = category !== undefined && category !== place.categoryId
-  const ready = name.trim().length > 0 && (name.trim() !== place.name || categoryChanged)
+  // An unnamed place whose guessed name is right can be confirmed as it is.
+  const ready =
+    name.trim().length > 0 && (!place.named || name.trim() !== place.name || categoryChanged)
 
   return (
     <>
