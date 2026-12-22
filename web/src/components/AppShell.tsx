@@ -4,6 +4,7 @@ import { useReviewCount } from '../routes/transactions/useReviewCount'
 import { useMe } from '../session'
 import { Icon, type IconName } from './Icon'
 import { Wordmark } from './Logo'
+import { Loading } from './ui'
 
 type Item = { to: string; label: string; icon: IconName }
 
@@ -38,7 +39,8 @@ function Group({ title }: { title: string }) {
 }
 
 export function AppShell() {
-  const { data: me } = useMe()
+  const meQuery = useMe()
+  const me = meQuery.data
   const { pathname } = useLocation()
   // The admin area works before a household exists: it is how one gets set up and run.
   const onboarding =
@@ -76,7 +78,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-col pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
         <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 md:hidden">
-          <Wordmark />
+          <Wordmark compact />
           <nav aria-label="Secondary" className="flex gap-1">
             {[
               ...WORK,
@@ -106,7 +108,15 @@ export function AppShell() {
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
-          {onboarding ? <Onboarding me={onboarding} /> : <Outlet />}
+          {/* Pages mount only once we know who is signed in and that they have a household:
+              otherwise each would fire its queries and collect 401/403s first. */}
+          {!me ? (
+            <Loading query={meQuery} />
+          ) : onboarding ? (
+            <Onboarding me={onboarding} />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 
