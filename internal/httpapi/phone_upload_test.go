@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -202,20 +203,76 @@ func TestBearerNeverFallsBackToTheCookie(t *testing.T) {
 	}
 }
 
-func TestFailedBearersAreRateLimitedPerIP(t *testing.T) {
+func TestFailedBearersAreRateLimitedButValidTokensNever(t *testing.T) {
 	a := importsApp(t)
 	_, secret := a.mintToken(t)
+	_, other := a.mintToken(t)
 	for i := range maxBearerFailures {
 		if rec := a.bearerCall(t, http.MethodPost, "/api/uploads", []byte("x"), bearer("llt_bad")); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("attempt %d: %d", i, rec.Code)
 		}
 	}
-	rec := a.bearerCall(t, http.MethodPost, "/api/uploads", []byte("FAKE"), bearer(secret))
+	rec := a.bearerCall(t, http.MethodPost, "/api/uploads", []byte("x"), bearer("llt_bad"))
 	if rec.Code != http.StatusTooManyRequests || problemCode(t, rec) != CodeRateLimited || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("after the allowance: %d %s", rec.Code, rec.Body)
+		t.Fatalf("invalid token over the allowance: %d %s", rec.Code, rec.Body)
+	}
+	// Valid tokens still work while the IP is over its limit, and are never counted.
+	for _, tok := range []string{secret, other} {
+		if rec := a.bearerCall(t, http.MethodPost, "/api/uploads", []byte("FAKE"+tok[:8]), bearer(tok)); rec.Code != http.StatusAccepted {
+			t.Fatalf("valid token while over the limit: %d %s", rec.Code, rec.Body)
+		}
 	}
 	// Cookie callers are not affected.
 	if rec := a.call(t, http.MethodGet, "/api/me", ""); rec.Code != http.StatusOK {
 		t.Fatalf("session caller limited: %d", rec.Code)
+	}
+}
+
+func TestOnlyUploadStatementOptsIntoTokenCapture(t *testing.T) {
+	spec, err := GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles, err := ParseRoles(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ops []string
+	for id, rs := range roles {
+		if slices.Contains(rs, "token_capture") {
+			ops = append(ops, id)
+		}
+	}
+	if !slices.Equal(ops, []string{"UploadStatement"}) {
+		t.Fatalf("operations listing token_capture = %v; adding one needs a security review and an update here", ops)
+	}
+}
+
+// TestBearerTokenPathVariants: odd methods and spellings of paths never give a device token a 2xx
+// beyond the upload itself and public routes.
+func TestBearerTokenPathVariants(t *testing.T) {
+	a := importsApp(t)
+	_, secret := a.mintToken(t)
+	paths := []string{
+		"/", "/index.html", "/assets/x.js", "/statements", "/api", "/api/", "/api/me", "/api/me/",
+		"/api/uploads/", "/api/uploads//", "//api/uploads", "/api//uploads", "/api/./uploads",
+		"/api/%75ploads", "/API/uploads", "/api/uploads;x=1", "/api/uploads%2f", "/api/admin", "/api/admin/",
+	}
+	for _, p := range paths {
+		for _, m := range []string{"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE", "TRACE"} {
+			req := httptest.NewRequestWithContext(t.Context(), m, "http://x"+p, bytes.NewReader([]byte("FAKE")))
+			req.RequestURI = p
+			req.Header.Set("Content-Type", "application/octet-stream")
+			req.Header.Set("Authorization", "Bearer "+secret)
+			rec := httptest.NewRecorder()
+			a.h.ServeHTTP(rec, req)
+			if rec.Code < 300 && p != "/" && p != "/index.html" && p != "/statements" && p != "/assets/x.js" {
+				t.Errorf("%s %s -> %d", m, p, rec.Code)
+			}
+			if rec.Code < 300 && strings.HasPrefix(p, "/api") && rec.Header().Get("Content-Type") != "application/json" {
+				// static fallbacks are fine; anything under /api answering 2xx must be the upload's JSON
+				t.Errorf("%s %s -> %d %s", m, p, rec.Code, rec.Header().Get("Content-Type"))
+			}
+		}
 	}
 }
