@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/a-jay98/ledgerlens/internal/db/dbq"
+	"github.com/a-jay98/ledgerlens/internal/statement/csvfile"
 )
 
 // Statuses and problems, as stored and as the API names them.
@@ -71,6 +72,10 @@ type Detail struct {
 	Import   Import
 	Lines    []Line
 	Suspects []int
+	// CSV is the mapping form's preview, for a CSV that waits for input or does not balance.
+	CSV *csvfile.Preview
+	// SuggestedAccount pre-selects the likely account for a CSV that waits for one.
+	SuggestedAccount *uuid.UUID
 }
 
 func dateOf(d pgtype.Date) *time.Time {

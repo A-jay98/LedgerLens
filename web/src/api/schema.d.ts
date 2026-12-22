@@ -1375,7 +1375,9 @@ export interface components {
             creditColumn?: number;
             balanceColumn?: number;
             cardColumn?: number;
-            /** @description Go layout such as 2006-01-02. */
+            /** @description Anything but CAD holds the import (one currency per account). */
+            currencyColumn?: number;
+            /** @description Go layout such as 2006-1-2 (unpadded fields read padded ones too). */
             dateFormat: string;
             /** @description The amount column is positive for money out. */
             invertAmount?: boolean;
@@ -1540,6 +1542,25 @@ export interface components {
             lines: components["schemas"]["ImportLine"][];
             /** @description Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign). */
             suspects: number[];
+            csv?: components["schemas"]["CsvPreview"];
+            /**
+             * Format: uuid
+             * @description For a CSV waiting for its account: the only account whose saved mapping reads the file. A pre-selection, never applied by itself.
+             */
+            suggestedAccountId?: string;
+        };
+        /** @description Present for a CSV import that waits for input or does not balance: what the mapping form shows. */
+        CsvPreview: {
+            delimiter: string;
+            /** @description The first rows as written (cells shortened). */
+            rows: string[][];
+            columns: number;
+            /** @description A pre-fill only. dateFormat is empty when day and month are ambiguous. */
+            guess: components["schemas"]["CsvProfile"];
+            /** @description Go layouts that read every date in the guessed date column. */
+            dateFormats: string[];
+            /** @description Set when the file's shape matched a reported, unconfirmed layout. */
+            preset?: string;
         };
         ImportLine: {
             lineNo: number;

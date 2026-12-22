@@ -93,8 +93,7 @@ afterwards. See `internal/pipeline`.
 
 ## Not in this task
 
-`/statements` (reminders) and CSV mapping (`csvProfile` on resolve answers 400
-until the CSV task lands).
+`/statements` (reminders) is not part of this task.
 
 ## OCR for scans
 
@@ -121,6 +120,34 @@ not blank:
   missing pages). Tools missing when `import.ocr` runs: the import fails with
   "OCR is not available on this server". After 3 failed attempts the import is
   failed with "Reading the scan failed", never left queued.
+
+## CSV
+
+A CSV is never matched by layout. It is read with the `csvProfile` saved on its
+account (`internal/statement/csvfile`); the person maps the columns once.
+
+- No profile for the account (or, with no account chosen, none that reads the
+  file): `needs_input/unknown_layout`. With no account chosen and mappings that
+  read the file, the account is only taken when the file's card column (last
+  four digits, all cells equal) matches exactly one of them; otherwise
+  `account_unknown`, and `GET /imports/{id}` gives `suggestedAccountId` (the
+  only fitting account) to pre-select. Nothing is filed unasked.
+  For `unknown_layout`, `GET /imports/{id}` carries `csv`:
+  the first rows and a pre-filled guess from English header names and the data's
+  shape. The guess is only a pre-fill. Day/month ambiguity leaves
+  `guess.dateFormat` empty; the person picks.
+- `POST /imports/{id}/resolve` with `csvProfile` (and `accountId` if none yet)
+  saves the profile on the account, clears what was read and queues the import.
+  The same works while a CSV is `unbalanced`, to correct a wrong mapping.
+- A mapping that does not fit the file goes back to `unknown_layout` with a
+  sentence naming the row, never its content.
+- A running-balance column gives opening and closing (file order and the sign of
+  card balances are worked out from how the balances chain). Without one, the
+  usual balance questions apply.
+- A `currencyColumn` holding anything but CAD fails the import as `currency`.
+- Dates are explicit Go layouts using unpadded fields (`2006-1-2`, `2/1/2006`).
+- Gap warnings for a CSV rest on balances only: its period is its first to last
+  line, so the days between files mean nothing.
 
 ## Statement parsers
 

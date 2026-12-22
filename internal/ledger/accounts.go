@@ -45,6 +45,7 @@ type CSVProfile struct {
 	BalanceColumn     *int   `json:"balanceColumn,omitempty"`
 	CardColumn        *int   `json:"cardColumn,omitempty"`
 	CreditColumn      *int   `json:"creditColumn,omitempty"`
+	CurrencyColumn    *int   `json:"currencyColumn,omitempty"`
 	DateColumn        int    `json:"dateColumn"`
 	DateFormat        string `json:"dateFormat"`
 	DebitColumn       *int   `json:"debitColumn,omitempty"`
@@ -339,7 +340,7 @@ func cleanOptional(field, raw string, limit int) (string, error) {
 }
 
 func validateCSVProfile(p CSVProfile) error {
-	cols := []*int{p.AmountColumn, p.BalanceColumn, p.CardColumn, p.CreditColumn, p.DebitColumn}
+	cols := []*int{p.AmountColumn, p.BalanceColumn, p.CardColumn, p.CreditColumn, p.CurrencyColumn, p.DebitColumn}
 	for _, c := range cols {
 		if c != nil && (*c < 0 || *c > 255) {
 			return apperr.Invalid("csvProfile columns must be 0 to 255")
