@@ -94,6 +94,66 @@ func (e HouseholdRole) Valid() bool {
 	}
 }
 
+// Defines values for JobState.
+const (
+	JobStateAvailable JobState = "available"
+	JobStateCancelled JobState = "cancelled"
+	JobStateCompleted JobState = "completed"
+	JobStateDiscarded JobState = "discarded"
+	JobStatePending   JobState = "pending"
+	JobStateRetryable JobState = "retryable"
+	JobStateRunning   JobState = "running"
+	JobStateScheduled JobState = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the JobState enum.
+func (e JobState) Valid() bool {
+	switch e {
+	case JobStateAvailable:
+		return true
+	case JobStateCancelled:
+		return true
+	case JobStateCompleted:
+		return true
+	case JobStateDiscarded:
+		return true
+	case JobStatePending:
+		return true
+	case JobStateRetryable:
+		return true
+	case JobStateRunning:
+		return true
+	case JobStateScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LogLevel.
+const (
+	LogLevelDebug LogLevel = "debug"
+	LogLevelError LogLevel = "error"
+	LogLevelInfo  LogLevel = "info"
+	LogLevelWarn  LogLevel = "warn"
+)
+
+// Valid indicates whether the value is a known member of the LogLevel enum.
+func (e LogLevel) Valid() bool {
+	switch e {
+	case LogLevelDebug:
+		return true
+	case LogLevelError:
+		return true
+	case LogLevelInfo:
+		return true
+	case LogLevelWarn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Onboarding.
 const (
 	OnboardingAwaitingAdmin   Onboarding = "awaiting_admin"
@@ -109,6 +169,30 @@ func (e Onboarding) Valid() bool {
 	case OnboardingCreateHousehold:
 		return true
 	case OnboardingNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingKind.
+const (
+	SettingKindBool   SettingKind = "bool"
+	SettingKindInt    SettingKind = "int"
+	SettingKindJson   SettingKind = "json"
+	SettingKindString SettingKind = "string"
+)
+
+// Valid indicates whether the value is a known member of the SettingKind enum.
+func (e SettingKind) Valid() bool {
+	switch e {
+	case SettingKindBool:
+		return true
+	case SettingKindInt:
+		return true
+	case SettingKindJson:
+		return true
+	case SettingKindString:
 		return true
 	default:
 		return false
@@ -136,15 +220,66 @@ func (e Theme) Valid() bool {
 	}
 }
 
+// AccessEntry defines model for AccessEntry.
+type AccessEntry struct {
+	DurationMs int     `json:"durationMs"`
+	Id         int64   `json:"id"`
+	Ip         *string `json:"ip,omitempty"`
+	Method     string  `json:"method"`
+	Path       string  `json:"path"`
+	RequestId  string  `json:"requestId"`
+
+	// Route The matched route pattern; empty when none matched.
+	Route     string              `json:"route"`
+	Status    int                 `json:"status"`
+	Time      time.Time           `json:"time"`
+	UserAgent string              `json:"userAgent"`
+	UserId    *openapi_types.UUID `json:"userId,omitempty"`
+}
+
+// AdminOverview defines model for AdminOverview.
+type AdminOverview struct {
+	// Backup Placeholder until the operator's own backup solution plugs in.
+	Backup struct {
+		Configured    bool       `json:"configured"`
+		LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+	} `json:"backup"`
+	BuiltAt string `json:"builtAt"`
+
+	// Checks Per dependency, `ok` or `unavailable`.
+	Checks map[string]string `json:"checks"`
+	Commit string            `json:"commit"`
+
+	// CpuTempC Hottest thermal zone, when the host exposes one.
+	CpuTempC *float32   `json:"cpuTempC,omitempty"`
+	DataDisk *DiskUsage `json:"dataDisk,omitempty"`
+
+	// Jobs Job count per state.
+	Jobs        map[string]int `json:"jobs"`
+	Problems24h struct {
+		Errors   int `json:"errors"`
+		Warnings int `json:"warnings"`
+	} `json:"problems24h"`
+	StartedAt time.Time `json:"startedAt"`
+	Users     struct {
+		ActiveSessions int `json:"activeSessions"`
+		Admins         int `json:"admins"`
+		Pending        int `json:"pending"`
+		Total          int `json:"total"`
+	} `json:"users"`
+	Version string `json:"version"`
+}
+
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
-	CreatedAt     time.Time          `json:"createdAt"`
-	DisplayName   string             `json:"displayName"`
-	Email         string             `json:"email"`
-	HouseholdRole *HouseholdRole     `json:"householdRole,omitempty"`
-	Id            openapi_types.UUID `json:"id"`
-	IsAdmin       bool               `json:"isAdmin"`
-	LastLoginAt   *time.Time         `json:"lastLoginAt,omitempty"`
+	ActiveSessions int                `json:"activeSessions"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	DisplayName    string             `json:"displayName"`
+	Email          string             `json:"email"`
+	HouseholdRole  *HouseholdRole     `json:"householdRole,omitempty"`
+	Id             openapi_types.UUID `json:"id"`
+	IsAdmin        bool               `json:"isAdmin"`
+	LastLoginAt    *time.Time         `json:"lastLoginAt,omitempty"`
 
 	// Pending Signed in but not in a household yet.
 	Pending bool            `json:"pending"`
@@ -153,6 +288,21 @@ type AdminUser struct {
 
 // AdminUserStatus defines model for AdminUser.Status.
 type AdminUserStatus string
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	Action     string              `json:"action"`
+	ActorId    *openapi_types.UUID `json:"actorId,omitempty"`
+	ActorName  *string             `json:"actorName,omitempty"`
+	After      any                 `json:"after,omitempty"`
+	Before     any                 `json:"before,omitempty"`
+	Id         int64               `json:"id"`
+	Ip         *string             `json:"ip,omitempty"`
+	RequestId  *string             `json:"requestId,omitempty"`
+	TargetId   string              `json:"targetId"`
+	TargetType string              `json:"targetType"`
+	Time       time.Time           `json:"time"`
+}
 
 // DeviceToken defines model for DeviceToken.
 type DeviceToken struct {
@@ -178,6 +328,13 @@ type DeviceTokenCreated struct {
 
 // DeviceTokenScope defines model for DeviceTokenScope.
 type DeviceTokenScope string
+
+// DiskUsage defines model for DiskUsage.
+type DiskUsage struct {
+	FreeBytes  int64  `json:"freeBytes"`
+	Path       string `json:"path"`
+	TotalBytes int64  `json:"totalBytes"`
+}
 
 // Health defines model for Health.
 type Health struct {
@@ -215,6 +372,41 @@ type HouseholdMember struct {
 
 // HouseholdRole defines model for HouseholdRole.
 type HouseholdRole string
+
+// Job defines model for Job.
+type Job struct {
+	Args        map[string]any `json:"args"`
+	Attempt     int            `json:"attempt"`
+	AttemptedAt *time.Time     `json:"attemptedAt,omitempty"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	FinalizedAt *time.Time     `json:"finalizedAt,omitempty"`
+	Id          int64          `json:"id"`
+	Kind        string         `json:"kind"`
+
+	// LastError The message of the latest failed attempt.
+	LastError   *string   `json:"lastError,omitempty"`
+	MaxAttempts int       `json:"maxAttempts"`
+	Queue       string    `json:"queue"`
+	ScheduledAt time.Time `json:"scheduledAt"`
+	State       JobState  `json:"state"`
+}
+
+// JobState defines model for JobState.
+type JobState string
+
+// LogEntry defines model for LogEntry.
+type LogEntry struct {
+	Attrs     map[string]any      `json:"attrs"`
+	Id        int64               `json:"id"`
+	Level     LogLevel            `json:"level"`
+	Msg       string              `json:"msg"`
+	RequestId *string             `json:"requestId,omitempty"`
+	Time      time.Time           `json:"time"`
+	UserId    *openapi_types.UUID `json:"userId,omitempty"`
+}
+
+// LogLevel defines model for LogLevel.
+type LogLevel string
 
 // LogoutResult defines model for LogoutResult.
 type LogoutResult struct {
@@ -289,8 +481,78 @@ type ProfileUpdate struct {
 	Theme       *Theme  `json:"theme,omitempty"`
 }
 
+// Setting defines model for Setting.
+type Setting struct {
+	Default     any    `json:"default,omitempty"`
+	Description string `json:"description"`
+
+	// IsSet A value is stored (otherwise the default applies).
+	IsSet bool        `json:"isSet"`
+	Key   string      `json:"key"`
+	Kind  SettingKind `json:"kind"`
+
+	// Options The only accepted values, when the setting is an enum.
+	Options   *[]any              `json:"options,omitempty"`
+	Secret    bool                `json:"secret"`
+	UpdatedAt *time.Time          `json:"updatedAt,omitempty"`
+	UpdatedBy *openapi_types.UUID `json:"updatedBy,omitempty"`
+
+	// Value The effective value; absent for secrets.
+	Value any `json:"value,omitempty"`
+}
+
+// SettingKind defines model for SettingKind.
+type SettingKind string
+
 // Theme defines model for Theme.
 type Theme string
+
+// AdminListAccessParams defines parameters for AdminListAccess.
+type AdminListAccessParams struct {
+	// MinStatus Only responses with at least this status.
+	MinStatus *int                `form:"minStatus,omitempty" json:"minStatus,omitempty"`
+	UserId    *openapi_types.UUID `form:"userId,omitempty" json:"userId,omitempty"`
+
+	// Path Case-insensitive text found in the path.
+	Path     *string `form:"path,omitempty" json:"path,omitempty"`
+	BeforeId *int64  `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	Limit    *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminListAuditParams defines parameters for AdminListAudit.
+type AdminListAuditParams struct {
+	// Action Exact action
+	Action   *string             `form:"action,omitempty" json:"action,omitempty"`
+	ActorId  *openapi_types.UUID `form:"actorId,omitempty" json:"actorId,omitempty"`
+	BeforeId *int64              `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	Limit    *int                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminListJobsParams defines parameters for AdminListJobs.
+type AdminListJobsParams struct {
+	State *JobState `form:"state,omitempty" json:"state,omitempty"`
+	Kind  *string   `form:"kind,omitempty" json:"kind,omitempty"`
+	Limit *int      `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminListLogsParams defines parameters for AdminListLogs.
+type AdminListLogsParams struct {
+	MinLevel *LogLevel `form:"minLevel,omitempty" json:"minLevel,omitempty"`
+
+	// Q Case-insensitive text found in the message or attributes.
+	Q         *string    `form:"q,omitempty" json:"q,omitempty"`
+	RequestId *string    `form:"requestId,omitempty" json:"requestId,omitempty"`
+	Since     *time.Time `form:"since,omitempty" json:"since,omitempty"`
+	BeforeId  *int64     `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	AfterId   *int64     `form:"afterId,omitempty" json:"afterId,omitempty"`
+	Limit     *int       `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminSetSettingJSONBody defines body for AdminSetSetting for application/json ContentType.
+type AdminSetSettingJSONBody struct {
+	// Value A JSON value of the setting's kind.
+	Value any `json:"value"`
+}
 
 // AdminAddMemberJSONBody defines body for AdminAddMember for application/json ContentType.
 type AdminAddMemberJSONBody struct {
@@ -315,6 +577,9 @@ type CreateHouseholdJSONBody struct {
 	Name string `json:"name"`
 }
 
+// AdminSetSettingJSONRequestBody defines body for AdminSetSetting for application/json ContentType.
+type AdminSetSettingJSONRequestBody AdminSetSettingJSONBody
+
 // AdminAddMemberJSONRequestBody defines body for AdminAddMember for application/json ContentType.
 type AdminAddMemberJSONRequestBody AdminAddMemberJSONBody
 
@@ -329,12 +594,45 @@ type CreateDeviceTokenJSONRequestBody = DeviceTokenCreate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// AdminListAccess Request log
+	// (GET /admin/access)
+	AdminListAccess(w http.ResponseWriter, r *http.Request, params AdminListAccessParams)
+	// AdminListAudit Audit trail
+	// (GET /admin/audit)
+	AdminListAudit(w http.ResponseWriter, r *http.Request, params AdminListAuditParams)
+	// AdminListJobs Background jobs
+	// (GET /admin/jobs)
+	AdminListJobs(w http.ResponseWriter, r *http.Request, params AdminListJobsParams)
+	// AdminCancelJob Cancel a job
+	// (POST /admin/jobs/{id}/cancel)
+	AdminCancelJob(w http.ResponseWriter, r *http.Request, id int64)
+	// AdminRetryJob Run a job again now
+	// (POST /admin/jobs/{id}/retry)
+	AdminRetryJob(w http.ResponseWriter, r *http.Request, id int64)
+	// AdminListLogs Application log
+	// (GET /admin/logs)
+	AdminListLogs(w http.ResponseWriter, r *http.Request, params AdminListLogsParams)
+	// AdminOverview Status of the running instance
+	// (GET /admin/overview)
+	AdminOverview(w http.ResponseWriter, r *http.Request)
+	// AdminListSettings Runtime settings and feature flags
+	// (GET /admin/settings)
+	AdminListSettings(w http.ResponseWriter, r *http.Request)
+	// AdminResetSetting Restore a setting's default
+	// (DELETE /admin/settings/{key})
+	AdminResetSetting(w http.ResponseWriter, r *http.Request, key string)
+	// AdminSetSetting Change a setting
+	// (PUT /admin/settings/{key})
+	AdminSetSetting(w http.ResponseWriter, r *http.Request, key string)
 	// AdminListUsers Everyone who has signed in, pending users included
 	// (GET /admin/users)
 	AdminListUsers(w http.ResponseWriter, r *http.Request)
 	// AdminAddMember Add a pending user to the household
 	// (POST /admin/users/{id}/household)
 	AdminAddMember(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminRevokeSessions Sign a user out everywhere
+	// (DELETE /admin/users/{id}/sessions)
+	AdminRevokeSessions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// FinishLogin Complete sign-in (the identity provider's redirect URI)
 	// (GET /auth/callback)
 	FinishLogin(w http.ResponseWriter, r *http.Request, params FinishLoginParams)
@@ -373,6 +671,66 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
 
+// AdminListAccess Request log
+// (GET /admin/access)
+func (_ Unimplemented) AdminListAccess(w http.ResponseWriter, r *http.Request, params AdminListAccessParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListAudit Audit trail
+// (GET /admin/audit)
+func (_ Unimplemented) AdminListAudit(w http.ResponseWriter, r *http.Request, params AdminListAuditParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListJobs Background jobs
+// (GET /admin/jobs)
+func (_ Unimplemented) AdminListJobs(w http.ResponseWriter, r *http.Request, params AdminListJobsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCancelJob Cancel a job
+// (POST /admin/jobs/{id}/cancel)
+func (_ Unimplemented) AdminCancelJob(w http.ResponseWriter, r *http.Request, id int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminRetryJob Run a job again now
+// (POST /admin/jobs/{id}/retry)
+func (_ Unimplemented) AdminRetryJob(w http.ResponseWriter, r *http.Request, id int64) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListLogs Application log
+// (GET /admin/logs)
+func (_ Unimplemented) AdminListLogs(w http.ResponseWriter, r *http.Request, params AdminListLogsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminOverview Status of the running instance
+// (GET /admin/overview)
+func (_ Unimplemented) AdminOverview(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListSettings Runtime settings and feature flags
+// (GET /admin/settings)
+func (_ Unimplemented) AdminListSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminResetSetting Restore a setting's default
+// (DELETE /admin/settings/{key})
+func (_ Unimplemented) AdminResetSetting(w http.ResponseWriter, r *http.Request, key string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminSetSetting Change a setting
+// (PUT /admin/settings/{key})
+func (_ Unimplemented) AdminSetSetting(w http.ResponseWriter, r *http.Request, key string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // AdminListUsers Everyone who has signed in, pending users included
 // (GET /admin/users)
 func (_ Unimplemented) AdminListUsers(w http.ResponseWriter, r *http.Request) {
@@ -382,6 +740,12 @@ func (_ Unimplemented) AdminListUsers(w http.ResponseWriter, r *http.Request) {
 // AdminAddMember Add a pending user to the household
 // (POST /admin/users/{id}/household)
 func (_ Unimplemented) AdminAddMember(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminRevokeSessions Sign a user out everywhere
+// (DELETE /admin/users/{id}/sessions)
+func (_ Unimplemented) AdminRevokeSessions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -460,6 +824,465 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// AdminListAccess operation middleware
+func (siw *ServerInterfaceWrapper) AdminListAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListAccessParams
+
+	// ------------- Optional query parameter "minStatus" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minStatus", r.URL.Query(), &params.MinStatus, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minStatus"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minStatus", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "userId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "userId", r.URL.Query(), &params.UserId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "userId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "beforeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforeId", r.URL.Query(), &params.BeforeId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListAccess(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListAudit operation middleware
+func (siw *ServerInterfaceWrapper) AdminListAudit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListAuditParams
+
+	// ------------- Optional query parameter "action" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "action", r.URL.Query(), &params.Action, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "action"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actorId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actorId", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actorId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actorId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "beforeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforeId", r.URL.Query(), &params.BeforeId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListAudit(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListJobs operation middleware
+func (siw *ServerInterfaceWrapper) AdminListJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListJobsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListJobs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCancelJob operation middleware
+func (siw *ServerInterfaceWrapper) AdminCancelJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCancelJob(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRetryJob operation middleware
+func (siw *ServerInterfaceWrapper) AdminRetryJob(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRetryJob(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListLogs operation middleware
+func (siw *ServerInterfaceWrapper) AdminListLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListLogsParams
+
+	// ------------- Optional query parameter "minLevel" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "minLevel", r.URL.Query(), &params.MinLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "minLevel"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "minLevel", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "requestId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "requestId", r.URL.Query(), &params.RequestId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "requestId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "requestId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "beforeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforeId", r.URL.Query(), &params.BeforeId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "afterId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "afterId", r.URL.Query(), &params.AfterId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "afterId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "afterId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminOverview operation middleware
+func (siw *ServerInterfaceWrapper) AdminOverview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListSettings operation middleware
+func (siw *ServerInterfaceWrapper) AdminListSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminResetSetting operation middleware
+func (siw *ServerInterfaceWrapper) AdminResetSetting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminResetSetting(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminSetSetting operation middleware
+func (siw *ServerInterfaceWrapper) AdminSetSetting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", chi.URLParam(r, "key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminSetSetting(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminListUsers operation middleware
 func (siw *ServerInterfaceWrapper) AdminListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -491,6 +1314,32 @@ func (siw *ServerInterfaceWrapper) AdminAddMember(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminAddMember(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRevokeSessions operation middleware
+func (siw *ServerInterfaceWrapper) AdminRevokeSessions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRevokeSessions(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -896,11 +1745,443 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/admin/users/{id}/household", wrapper.AdminAddMember)
 	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/users/{id}/sessions", wrapper.AdminRevokeSessions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/overview", wrapper.AdminOverview)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/logs", wrapper.AdminListLogs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/access", wrapper.AdminListAccess)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/audit", wrapper.AdminListAudit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/jobs", wrapper.AdminListJobs)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/jobs/{id}/retry", wrapper.AdminRetryJob)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/jobs/{id}/cancel", wrapper.AdminCancelJob)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/settings", wrapper.AdminListSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/admin/settings/{key}", wrapper.AdminResetSetting)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/admin/settings/{key}", wrapper.AdminSetSetting)
+	})
 
 	return r
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type AdminListAccessRequestObject struct {
+	Params AdminListAccessParams
+}
+
+type AdminListAccessResponseObject interface {
+	VisitAdminListAccessResponse(w http.ResponseWriter) error
+}
+
+type AdminListAccess200JSONResponse struct {
+	Entries []AccessEntry `json:"entries"`
+}
+
+func (response AdminListAccess200JSONResponse) VisitAdminListAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccessdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListAccessdefaultApplicationProblemPlusJSONResponse) VisitAdminListAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAuditRequestObject struct {
+	Params AdminListAuditParams
+}
+
+type AdminListAuditResponseObject interface {
+	VisitAdminListAuditResponse(w http.ResponseWriter) error
+}
+
+type AdminListAudit200JSONResponse struct {
+	Entries []AuditEntry `json:"entries"`
+}
+
+func (response AdminListAudit200JSONResponse) VisitAdminListAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAuditdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListAuditdefaultApplicationProblemPlusJSONResponse) VisitAdminListAuditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListJobsRequestObject struct {
+	Params AdminListJobsParams
+}
+
+type AdminListJobsResponseObject interface {
+	VisitAdminListJobsResponse(w http.ResponseWriter) error
+}
+
+type AdminListJobs200JSONResponse struct {
+	Jobs []Job `json:"jobs"`
+}
+
+func (response AdminListJobs200JSONResponse) VisitAdminListJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListJobsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListJobsdefaultApplicationProblemPlusJSONResponse) VisitAdminListJobsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelJobRequestObject struct {
+	Id int64 `json:"id"`
+}
+
+type AdminCancelJobResponseObject interface {
+	VisitAdminCancelJobResponse(w http.ResponseWriter) error
+}
+
+type AdminCancelJob200JSONResponse Job
+
+func (response AdminCancelJob200JSONResponse) VisitAdminCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelJobdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminCancelJobdefaultApplicationProblemPlusJSONResponse) VisitAdminCancelJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryJobRequestObject struct {
+	Id int64 `json:"id"`
+}
+
+type AdminRetryJobResponseObject interface {
+	VisitAdminRetryJobResponse(w http.ResponseWriter) error
+}
+
+type AdminRetryJob200JSONResponse Job
+
+func (response AdminRetryJob200JSONResponse) VisitAdminRetryJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryJobdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminRetryJobdefaultApplicationProblemPlusJSONResponse) VisitAdminRetryJobResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLogsRequestObject struct {
+	Params AdminListLogsParams
+}
+
+type AdminListLogsResponseObject interface {
+	VisitAdminListLogsResponse(w http.ResponseWriter) error
+}
+
+type AdminListLogs200JSONResponse struct {
+	Entries []LogEntry `json:"entries"`
+}
+
+func (response AdminListLogs200JSONResponse) VisitAdminListLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLogsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListLogsdefaultApplicationProblemPlusJSONResponse) VisitAdminListLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminOverviewRequestObject struct {
+}
+
+type AdminOverviewResponseObject interface {
+	VisitAdminOverviewResponse(w http.ResponseWriter) error
+}
+
+type AdminOverview200JSONResponse AdminOverview
+
+func (response AdminOverview200JSONResponse) VisitAdminOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminOverviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminOverviewdefaultApplicationProblemPlusJSONResponse) VisitAdminOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSettingsRequestObject struct {
+}
+
+type AdminListSettingsResponseObject interface {
+	VisitAdminListSettingsResponse(w http.ResponseWriter) error
+}
+
+type AdminListSettings200JSONResponse struct {
+	Settings []Setting `json:"settings"`
+}
+
+func (response AdminListSettings200JSONResponse) VisitAdminListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListSettingsdefaultApplicationProblemPlusJSONResponse) VisitAdminListSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminResetSettingRequestObject struct {
+	Key string `json:"key"`
+}
+
+type AdminResetSettingResponseObject interface {
+	VisitAdminResetSettingResponse(w http.ResponseWriter) error
+}
+
+type AdminResetSetting200JSONResponse Setting
+
+func (response AdminResetSetting200JSONResponse) VisitAdminResetSettingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminResetSettingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminResetSettingdefaultApplicationProblemPlusJSONResponse) VisitAdminResetSettingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSetSettingRequestObject struct {
+	Key  string `json:"key"`
+	Body *AdminSetSettingJSONRequestBody
+}
+
+type AdminSetSettingResponseObject interface {
+	VisitAdminSetSettingResponse(w http.ResponseWriter) error
+}
+
+type AdminSetSetting200JSONResponse Setting
+
+func (response AdminSetSetting200JSONResponse) VisitAdminSetSettingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminSetSettingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminSetSettingdefaultApplicationProblemPlusJSONResponse) VisitAdminSetSettingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type AdminListUsersRequestObject struct {
 }
@@ -971,6 +2252,39 @@ type AdminAddMemberdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AdminAddMemberdefaultApplicationProblemPlusJSONResponse) VisitAdminAddMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeSessionsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminRevokeSessionsResponseObject interface {
+	VisitAdminRevokeSessionsResponse(w http.ResponseWriter) error
+}
+
+type AdminRevokeSessions204Response struct {
+}
+
+func (response AdminRevokeSessions204Response) VisitAdminRevokeSessionsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminRevokeSessionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminRevokeSessionsdefaultApplicationProblemPlusJSONResponse) VisitAdminRevokeSessionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1450,12 +2764,45 @@ func (response RevokeDeviceTokendefaultApplicationProblemPlusJSONResponse) Visit
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// AdminListAccess Request log
+	// (GET /admin/access)
+	AdminListAccess(ctx context.Context, request AdminListAccessRequestObject) (AdminListAccessResponseObject, error)
+	// AdminListAudit Audit trail
+	// (GET /admin/audit)
+	AdminListAudit(ctx context.Context, request AdminListAuditRequestObject) (AdminListAuditResponseObject, error)
+	// AdminListJobs Background jobs
+	// (GET /admin/jobs)
+	AdminListJobs(ctx context.Context, request AdminListJobsRequestObject) (AdminListJobsResponseObject, error)
+	// AdminCancelJob Cancel a job
+	// (POST /admin/jobs/{id}/cancel)
+	AdminCancelJob(ctx context.Context, request AdminCancelJobRequestObject) (AdminCancelJobResponseObject, error)
+	// AdminRetryJob Run a job again now
+	// (POST /admin/jobs/{id}/retry)
+	AdminRetryJob(ctx context.Context, request AdminRetryJobRequestObject) (AdminRetryJobResponseObject, error)
+	// AdminListLogs Application log
+	// (GET /admin/logs)
+	AdminListLogs(ctx context.Context, request AdminListLogsRequestObject) (AdminListLogsResponseObject, error)
+	// AdminOverview Status of the running instance
+	// (GET /admin/overview)
+	AdminOverview(ctx context.Context, request AdminOverviewRequestObject) (AdminOverviewResponseObject, error)
+	// AdminListSettings Runtime settings and feature flags
+	// (GET /admin/settings)
+	AdminListSettings(ctx context.Context, request AdminListSettingsRequestObject) (AdminListSettingsResponseObject, error)
+	// AdminResetSetting Restore a setting's default
+	// (DELETE /admin/settings/{key})
+	AdminResetSetting(ctx context.Context, request AdminResetSettingRequestObject) (AdminResetSettingResponseObject, error)
+	// AdminSetSetting Change a setting
+	// (PUT /admin/settings/{key})
+	AdminSetSetting(ctx context.Context, request AdminSetSettingRequestObject) (AdminSetSettingResponseObject, error)
 	// AdminListUsers Everyone who has signed in, pending users included
 	// (GET /admin/users)
 	AdminListUsers(ctx context.Context, request AdminListUsersRequestObject) (AdminListUsersResponseObject, error)
 	// AdminAddMember Add a pending user to the household
 	// (POST /admin/users/{id}/household)
 	AdminAddMember(ctx context.Context, request AdminAddMemberRequestObject) (AdminAddMemberResponseObject, error)
+	// AdminRevokeSessions Sign a user out everywhere
+	// (DELETE /admin/users/{id}/sessions)
+	AdminRevokeSessions(ctx context.Context, request AdminRevokeSessionsRequestObject) (AdminRevokeSessionsResponseObject, error)
 	// FinishLogin Complete sign-in (the identity provider's redirect URI)
 	// (GET /auth/callback)
 	FinishLogin(ctx context.Context, request FinishLoginRequestObject) (FinishLoginResponseObject, error)
@@ -1533,6 +2880,269 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// AdminListAccess operation middleware
+func (sh *strictHandler) AdminListAccess(w http.ResponseWriter, r *http.Request, params AdminListAccessParams) {
+	var request AdminListAccessRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListAccess(ctx, request.(AdminListAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListAccessResponseObject); ok {
+		if err := validResponse.VisitAdminListAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListAudit operation middleware
+func (sh *strictHandler) AdminListAudit(w http.ResponseWriter, r *http.Request, params AdminListAuditParams) {
+	var request AdminListAuditRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListAudit(ctx, request.(AdminListAuditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListAudit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListAuditResponseObject); ok {
+		if err := validResponse.VisitAdminListAuditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListJobs operation middleware
+func (sh *strictHandler) AdminListJobs(w http.ResponseWriter, r *http.Request, params AdminListJobsParams) {
+	var request AdminListJobsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListJobs(ctx, request.(AdminListJobsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListJobs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListJobsResponseObject); ok {
+		if err := validResponse.VisitAdminListJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCancelJob operation middleware
+func (sh *strictHandler) AdminCancelJob(w http.ResponseWriter, r *http.Request, id int64) {
+	var request AdminCancelJobRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminCancelJob(ctx, request.(AdminCancelJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCancelJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCancelJobResponseObject); ok {
+		if err := validResponse.VisitAdminCancelJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRetryJob operation middleware
+func (sh *strictHandler) AdminRetryJob(w http.ResponseWriter, r *http.Request, id int64) {
+	var request AdminRetryJobRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminRetryJob(ctx, request.(AdminRetryJobRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRetryJob")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRetryJobResponseObject); ok {
+		if err := validResponse.VisitAdminRetryJobResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListLogs operation middleware
+func (sh *strictHandler) AdminListLogs(w http.ResponseWriter, r *http.Request, params AdminListLogsParams) {
+	var request AdminListLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListLogs(ctx, request.(AdminListLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListLogsResponseObject); ok {
+		if err := validResponse.VisitAdminListLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminOverview operation middleware
+func (sh *strictHandler) AdminOverview(w http.ResponseWriter, r *http.Request) {
+	var request AdminOverviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminOverview(ctx, request.(AdminOverviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminOverview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminOverviewResponseObject); ok {
+		if err := validResponse.VisitAdminOverviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListSettings operation middleware
+func (sh *strictHandler) AdminListSettings(w http.ResponseWriter, r *http.Request) {
+	var request AdminListSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminListSettings(ctx, request.(AdminListSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListSettingsResponseObject); ok {
+		if err := validResponse.VisitAdminListSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminResetSetting operation middleware
+func (sh *strictHandler) AdminResetSetting(w http.ResponseWriter, r *http.Request, key string) {
+	var request AdminResetSettingRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminResetSetting(ctx, request.(AdminResetSettingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminResetSetting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminResetSettingResponseObject); ok {
+		if err := validResponse.VisitAdminResetSettingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminSetSetting operation middleware
+func (sh *strictHandler) AdminSetSetting(w http.ResponseWriter, r *http.Request, key string) {
+	var request AdminSetSettingRequestObject
+
+	request.Key = key
+
+	var body AdminSetSettingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminSetSetting(ctx, request.(AdminSetSettingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminSetSetting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminSetSettingResponseObject); ok {
+		if err := validResponse.VisitAdminSetSettingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminListUsers operation middleware
 func (sh *strictHandler) AdminListUsers(w http.ResponseWriter, r *http.Request) {
 	var request AdminListUsersRequestObject
@@ -1583,6 +3193,32 @@ func (sh *strictHandler) AdminAddMember(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminAddMemberResponseObject); ok {
 		if err := validResponse.VisitAdminAddMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRevokeSessions operation middleware
+func (sh *strictHandler) AdminRevokeSessions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminRevokeSessionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AdminRevokeSessions(ctx, request.(AdminRevokeSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRevokeSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRevokeSessionsResponseObject); ok {
+		if err := validResponse.VisitAdminRevokeSessionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1886,56 +3522,86 @@ func (sh *strictHandler) RevokeDeviceToken(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
 	"github.com/a-jay98/ledgerlens/internal/identity"
 )
@@ -19,6 +20,8 @@ type Pinger interface {
 type Deps struct {
 	// Identity serves sign-in, the account and the household. Required.
 	Identity *identity.Service
+	// Admin serves the admin panel. Required.
+	Admin *admin.Service
 	// Checks are probed by /api/health, keyed by the name reported to the client.
 	Checks map[string]Pinger
 }
@@ -27,6 +30,7 @@ type Deps struct {
 // feature area.
 type Server struct {
 	identity *identity.Service
+	admin    *admin.Service
 	checks   map[string]Pinger
 	now      func() time.Time
 
@@ -38,9 +42,11 @@ type Server struct {
 var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer returns the API implementation.
-func NewServer(d Deps) *Server { return &Server{identity: d.Identity, checks: d.Checks, now: time.Now} }
+func NewServer(d Deps) *Server {
+	return &Server{identity: d.Identity, admin: d.Admin, checks: d.Checks, now: time.Now}
+}
 
-// healthTimeout bounds each dependency probe; the updater polls often.
+// healthTimeout bounds each dependency probe.
 const healthTimeout = 2 * time.Second
 
 // healthTTL bounds how often the unauthenticated endpoint can make the

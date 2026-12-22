@@ -34,9 +34,9 @@ paths:
       x-roles: [public]
       summary: Liveness and readiness of the server and its database
       description: |
-        Polled by the host updater after every update; a non-2xx answer rolls
-        the release back. 200 only when the database answers and its schema
-        has every migration this build carries.
+        Meant for container health checks and uptime monitors. 200 only when
+        the database answers and its schema has every migration this build
+        carries.
       responses:
         "200":
           description: Healthy.
@@ -302,6 +302,246 @@ paths:
                 $ref: "#/components/schemas/Household"
         default:
           $ref: "#/components/responses/Problem"
+  /admin/users/{id}/sessions:
+    delete:
+      operationId: adminRevokeSessions
+      tags: [admin]
+      x-roles: [admin]
+      summary: Sign a user out everywhere
+      description: Revokes every live browser session and device token of the user. Audited.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/overview:
+    get:
+      operationId: adminOverview
+      tags: [admin]
+      x-roles: [admin]
+      summary: Status of the running instance
+      responses:
+        "200":
+          description: Build, health, resources, jobs and recent problems.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOverview"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/logs:
+    get:
+      operationId: adminListLogs
+      tags: [admin]
+      x-roles: [admin]
+      summary: Application log
+      description: |
+        Newest first. `beforeId` pages back; `afterId` returns only lines newer
+        than the newest one the client holds (live tail).
+      parameters:
+        - { name: minLevel, in: query, schema: { $ref: "#/components/schemas/LogLevel" } }
+        - { name: q, in: query, description: Case-insensitive text found in the message or attributes., schema: { type: string, maxLength: 200 } }
+        - { name: requestId, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: beforeId, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: afterId, in: query, schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Log lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/LogEntry" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/access:
+    get:
+      operationId: adminListAccess
+      tags: [admin]
+      x-roles: [admin]
+      summary: Request log
+      description: Newest first; `beforeId` pages back.
+      parameters:
+        - { name: minStatus, in: query, description: Only responses with at least this status., schema: { type: integer, minimum: 100, maximum: 599 } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: path, in: query, description: Case-insensitive text found in the path., schema: { type: string, maxLength: 200 } }
+        - { name: beforeId, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccessEntry" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/audit:
+    get:
+      operationId: adminListAudit
+      tags: [admin]
+      x-roles: [admin]
+      summary: Audit trail
+      description: Newest first; `beforeId` pages back.
+      parameters:
+        - { name: action, in: query, description: Exact action, e.g. `setting.set`., schema: { type: string, maxLength: 100 } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: beforeId, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEntry" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/jobs:
+    get:
+      operationId: adminListJobs
+      tags: [admin]
+      x-roles: [admin]
+      summary: Background jobs
+      description: Newest first.
+      parameters:
+        - { name: state, in: query, schema: { $ref: "#/components/schemas/JobState" } }
+        - { name: kind, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                properties:
+                  jobs:
+                    type: array
+                    items: { $ref: "#/components/schemas/Job" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/jobs/{id}/retry:
+    post:
+      operationId: adminRetryJob
+      tags: [admin]
+      x-roles: [admin]
+      summary: Run a job again now
+      description: Works on finished, failed and scheduled jobs. Audited.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        "200":
+          description: The job as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/jobs/{id}/cancel:
+    post:
+      operationId: adminCancelJob
+      tags: [admin]
+      x-roles: [admin]
+      summary: Cancel a job
+      description: Stops a job that hasn't finished. Audited.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        "200":
+          description: The job as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/settings:
+    get:
+      operationId: adminListSettings
+      tags: [admin]
+      x-roles: [admin]
+      summary: Runtime settings and feature flags
+      description: Every declared setting with its effective value. Secret values are never returned.
+      responses:
+        "200":
+          description: Settings sorted by key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    type: array
+                    items: { $ref: "#/components/schemas/Setting" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/settings/{key}:
+    put:
+      operationId: adminSetSetting
+      tags: [admin]
+      x-roles: [admin]
+      summary: Change a setting
+      description: Applies live in every process. Audited (never the value of a secret).
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  description: A JSON value of the setting's kind.
+      responses:
+        "200":
+          description: The setting as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: adminResetSetting
+      tags: [admin]
+      x-roles: [admin]
+      summary: Restore a setting's default
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: The setting as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -381,7 +621,7 @@ components:
         role: { $ref: "#/components/schemas/HouseholdRole" }
     AdminUser:
       type: object
-      required: [id, displayName, email, isAdmin, status, pending, createdAt]
+      required: [id, displayName, email, isAdmin, status, pending, createdAt, activeSessions]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
@@ -392,6 +632,7 @@ components:
         householdRole: { $ref: "#/components/schemas/HouseholdRole" }
         createdAt: { type: string, format: date-time }
         lastLoginAt: { type: string, format: date-time }
+        activeSessions: { type: integer }
     DeviceTokenScope:
       type: string
       enum: [capture]
@@ -424,6 +665,139 @@ components:
         secret:
           type: string
           description: The bearer token. Shown once.
+    LogLevel:
+      type: string
+      enum: [debug, info, warn, error]
+    LogEntry:
+      type: object
+      required: [id, time, level, msg, attrs]
+      properties:
+        id: { type: integer, format: int64 }
+        time: { type: string, format: date-time }
+        level: { $ref: "#/components/schemas/LogLevel" }
+        msg: { type: string }
+        attrs: { type: object, additionalProperties: true }
+        requestId: { type: string }
+        userId: { type: string, format: uuid }
+    AccessEntry:
+      type: object
+      required: [id, time, requestId, method, route, path, status, durationMs, userAgent]
+      properties:
+        id: { type: integer, format: int64 }
+        time: { type: string, format: date-time }
+        requestId: { type: string }
+        userId: { type: string, format: uuid }
+        method: { type: string }
+        route: { type: string, description: The matched route pattern; empty when none matched. }
+        path: { type: string }
+        status: { type: integer }
+        durationMs: { type: integer }
+        ip: { type: string }
+        userAgent: { type: string }
+    AuditEntry:
+      type: object
+      required: [id, time, action, targetType, targetId]
+      properties:
+        id: { type: integer, format: int64 }
+        time: { type: string, format: date-time }
+        actorId: { type: string, format: uuid }
+        actorName: { type: string }
+        action: { type: string }
+        targetType: { type: string }
+        targetId: { type: string }
+        before: {}
+        after: {}
+        requestId: { type: string }
+        ip: { type: string }
+    JobState:
+      type: string
+      enum: [available, cancelled, completed, discarded, pending, retryable, running, scheduled]
+    Job:
+      type: object
+      required: [id, kind, queue, state, attempt, maxAttempts, createdAt, scheduledAt, args]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string }
+        queue: { type: string }
+        state: { $ref: "#/components/schemas/JobState" }
+        attempt: { type: integer }
+        maxAttempts: { type: integer }
+        createdAt: { type: string, format: date-time }
+        scheduledAt: { type: string, format: date-time }
+        attemptedAt: { type: string, format: date-time }
+        finalizedAt: { type: string, format: date-time }
+        lastError: { type: string, description: The message of the latest failed attempt. }
+        args: { type: object, additionalProperties: true }
+    SettingKind:
+      type: string
+      enum: [bool, int, string, json]
+    Setting:
+      type: object
+      required: [key, kind, description, secret, isSet]
+      properties:
+        key: { type: string }
+        kind: { $ref: "#/components/schemas/SettingKind" }
+        description: { type: string }
+        secret: { type: boolean }
+        options:
+          type: array
+          description: The only accepted values, when the setting is an enum.
+          items: {}
+        default: {}
+        value:
+          description: The effective value; absent for secrets.
+        isSet: { type: boolean, description: A value is stored (otherwise the default applies). }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    AdminOverview:
+      type: object
+      required: [version, commit, builtAt, startedAt, checks, jobs, problems24h, users, backup]
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        builtAt: { type: string }
+        startedAt: { type: string, format: date-time }
+        checks:
+          type: object
+          description: Per dependency, `ok` or `unavailable`.
+          additionalProperties: { type: string }
+        dataDisk:
+          $ref: "#/components/schemas/DiskUsage"
+        cpuTempC:
+          type: number
+          description: Hottest thermal zone, when the host exposes one.
+        jobs:
+          type: object
+          description: Job count per state.
+          additionalProperties: { type: integer }
+        problems24h:
+          type: object
+          required: [errors, warnings]
+          properties:
+            errors: { type: integer }
+            warnings: { type: integer }
+        users:
+          type: object
+          required: [total, pending, admins, activeSessions]
+          properties:
+            total: { type: integer }
+            pending: { type: integer }
+            admins: { type: integer }
+            activeSessions: { type: integer }
+        backup:
+          type: object
+          required: [configured]
+          description: Placeholder until the operator's own backup solution plugs in.
+          properties:
+            configured: { type: boolean }
+            lastSuccessAt: { type: string, format: date-time }
+    DiskUsage:
+      type: object
+      required: [path, freeBytes, totalBytes]
+      properties:
+        path: { type: string }
+        freeBytes: { type: integer, format: int64 }
+        totalBytes: { type: integer, format: int64 }
     Health:
       type: object
       required: [status, version, commit, builtAt, checks]

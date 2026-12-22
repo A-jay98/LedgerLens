@@ -85,6 +85,10 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 				writeProblem(w, r, status, code, detail)
 				return
 			}
+			if status, code, detail, ok := adminProblem(err); ok {
+				writeProblem(w, r, status, code, detail)
+				return
+			}
 			// The cause goes to the log, never to the client.
 			slog.ErrorContext(r.Context(), "handler failed", "method", r.Method, "path", r.URL.Path, "err", err)
 			writeProblem(w, r, http.StatusInternalServerError, CodeInternal, "")

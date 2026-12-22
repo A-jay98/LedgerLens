@@ -50,8 +50,8 @@ it('hides Admin from non-admins and blocks /admin', async () => {
 })
 
 it('lets admins into /admin', async () => {
-  mount('/admin', { ...ME, isAdmin: true })
-  expect(await screen.findByText('Nothing to administer yet')).toBeInTheDocument()
+  mount('/admin/logs', { ...ME, isAdmin: true })
+  expect(await screen.findByRole('navigation', { name: 'Admin' })).toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0)
 })
 

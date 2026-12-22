@@ -141,3 +141,8 @@ func requireAdmin(ctx context.Context) (*Principal, error) {
 	}
 	return p, nil
 }
+
+// RequireAdmin returns the caller when they are an active admin whose group
+// was re-confirmed recently. Admin services call it as a second line behind
+// the x-roles check on the route.
+func RequireAdmin(ctx context.Context) (*Principal, error) { return requireAdmin(ctx) }
