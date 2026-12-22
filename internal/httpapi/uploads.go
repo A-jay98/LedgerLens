@@ -16,7 +16,7 @@ func (s *Server) UploadStatement(ctx context.Context, req UploadStatementRequest
 	p := identity.PrincipalFrom(ctx)
 	in := imports.UploadInput{Via: "web", UserID: p.UserID, AccountID: req.Params.AccountId, Body: req.Body}
 	if p.IsDevice() {
-		in.Via = "shortcut"
+		in.Via, in.TokenID = "shortcut", p.TokenID
 	}
 	if req.Params.Filename != nil {
 		in.Filename = *req.Params.Filename
