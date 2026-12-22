@@ -93,6 +93,7 @@ func newApp(t *testing.T, opts ...func(*testOpts)) *app {
 	pub := &url.URL{Scheme: "https", Host: "ledgerlens.test"}
 	ids, err := identity.New(identity.Config{
 		Pool: pool, Settings: st, Provider: a.idp, SecretKey: key, PublicURL: pub, Now: func() time.Time { return a.now },
+		OnHouseholdCreated: ledger.EnsureDefaults,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -139,20 +139,13 @@ func coalesce(ctx context.Context, job *river.Job[AfterImportArgs]) {
 	if err != nil {
 		return
 	}
-	res, err := c.JobList(ctx, river.NewJobListParams().
-		Kinds(AfterImportArgs{}.Kind()).
-		States(rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRetryable).
-		First(1000))
+	waiting, err := waitingPasses(ctx, c, job.Args.HouseholdID)
 	if err != nil {
 		slog.WarnContext(ctx, "pipeline: list waiting passes", "err", err)
 		return
 	}
-	for _, other := range res.Jobs {
+	for _, other := range waiting {
 		if other.ID == job.ID {
-			continue
-		}
-		var args AfterImportArgs
-		if json.Unmarshal(other.EncodedArgs, &args) != nil || args.HouseholdID != job.Args.HouseholdID {
 			continue
 		}
 		if _, err := c.JobCancel(ctx, other.ID); err != nil {
@@ -161,8 +154,34 @@ func coalesce(ctx context.Context, job *river.Job[AfterImportArgs]) {
 	}
 }
 
+// waitingPasses lists the household's passes that have not started.
+func waitingPasses(ctx context.Context, c *jobs.Client, household uuid.UUID) ([]*rivertype.JobRow, error) {
+	res, err := c.JobList(ctx, river.NewJobListParams().
+		Kinds(AfterImportArgs{}.Kind()).
+		States(rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRetryable).
+		First(1000))
+	if err != nil {
+		return nil, err
+	}
+	var out []*rivertype.JobRow
+	for _, j := range res.Jobs {
+		var args AfterImportArgs
+		if json.Unmarshal(j.EncodedArgs, &args) == nil && args.HouseholdID == household {
+			out = append(out, j)
+		}
+	}
+	return out, nil
+}
+
 // Enqueue schedules a pass for the household.
+//
+// The caller has already committed whatever the pass is for, so a pass that is
+// still waiting will read it: no second job is added. (EnqueueTx cannot know
+// that and always inserts.)
 func Enqueue(ctx context.Context, c *jobs.Client, household uuid.UUID) error {
+	if w, err := waitingPasses(ctx, c, household); err == nil && len(w) > 0 {
+		return nil
+	}
 	_, err := c.Insert(ctx, AfterImportArgs{HouseholdID: household}, nil)
 	return err
 }
