@@ -239,3 +239,88 @@ it('Rules: editing a built-in rule warns it will apply to all accounts; server e
     'Not a valid regular expression',
   )
 })
+
+it('Accounts: editing keeps csvProfile and changing a holder keeps focus on the select', async () => {
+  const profile = { dateColumn: 'Date', descriptionColumn: 'Desc', amountColumn: 'Amt' }
+  const calls = mockApi({
+    'GET /api/accounts': {
+      accounts: [{ ...ACCOUNTS_ONE, csvProfile: profile }],
+    },
+    'PUT /api/accounts/:id': (r: MockRequest) => ({ ...ACCOUNTS_ONE, ...(r.body as object) }),
+  })
+  open('accounts')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Everyday chequing' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Add holder' }))
+  const person = within(dialog()).getAllByLabelText('Person')[1] as HTMLElement
+  person.focus()
+  await userEvent.selectOptions(person, ids.personB)
+  expect(within(dialog()).getAllByLabelText('Person')[1]).toHaveFocus()
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const body = calls.find((c) => c.method === 'PUT')?.body as {
+    csvProfile: unknown
+    holders: unknown[]
+  }
+  expect(body.csvProfile).toEqual(profile)
+  expect(body.holders).toHaveLength(2)
+})
+
+it('Categories: editing keeps sort', async () => {
+  const calls = mockApi({
+    'PUT /api/categories/:id': {
+      id: ids.gas,
+      name: 'Fuel',
+      kind: 'spend',
+      colorSlot: 3,
+      icon: 'car',
+      sort: 1,
+      archived: false,
+    },
+  })
+  open('categories')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Gas' }))
+  const name = within(dialog()).getByLabelText('Name')
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Fuel')
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({
+    name: 'Fuel',
+    sort: 1,
+    parentId: ids.transport,
+    kind: 'spend',
+  })
+})
+
+it('Rules: editing saves, and bad amounts hide the preview', async () => {
+  const calls = mockApi({
+    'GET /api/rules': { rules: RULES },
+    'POST /api/rules/preview': { matches: 7, sample: [] },
+    'PUT /api/rules/:id': { ...RULES[0] },
+  })
+  open('rules')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit rule corner grocer' }))
+  const d = dialog()
+  expect(await within(d).findByText('Matches 7 transactions')).toBeInTheDocument()
+  await userEvent.click(within(d).getByText('Only when… (optional)'))
+  await userEvent.type(within(d).getByLabelText('At least ($)'), 'abc')
+  expect(within(d).queryByText('Matches 7 transactions')).not.toBeInTheDocument()
+  expect(within(d).getByRole('button', { name: 'Save rule' })).toBeDisabled()
+  await userEvent.clear(within(d).getByLabelText('At least ($)'))
+  await userEvent.click(within(d).getByRole('button', { name: 'Save rule' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({
+    pattern: 'corner grocer',
+    categoryId: ids.groceries,
+  })
+})
+
+const ACCOUNTS_ONE = {
+  id: ids.chequing,
+  archived: false,
+  name: 'Everyday chequing',
+  institution: 'Example Bank',
+  kind: 'chequing',
+  last4: '1234',
+  holders: [{ personId: ids.personA, role: 'primary' }],
+}
