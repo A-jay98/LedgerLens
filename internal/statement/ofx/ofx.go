@@ -140,7 +140,7 @@ func parseStatement(rs *node) (statement.Statement, error) {
 			if !a.line.PostedOn.Equal(b.line.PostedOn) {
 				return a.line.PostedOn.Before(b.line.PostedOn)
 			}
-			if a.fit == "" || b.fit == "" {
+			if a.fit == "" || b.fit == "" || a.fit == b.fit {
 				return false
 			}
 			return fitLess(a.fit, b.fit)
@@ -172,12 +172,14 @@ func parseStatement(rs *node) (statement.Statement, error) {
 	return st, nil
 }
 
-// Types whose sign is unambiguous. A file that contradicts them uses the
+// Types whose sign is unambiguous (DEBIT out, CREDIT in). A file that contradicts them uses the
 // opposite convention (or is corrupt); importing it would flip every total, so
 // it fails instead.
 var (
-	debitTypes  = map[string]bool{"DEBIT": true, "CHECK": true, "ATM": true, "POS": true, "FEE": true, "SRVCHG": true, "PAYMENT": true}
-	creditTypes = map[string]bool{"CREDIT": true, "DEP": true, "DIRECTDEP": true}
+	// Only the two generic types: PAYMENT, FEE, POS and friends legitimately
+	// carry either sign (card payments, refunds, reversals).
+	debitTypes  = map[string]bool{"DEBIT": true}
+	creditTypes = map[string]bool{"CREDIT": true}
 )
 
 func parseTxn(t *node) (statement.Line, string, error) {

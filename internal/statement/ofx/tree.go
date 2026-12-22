@@ -56,7 +56,7 @@ func (n *node) child(name string) string {
 // by text is a leaf whether or not it is closed. Declarations, comments and
 // processing instructions are skipped.
 func tokenize(s string) (*node, error) {
-	i := strings.Index(strings.ToUpper(s), "<OFX")
+	i := indexOFX(s)
 	if i < 0 {
 		return nil, perr("no <OFX> element")
 	}
@@ -194,14 +194,20 @@ func parseCents(v string) (int64, error) {
 	if k := strings.IndexAny(v, ".,"); k >= 0 {
 		whole, frac = v[:k], v[k+1:]
 	}
-	frac = strings.TrimRight(frac, "0")
-	if whole == "" && frac == "" && v == "" {
+	if whole == "" && frac == "" {
 		return 0, errAmount
 	}
+	// "1,250" or "1.500" is a thousands separator, not a decimal mark: reject
+	// rather than read it 100 times too small. Trailing zeros beyond two
+	// decimals ("12.500") are tolerated only after a ".".
+	if len(frac) > 2 && !(v[len(whole)] == '.' && strings.Trim(frac[2:], "0") == "") {
+		return 0, errAmount
+	}
+	frac = strings.TrimRight(frac, "0")
 	if whole == "" {
 		whole = "0"
 	}
-	if len(whole) > 15 || len(frac) > 2 || !allDigits(whole) || !allDigits(frac) {
+	if len(whole) > 15 || !allDigits(whole) || !allDigits(frac) {
 		return 0, errAmount
 	}
 	for len(frac) < 2 {
@@ -231,3 +237,14 @@ type amountError struct{}
 func (amountError) Error() string { return "not a valid amount" }
 
 var errAmount = amountError{}
+
+// indexOFX finds "<OFX" case-insensitively without changing byte offsets
+// (strings.ToUpper can change the length of non-ASCII text).
+func indexOFX(s string) int {
+	for i := 0; i+4 <= len(s); i++ {
+		if s[i] == '<' && strings.EqualFold(s[i+1:i+4], "OFX") {
+			return i
+		}
+	}
+	return -1
+}
