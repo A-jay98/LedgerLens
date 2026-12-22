@@ -44,7 +44,7 @@ function CategorySelect({
   const options = useCategoryOptions()
   return (
     <select
-      className={`${input} min-w-0 flex-1`}
+      className={`${input} w-full`}
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -89,8 +89,10 @@ function Done({ match, onClose }: { match: OrderMatch; onClose: () => void }) {
   return (
     <section aria-label="Split by order" className="flex flex-col gap-3">
       <p className="text-sm text-ink-muted">
-        Split by order {match.order.orderRef}. Remove the order to undo the split; the charge goes
-        back to how it was.
+        {match.order.source === 'manual'
+          ? 'Split by the items you typed in'
+          : `Split by order ${match.order.orderRef}`}
+        . Remove the order to undo the split; the charge goes back to how it was.
       </p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
         {match.order.items.map((it) => (
@@ -143,7 +145,10 @@ function Suggestion({ txn, match, onClose }: { txn: Txn; match: OrderMatch; onCl
         </p>
       </div>
       {match.order.items.map((it) => (
-        <div key={it.id} className="flex flex-wrap items-center gap-2">
+        <div
+          key={it.id}
+          className="flex flex-wrap items-center gap-2 border-b border-border pb-3 last:border-0 last:pb-0"
+        >
           <span className="min-w-0 flex-1 truncate text-sm">{it.name}</span>
           <span className="text-sm tabular-nums">
             {formatMoney(it.totalCents, { sign: 'abs' })}
@@ -221,7 +226,10 @@ function TypeIn({ txn, onClose }: { txn: Txn; onClose: () => void }) {
     <section aria-label="What was in the order" className="flex flex-col gap-3">
       <p className={heading}>What was in it</p>
       {rows.map((r, i) => (
-        <div key={r.key} className="flex flex-wrap items-center gap-2">
+        <div
+          key={r.key}
+          className="flex flex-wrap items-center gap-2 border-b border-border pb-3 last:border-0 last:pb-0"
+        >
           <input
             className={`${input} min-w-0 flex-1 basis-40`}
             aria-label={`Item ${i + 1} name`}
