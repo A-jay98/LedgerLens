@@ -156,7 +156,8 @@ WHERE t.id = $1 AND t.household_id = $2
 FOR UPDATE OF t;
 
 -- name: UpdateTxnUser :exec
--- The user's choice: given fields become source user, the Review reason goes.
+-- The user's choice: given fields become source user and the Review reason goes.
+-- A note alone answers nothing, so a note-only change leaves Review as it is.
 UPDATE txn SET
     kind            = COALESCE(sqlc.narg('kind')::text, kind),
     kind_source     = CASE WHEN sqlc.narg('kind')::text IS NULL THEN kind_source ELSE 'user' END,
@@ -166,8 +167,8 @@ UPDATE txn SET
     person_source   = CASE WHEN sqlc.narg('person_id')::uuid IS NULL THEN person_source ELSE 'user' END,
     note            = COALESCE(sqlc.narg('note')::text, note),
     rule_id         = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN NULL ELSE rule_id END,
-    review          = NULL,
-    reviewed_at     = now(),
+    review          = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN NULL ELSE review END,
+    reviewed_at     = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN now() ELSE reviewed_at END,
     updated_at      = now()
 WHERE id = @id AND household_id = @household_id;
 
