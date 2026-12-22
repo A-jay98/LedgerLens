@@ -80,6 +80,11 @@ it('committed: balanced, reviews offered, Amex marked beta', async () => {
   expect(screen.queryByText('Download redacted layout')).not.toBeInTheDocument()
 })
 
+it('scanned: shows the OCR chip with a hint to check the figures', async () => {
+  show(detail({ ocrUsed: true }, [line(1, -34_212)]))
+  expect(await screen.findByText('OCR: check the figures')).toBeInTheDocument()
+})
+
 it('unknown layout: tells what to do; the redacted layout is for admins only', async () => {
   show(detail({ status: 'needs_input', problem: 'unknown_layout', closingCents: undefined }))
   expect(

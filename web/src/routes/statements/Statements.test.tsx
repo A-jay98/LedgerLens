@@ -69,17 +69,17 @@ it('shows a failed upload plainly', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('The file is too large')
 })
 
-it('hides the per-account section while /statements is not implemented', async () => {
+it('says so when the account list cannot be loaded', async () => {
   mockApi({
     'GET /api/statements': Response.json(
-      { code: 'not_implemented', title: 'Not implemented', status: 501 },
-      { status: 501, headers: { 'Content-Type': 'application/problem+json' } },
+      { code: 'internal', title: 'Server error', status: 500 },
+      { status: 500, headers: { 'Content-Type': 'application/problem+json' } },
     ),
     'GET /api/imports': { imports: IMPORTS },
   })
   renderWithProviders(<Statements />)
   expect(await screen.findByText('statement-2026-10.pdf')).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Accounts' })).not.toBeInTheDocument()
+  expect(await screen.findByText(/could not load the account list/i)).toBeInTheDocument()
 })
 
 it('lists each account with its state and a way to fix a held one', async () => {
@@ -122,4 +122,34 @@ it('shows an error for a failing status list that is not "not implemented"', asy
   })
   renderWithProviders(<Statements />)
   expect(await screen.findByText(/Could not load the account list/)).toBeInTheDocument()
+})
+
+it('marks scanned uploads with an OCR chip', async () => {
+  mockApi({
+    'GET /api/statements': { accounts: [] },
+    'GET /api/imports': {
+      imports: [{ ...(IMPORTS[0] as (typeof IMPORTS)[number]), ocrUsed: true }],
+    },
+  })
+  renderWithProviders(<Statements />)
+  expect(await screen.findByText('OCR')).toBeInTheDocument()
+})
+
+it('explains when a statement was available for a due account', async () => {
+  mockApi({
+    'GET /api/imports': { imports: [] },
+    'GET /api/statements': {
+      accounts: [
+        {
+          accountId: ids.card,
+          state: 'overdue',
+          lastPeriodEnd: '2026-10-31',
+          expectedOn: '2026-12-03',
+        },
+      ],
+    },
+  })
+  renderWithProviders(<Statements />)
+  expect(await screen.findByText('Overdue')).toBeInTheDocument()
+  expect(screen.getByText(/It was available from/)).toBeInTheDocument()
 })
