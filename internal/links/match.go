@@ -95,14 +95,15 @@ func Match(txns []Txn, existing []Existing) []Pair {
 		byID[t.ID] = t
 	}
 	rejected := map[unordered]bool{}
-	taken := map[uuid.UUID]bool{}     // in a live link as the refund, or on either side of a move
-	refunded := map[uuid.UUID]int64{} // purchase -> credited so far
+	taken := map[uuid.UUID]bool{}        // in a live link as the refund, or on either side of a move
+	refundTarget := map[uuid.UUID]bool{} // purchases a live refund points at
+	refunded := map[uuid.UUID]int64{}    // purchase -> credited so far
 	for _, e := range existing {
 		switch {
 		case e.Status == StatusRejected:
 			rejected[key(e.From, e.To)] = true
 		case live(e.Status) && e.Kind == KindRefund:
-			taken[e.From] = true
+			taken[e.From], refundTarget[e.To] = true, true
 			if f, ok := byID[e.From]; ok {
 				refunded[e.To] += f.Amount
 			}
@@ -118,7 +119,7 @@ func Match(txns []Txn, existing []Existing) []Pair {
 		return slices.Compare(a.ID[:], b.ID[:])
 	})
 
-	out := matchMoves(sorted, taken, rejected)
+	out := matchMoves(sorted, taken, refundTarget, rejected)
 	// Money moving between own accounts takes precedence: a transaction in a
 	// proposed transfer is not also offered as a refund.
 	for _, p := range out {
@@ -133,16 +134,20 @@ func movable(t Txn) bool {
 		return false
 	case moves(t.Kind):
 		return true
+	case t.Kind == "refund" && (t.KindSource == "statement" || t.AccountKind != "credit"):
+		// A credit the statement calls a refund (or one off a card) is
+		// looked for among purchases first, not among equal debits.
+		return false
 	}
 	// What the user or a rule said it is wins over a coincidence of amounts.
 	return t.KindSource != "user" && t.KindSource != "rule"
 }
 
-func matchMoves(txns []Txn, taken map[uuid.UUID]bool, rejected map[unordered]bool) []Pair {
+func matchMoves(txns []Txn, taken, refundTarget map[uuid.UUID]bool, rejected map[unordered]bool) []Pair {
 	ins := map[int64][]Txn{}
 	outs := map[int64][]Txn{}
 	for _, t := range txns {
-		if taken[t.ID] || t.Amount == 0 || !movable(t) {
+		if taken[t.ID] || refundTarget[t.ID] || t.Split || t.Amount == 0 || !movable(t) {
 			continue
 		}
 		if t.Amount > 0 {
@@ -192,7 +197,7 @@ func matchMoves(txns []Txn, taken map[uuid.UUID]bool, rejected map[unordered]boo
 			kind = KindCardPayment
 		}
 		unique := inCount[c.in.ID] == 1 && outCount[c.out.ID] == 1
-		auto := unique && (moves(c.in.Kind) || moves(c.out.Kind) || (plain(c.in) && plain(c.out)))
+		auto := unique && (moves(c.in.Kind) || moves(c.out.Kind) || (plain(c.in) && plain(c.out) && !statementSaid(c.in) && !statementSaid(c.out)))
 		p := Pair{From: c.in.ID, To: c.out.ID, Kind: kind, Status: StatusSuggested}
 		if auto {
 			p.Status = StatusAuto
@@ -205,6 +210,11 @@ func matchMoves(txns []Txn, taken map[uuid.UUID]bool, rejected map[unordered]boo
 	}
 	return out
 }
+
+// statementSaid: the statement itself labelled the line as something other
+// than a move of money (a paycheque, a refund), so an equal amount elsewhere
+// is more likely a coincidence than its other half.
+func statementSaid(t Txn) bool { return t.KindSource == "statement" && !moves(t.Kind) }
 
 // plain reports a chequing or savings account: where an equal and opposite
 // pair is almost always the owner's own money.

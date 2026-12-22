@@ -255,3 +255,30 @@ func TestMatchIsStableOnRerun(t *testing.T) {
 		t.Fatalf("second pass proposed %+v", again)
 	}
 }
+
+func TestStatementRefundIsLinkedToItsPurchaseNotToAnEqualDebit(t *testing.T) {
+	p := tx(card, "credit", 1, -4000, shop, "spend", "default")
+	r := tx(chq, "chequing", 20, 4000, shop, "refund", "statement")
+	o := tx(sav, "savings", 22, -4000, cafe, "spend", "default")
+	for _, g := range Match([]Txn{p, r, o}, nil) {
+		if g.Kind != KindRefund || g.To != p.ID {
+			t.Fatalf("unexpected %+v", g)
+		}
+	}
+}
+
+func TestPaychequeAgainstRentIsOnlySuggested(t *testing.T) {
+	in := tx(chq, "chequing", 1, 250000, shop, "income", "statement")
+	out := tx(sav, "savings", 2, -250000, cafe, "spend", "default")
+	if g := find(t, Match([]Txn{in, out}, nil), in.ID, out.ID); g.Status != StatusSuggested {
+		t.Fatalf("%+v", g)
+	}
+}
+
+func TestPurchaseInALiveTransferTakesNoRefund(t *testing.T) {
+	out := tx(chq, "chequing", 1, -4000, shop, "transfer", "link")
+	r := tx(card, "credit", 20, 4000, shop, "refund", "default")
+	if got := Match([]Txn{out, r}, nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+}

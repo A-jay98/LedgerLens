@@ -80,7 +80,7 @@ func (s *Service) Create(ctx context.Context, kind string, from, to uuid.UUID) (
 		}); err != nil {
 			return err
 		}
-		if err := applyForced(ctx, q, household, kind, from, to); err != nil {
+		if err := applyLink(ctx, q, household, kind, from, to, true); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, "link.create", audit.Target{Type: "link", ID: id.String()}, nil, map[string]any{"kind": kind})
@@ -166,7 +166,7 @@ func (s *Service) Decide(ctx context.Context, id uuid.UUID, status string) error
 		if err := q.DeleteSuggestedAround(ctx, dbq.DeleteSuggestedAroundParams{HouseholdID: household, SkipID: id, Ids: ids, BothSides: both}); err != nil {
 			return err
 		}
-		if err := applyForced(ctx, q, household, l.Kind, l.FromTxn, l.ToTxn); err != nil {
+		if err := applyLink(ctx, q, household, l.Kind, l.FromTxn, l.ToTxn, false); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, "link.confirm", audit.Target{Type: "link", ID: id.String()}, map[string]any{"status": l.Status}, nil)
@@ -189,6 +189,9 @@ func checkPair(kind string, from, to dbq.LockLinkTxnsRow) error {
 	}
 	switch kind {
 	case KindRefund:
+		if to.Kind == KindTransfer || to.Kind == KindCardPayment {
+			return apperr.Invalid("that transaction is a transfer, not a purchase")
+		}
 		if from.AmountCents > -to.AmountCents {
 			return apperr.Invalid("a refund cannot be larger than the purchase")
 		}
@@ -218,11 +221,13 @@ func checkCapacity(ctx context.Context, q *dbq.Queries, household uuid.UUID, fro
 	return nil
 }
 
-func applyForced(ctx context.Context, q *dbq.Queries, household uuid.UUID, kind string, from, to uuid.UUID) error {
+// applyLink sets the halves' fields. force is for a link the user made by hand;
+// confirming a suggestion keeps what the user set before.
+func applyLink(ctx context.Context, q *dbq.Queries, household uuid.UUID, kind string, from, to uuid.UUID, force bool) error {
 	if kind == KindRefund {
-		_, err := q.ApplyRefund(ctx, dbq.ApplyRefundParams{HouseholdID: household, RefundID: from, PurchaseID: to, Force: true})
+		_, err := q.ApplyRefund(ctx, dbq.ApplyRefundParams{HouseholdID: household, RefundID: from, PurchaseID: to, Force: force})
 		return err
 	}
-	_, err := q.ApplyMoveKind(ctx, dbq.ApplyMoveKindParams{HouseholdID: household, Kind: kind, Ids: []uuid.UUID{from, to}, Force: true})
+	_, err := q.ApplyMoveKind(ctx, dbq.ApplyMoveKindParams{HouseholdID: household, Kind: kind, Ids: []uuid.UUID{from, to}, Force: force})
 	return err
 }
