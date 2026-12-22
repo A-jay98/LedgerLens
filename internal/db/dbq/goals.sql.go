@@ -195,7 +195,7 @@ func (q *Queries) GoalsReviewState(ctx context.Context, arg GoalsReviewStatePara
 const goalsStatementTimeliness = `-- name: GoalsStatementTimeliness :many
 SELECT date_trunc('month', i.period_end)::date AS month,
        count(*)::int AS statements,
-       count(*) FILTER (WHERE i.created_at::date <= i.period_end + $2::int)::int AS on_time
+       count(*) FILTER (WHERE (i.created_at AT TIME ZONE 'UTC')::date <= i.period_end + $2::int)::int AS on_time
 FROM import i
 JOIN account a ON a.id = i.account_id AND a.household_id = i.household_id
 WHERE i.household_id = $1 AND i.status = 'committed' AND i.period_end IS NOT NULL
@@ -241,7 +241,7 @@ INSERT INTO goal (id, household_id, kind, category_id, target_pct, target_cents)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT ON CONSTRAINT goal_one
 DO UPDATE SET target_pct = EXCLUDED.target_pct, target_cents = EXCLUDED.target_cents, updated_at = now()
-RETURNING id, kind, category_id, target_pct, target_cents
+RETURNING id, kind, category_id, target_pct, target_cents, (xmax = 0) AS inserted
 `
 
 type GoalsUpsertParams struct {
@@ -259,6 +259,7 @@ type GoalsUpsertRow struct {
 	CategoryID  *uuid.UUID
 	TargetPct   *int32
 	TargetCents *int64
+	Inserted    bool
 }
 
 // One goal per kind and category: setting it again changes the target.
@@ -278,6 +279,7 @@ func (q *Queries) GoalsUpsert(ctx context.Context, arg GoalsUpsertParams) (Goals
 		&i.CategoryID,
 		&i.TargetPct,
 		&i.TargetCents,
+		&i.Inserted,
 	)
 	return i, err
 }

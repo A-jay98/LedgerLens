@@ -399,8 +399,8 @@ func TestGoalWrites(t *testing.T) {
 
 	// Both writes were audited, and the audit rows carry ids and numbers only.
 	var audits int
-	if err := g.pool.QueryRow(g.ctx, `SELECT count(*) FROM audit_event WHERE action = 'goal.set'`).Scan(&audits); err != nil || audits != 3 {
-		t.Errorf("goal.set audit rows = %d (%v)", audits, err)
+	if err := g.pool.QueryRow(g.ctx, `SELECT count(*) FROM audit_event WHERE action IN ('goal.create', 'goal.update')`).Scan(&audits); err != nil || audits != 3 {
+		t.Errorf("goal.create/update audit rows = %d (%v)", audits, err)
 	}
 
 	// Another household can neither see nor delete them.
