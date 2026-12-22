@@ -335,6 +335,7 @@ type Txn struct {
 	RuleID         *uuid.UUID
 	CategoryHint   string
 	Review         *string
+	ReviewedAt     *time.Time
 	Note           string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
