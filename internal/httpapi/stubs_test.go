@@ -63,7 +63,6 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 		{"GET", "/api/statements"},
 		{"GET", "/api/transactions"},
 		{"GET", "/api/insights/bills"},
-		{"GET", "/api/admin/llm"},
 		{"GET", "/api/admin/telemetry"},
 	} {
 		rec := a.call(t, tc.method, tc.path, "")
