@@ -66,8 +66,6 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 		{"GET", "/api/categories"},
 		{"GET", "/api/rules"},
 		{"GET", "/api/statements"},
-		{"GET", "/api/imports"},
-		{"GET", "/api/imports/" + id},
 		{"GET", "/api/transactions"},
 		{"DELETE", "/api/goals/" + id},
 		{"GET", "/api/goals"},

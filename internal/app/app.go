@@ -34,6 +34,8 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
+	"github.com/a-jay98/ledgerlens/internal/statement"
+	"github.com/a-jay98/ledgerlens/internal/statement/parsers"
 	"github.com/a-jay98/ledgerlens/internal/web"
 )
 
@@ -110,12 +112,14 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	// The after-import job needs the services' steps and the services need
 	// the job client, so steps are registered once both exist.
 	runner := pipeline.NewRunner()
+	importRunner := imports.NewRunner()
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
 		Sweepers: sweepers,
 		Logger:   slog.Default(),
-		Workers:  []func(*river.Workers) error{runner.Workers()},
+		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers()},
+		Queues:   pipeline.Queues(),
 	})
 	if err != nil {
 		return err
@@ -129,14 +133,20 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Links      *links.Service
 		Categorise *categorise.Service
 	}{
-		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
-		Imports:    imports.New(imports.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Ledger: ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		// Extractor and Redact come with the file-reading package; until
+		// they are wired, uploads end as failed/unreadable.
+		Imports: imports.New(imports.Config{
+			Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient,
+			Registry: statement.NewRegistry(parsers.All()...),
+		}),
 		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 	}
+	importRunner.Bind(svc.Imports)
 	// Order matters: categorise, then links, then recurring.
 	if err := runner.Register(
 		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},

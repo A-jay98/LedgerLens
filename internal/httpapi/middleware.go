@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
+	"github.com/a-jay98/ledgerlens/internal/imports"
 	"github.com/a-jay98/ledgerlens/internal/reqctx"
 )
 
@@ -212,11 +213,19 @@ func checkOrigin(r *http.Request, want string) error {
 }
 
 // limitBody caps request bodies so a client can't make the server buffer
-// megabytes for the validator. Upload endpoints (M1) will raise the limit
-// for their own operations.
+// megabytes for the validator. The statement upload alone may carry a file.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		limit := int64(maxBodyBytes)
+		if r.Method == http.MethodPost && r.URL.Path == ServerUrlApi+"/uploads" {
+			limit = imports.MaxUploadBytes
+			// 20 MB over a phone's uplink takes longer than the server's
+			// default read and write timeouts.
+			rc := http.NewResponseController(w)
+			_ = rc.SetReadDeadline(time.Now().Add(3 * time.Minute))
+			_ = rc.SetWriteDeadline(time.Now().Add(3 * time.Minute))
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
