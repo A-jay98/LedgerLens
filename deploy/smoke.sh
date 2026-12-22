@@ -42,7 +42,7 @@ ok "migrate exited 0"
 
 # Health: 200, status ok, every check ok and at least one check reported.
 health() {
-  code=$(curl -sS -o /tmp/smoke-health.json -w '%{http_code}' "$BASE/api/health")
+  code=$(curl -sS -o /tmp/smoke-health.json -w '%{http_code}' "$BASE/api/healthz")
   [ "$code" = 200 ] || { cat /tmp/smoke-health.json; fail "/api/health returned $code"; }
   jq -e '.status == "ok" and (.checks | length > 0) and ([.checks[] == "ok"] | all)' /tmp/smoke-health.json >/dev/null \
     || { cat /tmp/smoke-health.json; fail "health checks not all ok"; }
@@ -86,7 +86,7 @@ ok "pdftotext parsed a PDF; /data and /tmp are writable"
 # A restart keeps the app healthy.
 dc restart ledgerlens
 for _ in $(seq 1 30); do
-  curl -fsS -o /dev/null "$BASE/api/health" && break
+  curl -fsS -o /dev/null "$BASE/api/healthz" && break
   sleep 2
 done
 health
