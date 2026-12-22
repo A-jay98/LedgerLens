@@ -100,6 +100,14 @@ CREATE TABLE rule (
 );
 CREATE INDEX rule_household ON rule (household_id, priority);
 
+-- Seeds already applied to a household (ledger.EnsureDefaults). A seeded row
+-- the user deleted is not put back, and a re-run adds only what is new.
+CREATE TABLE household_seed (
+    household_id uuid NOT NULL REFERENCES household (id) ON DELETE CASCADE,
+    key          text NOT NULL,
+    PRIMARY KEY (household_id, key)
+);
+
 -- An original uploaded file, kept encrypted in the blob store.
 CREATE TABLE statement_file (
     id           uuid        PRIMARY KEY,
@@ -269,6 +277,7 @@ DROP TABLE import_line;
 DROP TABLE import;
 DROP TABLE statement_file;
 DROP TABLE rule;
+DROP TABLE household_seed;
 DROP TABLE merchant;
 DROP TABLE category;
 DROP TABLE account_holder;

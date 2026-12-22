@@ -60,6 +60,11 @@ func (s *Service) CreateHousehold(ctx context.Context, name string) (Household, 
 		if err := s.addMember(ctx, q, hh.ID, p.UserID, HouseholdOwner); err != nil {
 			return err
 		}
+		if s.onHouseholdCreated != nil {
+			if err := s.onHouseholdCreated(ctx, tx, hh.ID); err != nil {
+				return err
+			}
+		}
 		return audit.Record(audit.WithActor(ctx, p.UserID, hh.ID), tx, "household.create", audit.HouseholdTarget(hh.ID), nil, map[string]any{"name": name})
 	})
 	if err != nil {
