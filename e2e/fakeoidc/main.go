@@ -67,7 +67,7 @@ func main() {
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{
 			"issuer": *issuer, "authorization_endpoint": *issuer + "/authorize", "token_endpoint": *issuer + "/token",
-			"jwks_uri": *issuer + "/jwks", "end_session_endpoint": *issuer + "/logout",
+			"jwks_uri": *issuer + "/jwks", "userinfo_endpoint": *issuer + "/userinfo", "end_session_endpoint": *issuer + "/logout",
 			"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 			"code_challenge_methods_supported":      []string{"S256"},
@@ -126,6 +126,22 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "at-" + g.user.Sub, "token_type": "Bearer", "expires_in": 600, "id_token": raw})
+	})
+	mux.HandleFunc("GET /userinfo", func(w http.ResponseWriter, r *http.Request) {
+		sub := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer at-")
+		for _, u := range users {
+			if u.Sub == sub {
+				w.Header().Set("Content-Type", "application/json")
+				// Like Pocket ID, a user in no group has no groups claim at all.
+				c := map[string]any{"sub": u.Sub, "email": u.Email, "name": u.Name}
+				if len(u.Groups) > 0 {
+					c["groups"] = u.Groups
+				}
+				json.NewEncoder(w).Encode(c)
+				return
+			}
+		}
+		http.Error(w, "unknown token", 401)
 	})
 	mux.HandleFunc("GET /logout", func(w http.ResponseWriter, r *http.Request) {
 		if to := r.URL.Query().Get("post_logout_redirect_uri"); to != "" {

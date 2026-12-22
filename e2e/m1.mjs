@@ -20,10 +20,24 @@ async function newUser(browser, scheme = 'light', size = 1280) {
   const ctx = await browser.newContext({ viewport: SIZES[size], colorScheme: scheme, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  page.on('pageerror', (e) => problems.push(`pageerror on ${page.url()}: ${e.message}`));
   page.on('response', (r) => {
     // 401 before sign-in and 404 for "no such thing yet" are expected noise.
     if (r.status() >= 400 && r.url().includes('/api/')) problems.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  // The contract omits absent fields and sends [] for empty lists; a null means the
+  // server forgot to initialise a slice, and the web app reads those without a guard.
+  page.on('response', async (r) => {
+    if (!r.url().includes('/api/') || !(r.headers()['content-type'] ?? '').includes('json')) return;
+    try {
+      const walk = (v, at) => {
+        if (v === null) problems.push(`null in ${new URL(r.url()).pathname} at ${at}`);
+        else if (typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, `${at}.${k}`));
+      };
+      walk(JSON.parse(await r.text()), '');
+    } catch {
+      /* redirects and aborted requests have no body */
+    }
   });
   return { ctx, page };
 }
@@ -166,7 +180,8 @@ const main = async () => {
   await p.getByText('November 2026').waitFor();
   ok((await p.innerText('main')).includes('$237'), 'Home shows $237');
   await p.goto(BASE + '/flow');
-  ok((await p.innerText('main')).includes('Out $237'), 'Flow shows Out $237');
+  await p.getByText('Out $237').waitFor();
+  ok(true, 'Flow shows Out $237');
   await p.goto(BASE + `/transactions?month=${month}`);
   await p.getByText(/6 transactions/).waitFor();
   ok((await p.getByRole('status').first().innerText()).includes('$237.39'), 'Transactions shows $237.39');
@@ -220,7 +235,10 @@ const main = async () => {
   ok((await sp.request.get(BASE + '/api/me')).status() === 401, 'and has no session');
 
   await browser.close();
-  console.log(problems.length ? 'problems seen:\n' + [...new Set(problems)].join('\n') : 'no console or API problems');
+  // The signed-out visitor's first /api/me is a 401 by design; anything else is a bug.
+  const unexpected = [...new Set(problems)].filter((x) => x !== '401 /api/me' && !/status of 401/.test(x));
+  ok(unexpected.length === 0, 'no console errors, page errors, failed API calls or nulls' + (unexpected.length ? ':\n    ' + unexpected.join('\n    ') : ''));
+  console.log(failed ? `${failed} check(s) failed` : 'M1 gate passed');
   process.exit(failed ? 1 : 0);
 };
 main().catch((e) => { console.error(e); process.exit(1); });
