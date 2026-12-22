@@ -134,11 +134,10 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Categorise *categorise.Service
 	}{
 		Ledger: ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
-		// Extractor and Redact come with the file-reading package; until
-		// they are wired, uploads end as failed/unreadable.
 		Imports: imports.New(imports.Config{
 			Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient,
-			Registry: statement.NewRegistry(parsers.All()...),
+			Registry:  statement.NewRegistry(parsers.All()...),
+			Extractor: &statement.FileExtractor{}, Redact: statement.Redact,
 		}),
 		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
