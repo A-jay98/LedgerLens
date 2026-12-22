@@ -6,15 +6,19 @@ import { Icon, iconName } from './Icon'
 /**
  * Pick a category: top level first, then its children. `onChange` fires with a leaf
  * (a child, or a top-level category that has none). `kind` limits to spend or income.
+ * With `allowGroups`, a category that has children can also be picked as a whole
+ * ("All Food"), for things that cover everything under it, such as a spending cap.
  */
 export function CategoryPicker({
   value,
   onChange,
   kind,
+  allowGroups = false,
 }: {
   value?: string
   onChange: (categoryId: string) => void
   kind?: Category['kind']
+  allowGroups?: boolean
 }) {
   const { index } = useCategoryIndex()
   const roots = index.tree.filter((n) => !kind || n.category.kind === kind)
@@ -55,6 +59,15 @@ export function CategoryPicker({
             aria-label={`${open.category.name} subcategory`}
             className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0"
           >
+            {allowGroups && (
+              <Option
+                cat={open.category}
+                label={`All ${open.category.name}`}
+                color={index.color(open.category.id)}
+                pressed={open.category.id === value}
+                onClick={() => onChange(open.category.id)}
+              />
+            )}
             {open.children.map((n) => (
               <Option
                 key={n.category.id}
@@ -73,11 +86,13 @@ export function CategoryPicker({
 
 function Option({
   cat,
+  label,
   color,
   pressed,
   onClick,
 }: {
   cat: Category
+  label?: string
   color: string
   pressed: boolean
   onClick: () => void
@@ -95,7 +110,7 @@ function Option({
     >
       <i aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />
       <Icon name={iconName(cat.icon)} className="size-4" />
-      {cat.name}
+      {label ?? cat.name}
     </button>
   )
 }

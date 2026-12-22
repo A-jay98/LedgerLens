@@ -95,6 +95,8 @@ func TestMatchAccount(t *testing.T) {
 		"unknown last4 with parser":   {statement.Statement{Institution: "Testbank", Last4: "9999", AccountKind: "credit"}, uuid.Nil},
 		"no last4: two on parser":     {statement.Statement{AccountKind: "credit"}, uuid.Nil},
 		"no last4: one on parser":     {statement.Statement{AccountKind: "chequing"}, uuid.Nil}, // parser id differs ("p")
+		"shorter institution name":    {statement.Statement{Institution: "Testbank Canada", Last4: "2222", AccountKind: "credit"}, a2},
+		"only a prefix of a word":     {statement.Statement{Institution: "Testbankers", Last4: "2222", AccountKind: "credit"}, uuid.Nil},
 		"other institution":           {statement.Statement{Institution: "Elsewhere", Last4: "1111", AccountKind: "credit"}, uuid.Nil},
 		"account without institution": {statement.Statement{Institution: "Anything", Last4: "", AccountKind: "chequing"}, uuid.Nil},
 	} {
@@ -133,6 +135,23 @@ func TestCleanFilenameAndSniff(t *testing.T) {
 	} {
 		if got := sniffMediaType([]byte(tc.head), tc.name); got != tc.want {
 			t.Errorf("sniff(%q, %q) = %q, want %q", tc.head, tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSameBank(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"American Express", "American Express Canada", true},
+		{"American Express Canada", "american  express", true}, // either side may be the shorter
+		{"", "Anything", true},
+		{"Testbank", "Testbankers", false}, // whole words only
+		{"Bank", "Other Bank", false},      // a prefix, not a suffix
+	} {
+		if got := sameBank(tc.a, tc.b); got != tc.want {
+			t.Errorf("sameBank(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
 		}
 	}
 }

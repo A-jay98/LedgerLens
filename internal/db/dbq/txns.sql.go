@@ -108,18 +108,19 @@ func (q *Queries) ClearTxnCategory(ctx context.Context, arg ClearTxnCategoryPara
 }
 
 const countTxns = `-- name: CountTxns :one
-SELECT count(*)::int AS matches, COALESCE(sum(t.amount_cents), 0)::bigint AS sum_cents
+SELECT count(*)::int AS matches,
+       COALESCE(sum(t.amount_cents) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR $1::text IS NOT NULL), 0)::bigint AS sum_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
-WHERE t.household_id = $1
-  AND ($2::date IS NULL OR t.posted_on >= $2::date)
-  AND ($3::date IS NULL OR t.posted_on <= $3::date)
-  AND ($4::text IS NULL
-       OR strpos(upper(t.description), upper($4::text)) > 0
-       OR strpos(upper(m.display_name), upper($4::text)) > 0)
-  AND ($5::uuid IS NULL OR t.account_id = $5::uuid)
-  AND ($6::uuid IS NULL OR t.merchant_id = $6::uuid)
-  AND ($7::text IS NULL OR t.kind = $7::text)
+WHERE t.household_id = $2
+  AND ($3::date IS NULL OR t.posted_on >= $3::date)
+  AND ($4::date IS NULL OR t.posted_on <= $4::date)
+  AND ($5::text IS NULL
+       OR strpos(upper(t.description), upper($5::text)) > 0
+       OR strpos(upper(m.display_name), upper($5::text)) > 0)
+  AND ($6::uuid IS NULL OR t.account_id = $6::uuid)
+  AND ($7::uuid IS NULL OR t.merchant_id = $7::uuid)
+  AND ($1::text IS NULL OR t.kind = $1::text)
   AND ($8::boolean IS NULL OR (t.review IS NOT NULL) = $8::boolean)
   AND ($9::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
@@ -137,13 +138,13 @@ WHERE t.household_id = $1
 `
 
 type CountTxnsParams struct {
+	Kind          *string
 	HouseholdID   uuid.UUID
 	FromDate      pgtype.Date
 	ToDate        pgtype.Date
 	Q             *string
 	AccountID     *uuid.UUID
 	MerchantID    *uuid.UUID
-	Kind          *string
 	Review        *bool
 	CategoryIds   []uuid.UUID
 	PersonID      *uuid.UUID
@@ -156,15 +157,18 @@ type CountTxnsRow struct {
 }
 
 // How many transactions the same filters match, and their amounts' sum.
+// Money moving between the household's own accounts (transfers, card payments)
+// is not spending or income, so it stays out of the sum unless the kind filter
+// asks for it. That keeps this number equal to what Home and Flow add up.
 func (q *Queries) CountTxns(ctx context.Context, arg CountTxnsParams) (CountTxnsRow, error) {
 	row := q.db.QueryRow(ctx, countTxns,
+		arg.Kind,
 		arg.HouseholdID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Q,
 		arg.AccountID,
 		arg.MerchantID,
-		arg.Kind,
 		arg.Review,
 		arg.CategoryIds,
 		arg.PersonID,
