@@ -94,9 +94,8 @@ afterwards. See `internal/pipeline`.
 ## Not in this task
 
 `/statements` (reminders), CSV mapping (`csvProfile` on resolve answers 400
-until the CSV task lands), OCR, and wiring the real file extractor and
-`statement.Redact` into `imports.Config` (`Extractor`, `Redact`): until then an
-upload ends `failed/unreadable` ("Reading files is not available").
+until the CSV task lands) and OCR (a PDF with no text layer is held
+`failed/unreadable`).
 
 ## Statement parsers
 

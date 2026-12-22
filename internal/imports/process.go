@@ -96,7 +96,12 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The file could not be read.")
+		detail := "The file could not be read."
+		var ue *statement.UnreadableError
+		if errors.As(err, &ue) && ue.Detail != "" {
+			detail = clip(ue.Detail, 200) // content-free by contract
+		}
+		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, detail)
 	}
 	if doc.MediaType == "application/pdf" && len(doc.Pages) == 0 {
 		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The PDF has no text layer (a scan).")
