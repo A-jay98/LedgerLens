@@ -37,6 +37,7 @@
 package amexca
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -267,7 +268,7 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 			if sec != none && sec != plan && m[2] != "" {
 				want, ok := parseCents(m[2])
 				if ok && want != sum {
-					return st, fmt.Errorf("amexca: section %q does not add up to its printed total", strings.TrimSpace(m[1]))
+					return st, errors.New("amexca: a section does not add up to its printed total")
 				}
 			}
 			sec, sum = none, 0

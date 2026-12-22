@@ -165,7 +165,7 @@ func (a *app) signIn(t *testing.T, next string) *httptest.ResponseRecorder {
 	return a.call(t, http.MethodGet, "/api/auth/callback?code=good&state="+url.QueryEscape(loc.Query().Get("state")), "")
 }
 
-var ajID = identity.Identity{Subject: "aj", Email: "aj@example.test", Name: "AJ", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
+var alexID = identity.Identity{Subject: "alex", Email: "alex@example.test", Name: "Alex", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
 
 func TestAnonymousIsRefused(t *testing.T) {
 	a := newApp(t)
@@ -197,7 +197,7 @@ func TestAnonymousIsRefused(t *testing.T) {
 
 func TestSignInEndToEnd(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	rec := a.signIn(t, "/flow?month=2026-11")
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/flow?month=2026-11" {
 		t.Fatalf("callback: %d %s", rec.Code, rec.Header().Get("Location"))
@@ -217,7 +217,7 @@ func TestSignInEndToEnd(t *testing.T) {
 
 	rec = a.call(t, "GET", "/api/me", "")
 	var me Me
-	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != 200 || me.DisplayName != "AJ" || !me.IsAdmin || me.Onboarding != OnboardingCreateHousehold || me.Household != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != 200 || me.DisplayName != "Alex" || !me.IsAdmin || me.Onboarding != OnboardingCreateHousehold || me.Household != nil {
 		t.Fatalf("me: %d %s", rec.Code, rec.Body)
 	}
 	// Not in a household yet: the user routes are closed, the admin ones open.
@@ -288,7 +288,7 @@ func TestSignInEndToEnd(t *testing.T) {
 func TestLoginNextCannotLeaveTheSite(t *testing.T) {
 	for _, next := range []string{"https://evil.example/", "//evil.example", "/\\evil.example", "javascript:alert(1)"} {
 		a := newApp(t)
-		a.idp.id = ajID
+		a.idp.id = alexID
 		rec := a.signIn(t, next)
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
 			t.Errorf("next=%q landed on %q", next, rec.Header().Get("Location"))
@@ -298,7 +298,7 @@ func TestLoginNextCannotLeaveTheSite(t *testing.T) {
 
 func TestCallbackFailuresRedirectToLogin(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	for _, tc := range []struct{ path, code string }{
 		{"/api/auth/callback?code=good&state=nope", "ceremony_expired"},
 		{"/api/auth/callback", "ceremony_expired"},
@@ -329,7 +329,7 @@ func TestCallbackFailuresRedirectToLogin(t *testing.T) {
 
 func TestCrossOriginMutationRefused(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/logout", nil)
 	req.Header.Set("Origin", "https://evil.example")

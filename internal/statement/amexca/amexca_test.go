@@ -172,7 +172,7 @@ Oct 3  Oct 4  SHOP                          11.00
 Total of New Transactions for CARDMEMBER ONE  10.00
 `
 	_, err := amexca.New().Parse(doc(body))
-	if err == nil || !strings.Contains(err.Error(), "CARDMEMBER ONE") || strings.Contains(err.Error(), "11.00") {
+	if err == nil || strings.Contains(err.Error(), "CARDMEMBER") || strings.Contains(err.Error(), "11.00") {
 		t.Fatalf("err = %v", err)
 	}
 }
