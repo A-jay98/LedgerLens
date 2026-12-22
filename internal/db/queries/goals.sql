@@ -13,7 +13,7 @@ INSERT INTO goal (id, household_id, kind, category_id, target_pct, target_cents)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT ON CONSTRAINT goal_one
 DO UPDATE SET target_pct = EXCLUDED.target_pct, target_cents = EXCLUDED.target_cents, updated_at = now()
-RETURNING id, kind, category_id, target_pct, target_cents;
+RETURNING id, kind, category_id, target_pct, target_cents, (xmax = 0) AS inserted;
 
 -- name: GoalsDelete :one
 DELETE FROM goal WHERE id = $1 AND household_id = $2
@@ -35,7 +35,7 @@ GROUP BY p.month, 2;
 -- app within the grace days of its period end.
 SELECT date_trunc('month', i.period_end)::date AS month,
        count(*)::int AS statements,
-       count(*) FILTER (WHERE i.created_at::date <= i.period_end + sqlc.arg(grace_days)::int)::int AS on_time
+       count(*) FILTER (WHERE (i.created_at AT TIME ZONE 'UTC')::date <= i.period_end + sqlc.arg(grace_days)::int)::int AS on_time
 FROM import i
 JOIN account a ON a.id = i.account_id AND a.household_id = i.household_id
 WHERE i.household_id = $1 AND i.status = 'committed' AND i.period_end IS NOT NULL

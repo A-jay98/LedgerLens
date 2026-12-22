@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/audit"
@@ -569,8 +570,16 @@ func (s *Service) SetGoal(ctx context.Context, in GoalWrite) (Goal, error) {
 			return err
 		}
 		id = row.ID
-		return audit.Record(ctx, tx, "goal.set", audit.Target{Type: "goal", ID: id.String()}, nil, goalAudit(row.Kind, row.CategoryID, row.TargetPct, row.TargetCents))
+		action := "goal.update"
+		if row.Inserted {
+			action = "goal.create"
+		}
+		return audit.Record(ctx, tx, action, audit.Target{Type: "goal", ID: id.String()}, nil, goalAudit(row.Kind, row.CategoryID, row.TargetPct, row.TargetCents))
 	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" { // the category went away meanwhile
+		return Goal{}, apperr.Invalid("categoryId must be one of your spending categories")
+	}
 	if err != nil {
 		return Goal{}, fmt.Errorf("insights: set goal: %w", err)
 	}
@@ -583,7 +592,7 @@ func (s *Service) SetGoal(ctx context.Context, in GoalWrite) (Goal, error) {
 			return x, nil
 		}
 	}
-	return Goal{}, errors.New("insights: goal vanished after it was saved")
+	return Goal{}, apperr.NotFound() // deleted again before it could be read back
 }
 
 // DeleteGoal removes a goal of the caller's household.
