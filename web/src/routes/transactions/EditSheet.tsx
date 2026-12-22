@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { api } from '../../api/client'
 import { useAccounts } from '../../api/hooks/accounts'
 import { useCategoryIndex } from '../../api/hooks/categories'
 import { usePersons } from '../../api/hooks/household'
+import { useNamePlace } from '../../api/hooks/places'
 import { type Txn, type TxnUpdate, useUpdateTransaction } from '../../api/hooks/transactions'
 import { Amount } from '../../components/Amount'
 import { CategoryPicker } from '../../components/CategoryPicker'
@@ -11,6 +13,7 @@ import { PersonAvatar } from '../../components/PersonAvatar'
 import { Segmented } from '../../components/Segmented'
 import { Sheet } from '../../components/Sheet'
 import { btn, btnPrimary, ErrorLine, input } from '../../components/ui'
+import { must } from '../../lib/api'
 import { shortDate } from '../../lib/dates'
 import { EditSheetLinks } from './EditSheetLinks'
 import { SplitEditor } from './SplitEditor'
@@ -77,11 +80,15 @@ function EditForm({
   const persons = usePersons().data ?? []
   const account = useAccounts().data?.find((a) => a.id === txn.accountId)
   const update = useUpdateTransaction()
+  const namePlace = useNamePlace()
 
   const [category, setCategory] = useState(txn.categoryId)
   const [person, setPerson] = useState(txn.personId)
   const [kind, setKind] = useState<Kind>(txn.kind)
   const [note, setNote] = useState(txn.note)
+  const [placeName, setPlaceName] = useState(txn.merchant)
+  // Naming can fold this merchant into another; a retry after a failed second step must use the result.
+  const [place, setPlace] = useState({ id: txn.merchantId, name: txn.merchant })
   // A first answer is almost always meant for every future charge from the merchant.
   const [rule, setRule] = useState(txn.review === 'new_merchant' || txn.review === 'unsure')
   const [splitting, setSplitting] = useState(false)
@@ -92,6 +99,7 @@ function EditForm({
   const personChanged = person !== undefined && person !== txn.personId
   const kindChanged = kind !== txn.kind
   const noteChanged = note.trim() !== txn.note
+  const nameChanged = placeName.trim() !== '' && placeName.trim() !== place.name
   const suggested = txn.suggestedCategoryId
   const split = txn.splits.length > 0
 
@@ -124,10 +132,25 @@ function EditForm({
       }
       if (r.category || r.person || r.kind) body.rule = r
     }
-    update.mutate({ id: txn.id, ...body }, { onSuccess: (t) => (onSaved ? onSaved(t) : onClose()) })
+    const done = (t: Txn) => (onSaved ? onSaved(t) : onClose())
+    const patch = () => update.mutate({ id: txn.id, ...body }, { onSuccess: done })
+    if (!nameChanged) return patch()
+    // Naming first: it may fold this merchant into another, and the rule below should follow it.
+    namePlace.mutate(
+      { id: place.id, name: placeName.trim() },
+      {
+        onSuccess: async (p) => {
+          setPlace({ id: p.id, name: p.name })
+          setPlaceName(p.name)
+          if (Object.keys(body).length) return patch()
+          done(must(await api.GET('/transactions/{id}', { params: { path: { id: txn.id } } })))
+        },
+      },
+    )
   }
 
-  const dirty = categoryChanged || personChanged || kindChanged || noteChanged || confirming
+  const dirty =
+    categoryChanged || personChanged || kindChanged || noteChanged || nameChanged || confirming
 
   return (
     <>
@@ -224,6 +247,21 @@ function EditForm({
       )}
 
       <label className="flex flex-col gap-1 text-sm">
+        <span className={label}>Place name</span>
+        <input
+          className={`${input} w-full`}
+          aria-label="Place name"
+          value={placeName}
+          maxLength={80}
+          onChange={(e) => setPlaceName(e.target.value)}
+        />
+        <span className="text-ink-muted">
+          Applies to every charge with this descriptor. A name another place has joins them. Never
+          sent to an LLM.
+        </span>
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm">
         <span className={label}>Note</span>
         <input
           className={`${input} w-full`}
@@ -260,12 +298,12 @@ function EditForm({
         />
       ) : (
         <>
-          <ErrorLine error={update.error} />
+          <ErrorLine error={namePlace.error ?? update.error} />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={btnPrimary}
-              disabled={!dirty || update.isPending}
+              disabled={!dirty || update.isPending || namePlace.isPending}
               onClick={save}
             >
               {onSaved ? 'Save and next' : 'Save'}
