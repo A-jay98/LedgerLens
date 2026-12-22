@@ -95,7 +95,7 @@ export function SplitEditor({
           {rows.length > 2 && (
             <button
               type="button"
-              className="text-sm text-ink-muted underline"
+              className="min-h-9 text-sm text-ink-muted underline"
               onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
             >
               Remove part {i + 1}

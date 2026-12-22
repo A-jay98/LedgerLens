@@ -42,9 +42,12 @@ export function TransactionsPage() {
   const debounced = useDebounced(search)
   const [open, setOpen] = useState<Txn | undefined>()
 
-  // Only a typed change goes to the URL; a link that sets `q` is read as it is.
-  const latest = useRef({ q: filters.q, set })
-  latest.current = { q: filters.q, set }
+  // Back/forward or a link can change `q` under us; typing goes the other way, via `debounced`.
+  const latest = useRef({ q: filters.q, set, typed: debounced })
+  latest.current = { q: filters.q, set, typed: debounced }
+  useEffect(() => {
+    if ((filters.q ?? '') !== latest.current.typed.trim()) setSearch(filters.q ?? '')
+  }, [filters.q])
   useEffect(() => {
     const q = debounced.trim() || undefined
     if (q !== latest.current.q) latest.current.set({ q })

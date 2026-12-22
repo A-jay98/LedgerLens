@@ -219,3 +219,36 @@ it('shows the empty state when nothing waits', async () => {
   expect(await screen.findByText('Nothing to review')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull()
 })
+
+it('a person-only change does not remember the unconfirmed category', async () => {
+  const calls = mockApi({
+    'GET /api/transactions': page([{ ...fuel, categoryId: ids.gas, categorySource: 'llm' }]),
+    'PATCH /api/transactions/:id': patched,
+  })
+  renderWithProviders(<Review />)
+  fireEvent.click(await screen.findByRole('button', { name: /Northside Fuel/ }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(within(sheet).getByRole('button', { name: /Sam Rivera/ }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Save and next' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+    personId: ids.personA,
+    rule: { category: false, person: true, kind: false },
+  })
+})
+
+it('cannot confirm a Review row that has no category yet, and a note alone does not answer it', async () => {
+  const calls = mockApi({
+    'GET /api/transactions': page([mystery]),
+    'PATCH /api/transactions/:id': patched,
+  })
+  renderWithProviders(<Review />)
+  fireEvent.click(await screen.findByRole('button', { name: /Mystery Shop/ }))
+  const sheet = await screen.findByRole('dialog')
+  const save = within(sheet).getByRole('button', { name: 'Save and next' })
+  expect(save).toBeDisabled()
+  fireEvent.change(within(sheet).getByLabelText('Note'), { target: { value: 'ask Jo' } })
+  fireEvent.click(save)
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ note: 'ask Jo' })
+})

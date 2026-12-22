@@ -94,6 +94,15 @@ function EditForm({
   const suggested = txn.suggestedCategoryId
   const split = txn.splits.length > 0
 
+  // Review is answered by changing something, or by confirming a category (or a transfer) that is
+  // already there. A row with no category cannot be confirmed as it is.
+  const confirming =
+    !!txn.review &&
+    !categoryChanged &&
+    !personChanged &&
+    !kindChanged &&
+    (moves || !!txn.categoryId)
+
   const save = () => {
     const body: TxnUpdate = {}
     if (categoryChanged) body.categoryId = category
@@ -101,14 +110,14 @@ function EditForm({
     if (kindChanged) body.kind = kind
     if (noteChanged) body.note = note.trim()
     // Confirming what is already there still answers the question Review asked.
-    if (txn.review && !categoryChanged && !personChanged && !kindChanged) {
-      if (!moves && txn.categoryId) body.categoryId = txn.categoryId
+    if (confirming) {
+      if (!moves) body.categoryId = txn.categoryId
       else if (person) body.personId = person
       else body.kind = kind
     }
     if (rule) {
       const r = {
-        category: !moves && !!(body.categoryId ?? txn.categoryId),
+        category: !moves && body.categoryId !== undefined,
         person: personChanged,
         kind: kindChanged,
       }
@@ -117,7 +126,7 @@ function EditForm({
     update.mutate({ id: txn.id, ...body }, { onSuccess: (t) => (onSaved ? onSaved(t) : onClose()) })
   }
 
-  const dirty = categoryChanged || personChanged || kindChanged || noteChanged || !!txn.review
+  const dirty = categoryChanged || personChanged || kindChanged || noteChanged || confirming
 
   return (
     <>
