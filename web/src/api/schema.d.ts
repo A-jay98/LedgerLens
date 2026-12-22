@@ -399,6 +399,682 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People money can belong to */
+        get: operations["listPersons"];
+        put?: never;
+        /** Add a person without a login */
+        post: operations["createPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a person */
+        patch: operations["updatePerson"];
+        trace?: never;
+    };
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bank accounts and cards */
+        get: operations["listAccounts"];
+        put?: never;
+        /** Add an account */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace an account's details */
+        put: operations["updateAccount"];
+        post?: never;
+        /**
+         * Archive an account
+         * @description Hides it from reminders and pickers. Its transactions stay.
+         */
+        delete: operations["archiveAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The category tree, flat */
+        get: operations["listCategories"];
+        put?: never;
+        /** Add a category */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename, move or restyle a category */
+        put: operations["updateCategory"];
+        post?: never;
+        /**
+         * Archive a category
+         * @description 409 `category_in_use` while a rule points at it or it has live children.
+         */
+        delete: operations["archiveCategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categorisation rules in the order they run */
+        get: operations["listRules"];
+        put?: never;
+        /**
+         * Add a rule
+         * @description User rules always run before others. `applyToPast` re-runs the cascade on matching transactions the user has not edited.
+         */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a rule (it becomes a user rule) */
+        put: operations["updateRule"];
+        post?: never;
+        /** Delete a rule */
+        delete: operations["deleteRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transactions a rule would match */
+        post: operations["previewRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a statement file
+         * @description The body is the file itself (PDF, OFX/QFX or CSV, 20 MB at most), not a form, so the
+         *     iOS Shortcut can post it directly. Accepts a session, or a device token with the
+         *     `capture` scope as `Authorization: Bearer`.
+         */
+        post: operations["uploadStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Imports, newest first */
+        get: operations["listImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One import with its parsed lines */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        /**
+         * Undo or drop an import
+         * @description Removes its transactions. The file is kept and can be imported again with `retry`. Audited.
+         */
+        delete: operations["discardImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer what a held import needs, then run it again */
+        post: operations["resolveImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse the stored file again */
+        post: operations["retryImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/force": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Commit an unbalanced import anyway
+         * @description The reason is kept on the import and in the audit trail.
+         */
+        post: operations["forceImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The original file */
+        get: operations["downloadImportFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/redacted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Text layout with names, digits and merchants masked
+         * @description For building a parser without sharing the statement: see docs/imports.md.
+         */
+        get: operations["downloadRedactedLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per account: is this cycle's statement in? */
+        get: operations["listStatementStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transactions, newest first */
+        get: operations["listTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same list as CSV */
+        get: operations["exportTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One transaction */
+        get: operations["getTransaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct a transaction
+         * @description Sets the given fields as the user's choice, which nothing automatic overrides, and
+         *     clears its Review reason. A note alone leaves Review as it is. `rule` also remembers
+         *     it for the merchant.
+         */
+        patch: operations["updateTransaction"];
+        trace?: never;
+    };
+    "/transactions/{id}/splits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the parts of a transaction
+         * @description Parts must add up to the amount. An empty list removes the split.
+         */
+        put: operations["splitTransaction"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/review/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept suggested categories
+         * @description Each accepted merchant becomes a user rule.
+         */
+        post: operations["acceptSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link two transactions by hand
+         * @description `fromId` is the refund, or the side that received the money. Answers with it.
+         */
+        post: operations["createLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Confirm or reject a link */
+        put: operations["decideLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Months with data */
+        get: operations["listMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything Home shows for a month */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a month's money went */
+        get: operations["getFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Monthly totals over time */
+        get: operations["getTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recurring charges, what changed and what is next */
+        get: operations["getBills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct a recurring charge */
+        patch: operations["updateRecurring"];
+        trace?: never;
+    };
+    "/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Goals, streaks, badges and month on month */
+        get: operations["getGoals"];
+        /** Set a goal (one per kind and category) */
+        put: operations["setGoal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a goal */
+        delete: operations["deleteGoal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** LLM providers, use and recent failures */
+        get: operations["adminLlmStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send one made-up merchant to each configured provider */
+        post: operations["adminLlmTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/llm/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue categorisation of merchants never asked about */
+        post: operations["adminLlmRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Requests, imports and categorisation over time */
+        get: operations["adminTelemetry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -667,6 +1343,695 @@ export interface components {
              * @example not_found
              */
             code: string;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            hasLogin: boolean;
+        };
+        PersonWrite: {
+            displayName: string;
+        };
+        /** @enum {string} */
+        AccountKind: "credit" | "chequing" | "savings";
+        /** @enum {string} */
+        HolderRole: "primary" | "joint" | "authorized";
+        AccountHolder: {
+            /** Format: uuid */
+            personId: string;
+            role: components["schemas"]["HolderRole"];
+            cardLast4?: string;
+            /** @description Name as printed on the statement. */
+            statementName?: string;
+        };
+        /** @description How to read this account's CSV. Columns are 0-based. Either amountColumn, or debitColumn and creditColumn. */
+        CsvProfile: {
+            hasHeader?: boolean;
+            dateColumn: number;
+            descriptionColumn: number;
+            amountColumn?: number;
+            debitColumn?: number;
+            creditColumn?: number;
+            balanceColumn?: number;
+            cardColumn?: number;
+            /** @description Anything but CAD holds the import (one currency per account). */
+            currencyColumn?: number;
+            /** @description Go layout such as 2006-1-2 (unpadded fields read padded ones too). */
+            dateFormat: string;
+            /** @description The amount column is positive for money out. */
+            invertAmount?: boolean;
+        };
+        Account: {
+            /** Format: uuid */
+            id: string;
+            archived: boolean;
+            /**
+             * Format: int64
+             * @description Closing balance of the latest import; negative when owed.
+             */
+            balanceCents?: number;
+            /** Format: date */
+            balanceOn?: string;
+            name: string;
+            institution: string;
+            kind: components["schemas"]["AccountKind"];
+            last4: string;
+            /** @description Day the statement period ends. Absent: learned from imports. */
+            cycleDay?: number;
+            csvProfile?: components["schemas"]["CsvProfile"];
+            holders: components["schemas"]["AccountHolder"][];
+        };
+        AccountWrite: {
+            name: string;
+            institution?: string;
+            kind: components["schemas"]["AccountKind"];
+            last4?: string;
+            /** @description Day the statement period ends. Absent: learned from imports. */
+            cycleDay?: number;
+            csvProfile?: components["schemas"]["CsvProfile"];
+            holders: components["schemas"]["AccountHolder"][];
+        };
+        /** @enum {string} */
+        CategoryKind: "spend" | "income";
+        Category: {
+            /** Format: uuid */
+            id: string;
+            /** @description Set on built-in categories. */
+            key?: string;
+            archived: boolean;
+            /** Format: uuid */
+            parentId?: string;
+            name: string;
+            kind: components["schemas"]["CategoryKind"];
+            /** @description 1-8 = cat-1..8, 0 = cat-other. Children use their top-level ancestor's. */
+            colorSlot: number;
+            icon: string;
+            sort: number;
+        };
+        CategoryWrite: {
+            /** Format: uuid */
+            parentId?: string;
+            name: string;
+            kind: components["schemas"]["CategoryKind"];
+            /** @description 1-8 = cat-1..8, 0 = cat-other. Children use their top-level ancestor's. */
+            colorSlot?: number;
+            icon?: string;
+            sort?: number;
+        };
+        /** @enum {string} */
+        RuleSource: "user" | "llm" | "seed";
+        /**
+         * @description merchant compares the normalised merchant key; the others the raw descriptor, ignoring case.
+         * @enum {string}
+         */
+        RuleMatch: "merchant" | "prefix" | "contains" | "regex";
+        /** @enum {string} */
+        TxnKind: "spend" | "income" | "transfer" | "card_payment" | "refund" | "fee" | "interest";
+        /** @enum {string} */
+        Direction: "in" | "out";
+        Rule: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["RuleSource"];
+            /** @description Transactions it decided. */
+            hits: number;
+            /** Format: date-time */
+            createdAt: string;
+            matchType: components["schemas"]["RuleMatch"];
+            pattern: string;
+            /** Format: uuid */
+            accountId?: string;
+            direction?: components["schemas"]["Direction"];
+            /** Format: int64 */
+            minAbsCents?: number;
+            /** Format: int64 */
+            maxAbsCents?: number;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            kind?: components["schemas"]["TxnKind"];
+        };
+        RuleWrite: {
+            /** @default true */
+            applyToPast: boolean;
+            matchType: components["schemas"]["RuleMatch"];
+            pattern: string;
+            /** Format: uuid */
+            accountId?: string;
+            direction?: components["schemas"]["Direction"];
+            /** Format: int64 */
+            minAbsCents?: number;
+            /** Format: int64 */
+            maxAbsCents?: number;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            kind?: components["schemas"]["TxnKind"];
+        };
+        /** @enum {string} */
+        ImportStatus: "queued" | "needs_input" | "unbalanced" | "committed" | "failed" | "discarded";
+        /** @enum {string} */
+        ImportProblem: "unknown_layout" | "unreadable" | "parse_error" | "currency" | "account_unknown" | "balances_missing" | "overlap" | "unbalanced";
+        Import: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            sha256: string;
+            /** @enum {string} */
+            via: "web" | "shortcut";
+            status: components["schemas"]["ImportStatus"];
+            problem?: components["schemas"]["ImportProblem"];
+            detail: string;
+            /** Format: uuid */
+            accountId?: string;
+            parserId: string;
+            ocrUsed: boolean;
+            /** Format: date */
+            periodStart?: string;
+            /** Format: date */
+            periodEnd?: string;
+            /** Format: int64 */
+            openingCents?: number;
+            /** Format: int64 */
+            closingCents?: number;
+            /** Format: int64 */
+            linesCents?: number;
+            /**
+             * Format: int64
+             * @description opening + lines - closing; 0 when balanced.
+             */
+            diffCents?: number;
+            /** @enum {string} */
+            balanceSource?: "statement" | "user" | "previous";
+            /** @description The opening balance does not continue the previous import. */
+            gap: boolean;
+            lineCount: number;
+            /** @description Transactions it added (duplicates are skipped). */
+            newCount: number;
+            reviewCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            committedAt?: string;
+        };
+        ImportDetail: {
+            import: components["schemas"]["Import"];
+            lines: components["schemas"]["ImportLine"][];
+            /** @description Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign). */
+            suspects: number[];
+            csv?: components["schemas"]["CsvPreview"];
+            /**
+             * Format: uuid
+             * @description For a CSV waiting for its account: the only account whose saved mapping reads the file. A pre-selection, never applied by itself.
+             */
+            suggestedAccountId?: string;
+        };
+        /** @description Present for a CSV import that waits for input or does not balance: what the mapping form shows. */
+        CsvPreview: {
+            delimiter: string;
+            /** @description The first rows as written (cells shortened). */
+            rows: string[][];
+            columns: number;
+            /** @description A pre-fill only. dateFormat is empty when day and month are ambiguous. */
+            guess: components["schemas"]["CsvProfile"];
+            /** @description Go layouts that read every date in the guessed date column. */
+            dateFormats: string[];
+            /** @description Set when the file's shape matched a reported, unconfirmed layout. */
+            preset?: string;
+        };
+        ImportLine: {
+            lineNo: number;
+            /** Format: date */
+            postedOn: string;
+            /** Format: date */
+            txnOn?: string;
+            /** Format: int64 */
+            amountCents: number;
+            description: string;
+            cardholder?: string;
+            duplicate: boolean;
+        };
+        ImportResolveRequest: {
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: int64 */
+            openingCents?: number;
+            /** Format: int64 */
+            closingCents?: number;
+            csvProfile?: components["schemas"]["CsvProfile"];
+            allowOverlap?: boolean;
+            /** @description Lines whose sign was read wrong. */
+            flipLines?: number[];
+        };
+        /**
+         * @description held: the latest upload waits for input or is unbalanced. unknown: no import yet.
+         * @enum {string}
+         */
+        StatementState: "current" | "due" | "overdue" | "held" | "unknown";
+        StatementStatus: {
+            /** Format: uuid */
+            accountId: string;
+            state: components["schemas"]["StatementState"];
+            /**
+             * Format: date
+             * @description When the next statement should be available.
+             */
+            expectedOn?: string;
+            /** Format: date */
+            lastPeriodEnd?: string;
+            /** Format: uuid */
+            heldImportId?: string;
+            /** @description Gaps between imports, YYYY-MM. */
+            missingMonths?: string[];
+        };
+        /** @enum {string} */
+        ReviewReason: "new_merchant" | "unsure" | "person" | "money_in";
+        /** @enum {string} */
+        CategorySource: "rule" | "statement" | "llm" | "link" | "user";
+        /** @enum {string} */
+        PersonSource: "cardholder" | "rule" | "primary" | "user";
+        Txn: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId: string;
+            /** Format: uuid */
+            importId?: string;
+            /** Format: date */
+            postedOn: string;
+            /** Format: date */
+            txnOn?: string;
+            /**
+             * Format: int64
+             * @description Negative = money out.
+             */
+            amountCents: number;
+            description: string;
+            /** Format: uuid */
+            merchantId: string;
+            merchant: string;
+            kind: components["schemas"]["TxnKind"];
+            /** Format: uuid */
+            categoryId?: string;
+            categorySource?: components["schemas"]["CategorySource"];
+            /** Format: uuid */
+            personId?: string;
+            personSource?: components["schemas"]["PersonSource"];
+            review?: components["schemas"]["ReviewReason"];
+            /** Format: uuid */
+            suggestedCategoryId?: string;
+            suggestedConfidence?: number;
+            note: string;
+            splits: components["schemas"]["Split"][];
+            links: components["schemas"]["TxnLink"][];
+        };
+        TxnPage: {
+            transactions: components["schemas"]["Txn"][];
+            nextCursor?: string;
+            /** @description All matches, not only this page. */
+            count: number;
+            /**
+             * Format: int64
+             * @description Sum of all matches in household sign. Transfers and card payments are left out unless the kind filter asks for them, so it can differ from `count` rows added up by hand.
+             */
+            sumCents: number;
+        };
+        TxnUpdate: {
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            kind?: components["schemas"]["TxnKind"];
+            note?: string;
+            /** @description Also make a rule for this merchant. */
+            rule?: {
+                category?: boolean;
+                person?: boolean;
+                kind?: boolean;
+            };
+        };
+        Split: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            label: string;
+            /** @enum {string} */
+            source: "user" | "order";
+        };
+        SplitWrite: {
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            label?: string;
+        };
+        /** @enum {string} */
+        LinkKind: "refund" | "transfer" | "card_payment";
+        /** @enum {string} */
+        LinkStatus: "auto" | "suggested" | "confirmed" | "rejected";
+        /** @description Seen from one transaction: the other half. */
+        TxnLink: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["LinkKind"];
+            status: components["schemas"]["LinkStatus"];
+            /** Format: uuid */
+            txnId: string;
+            /** Format: int64 */
+            amountCents: number;
+            /** Format: date */
+            postedOn: string;
+            /** Format: uuid */
+            accountId: string;
+            description: string;
+        };
+        Months: {
+            months: components["schemas"]["MonthInfo"][];
+            /** @description Latest month at least one account covers to its end, else the latest with data. */
+            default?: string;
+        };
+        MonthInfo: {
+            month: string;
+            complete: boolean;
+            /** @description Accounts whose statements do not reach the end of the month yet. */
+            missingAccountIds: string[];
+            /** Format: date */
+            coveredThrough?: string;
+        };
+        MoneyStat: {
+            /** Format: int64 */
+            cents: number;
+            /**
+             * Format: int64
+             * @description Median of up to 6 earlier complete months; absent with fewer than 2.
+             */
+            usualCents?: number;
+            /** @description Up to 7 months, oldest first, this one last. */
+            history: number[];
+        };
+        Pace: {
+            /** @description Day the data reaches. */
+            day: number;
+            daysInMonth: number;
+            /** Format: int64 */
+            spentCents: number;
+            /** Format: int64 */
+            usualByDayCents?: number;
+            /** Format: int64 */
+            usualMonthCents?: number;
+            /** Format: int64 */
+            projectedCents?: number;
+        };
+        /** @description A top-level category; categoryId absent = uncategorised. */
+        CategoryStat: {
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: int64 */
+            cents: number;
+            /** Format: int64 */
+            usualCents?: number;
+            /** Format: int64 */
+            usualByDayCents?: number;
+        };
+        Win: {
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: int64 */
+            savedCents: number;
+            /** @enum {string} */
+            reason: "lowest_in_months" | "streak_under_usual" | "under_usual";
+            months?: number;
+        };
+        HomeSummary: {
+            month: string;
+            complete: boolean;
+            in: components["schemas"]["MoneyStat"];
+            out: components["schemas"]["MoneyStat"];
+            kept: components["schemas"]["MoneyStat"];
+            pace: components["schemas"]["Pace"];
+            categories: components["schemas"]["CategoryStat"][];
+            upcoming: components["schemas"]["UpcomingCharge"][];
+            wins: components["schemas"]["Win"][];
+            /** @description Consecutive complete months spent under usual. */
+            underUsualStreak: number;
+            needsYou: {
+                review: number;
+                heldImports: number;
+                dueStatements: number;
+                missedBills: number;
+            };
+        };
+        UpcomingCharge: {
+            /** Format: uuid */
+            seriesId: string;
+            name: string;
+            /** Format: date */
+            on: string;
+            /** Format: int64 */
+            cents: number;
+            /** Format: uuid */
+            categoryId?: string;
+        };
+        FlowSummary: {
+            month: string;
+            /** Format: int64 */
+            incomeCents: number;
+            /** Format: int64 */
+            spentCents: number;
+            income: {
+                name: string;
+                /** Format: uuid */
+                categoryId?: string;
+                /** Format: uuid */
+                personId?: string;
+                /** Format: int64 */
+                cents: number;
+            }[];
+            /** @description Every category with its own direct spend; the client rolls the tree up. Can be negative after refunds. */
+            categories: {
+                /** Format: uuid */
+                categoryId?: string;
+                /** Format: int64 */
+                cents: number;
+            }[];
+            accounts: {
+                /** Format: uuid */
+                accountId: string;
+                /** Format: uuid */
+                topCategoryId?: string;
+                /** Format: int64 */
+                cents: number;
+            }[];
+        };
+        Trends: {
+            months: {
+                month: string;
+                complete: boolean;
+                /** Format: int64 */
+                inCents: number;
+                /** Format: int64 */
+                oneOffInCents: number;
+                /** Format: int64 */
+                outCents: number;
+                /** Format: int64 */
+                oneOffOutCents: number;
+                /** Format: int64 */
+                keptCents: number;
+                /** Format: int64 */
+                steadyInCents?: number;
+                /** Format: int64 */
+                steadyOutCents?: number;
+            }[];
+            categories: {
+                /** Format: uuid */
+                categoryId?: string;
+                cents: number[];
+                /** Format: int64 */
+                usualCents?: number;
+            }[];
+        };
+        /** @enum {string} */
+        RecurringKind: "bill" | "subscription" | "income";
+        /** @enum {string} */
+        Cadence: "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
+        Recurring: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            merchantId?: string;
+            /** Format: uuid */
+            accountId?: string;
+            /** Format: uuid */
+            categoryId?: string;
+            /** Format: uuid */
+            personId?: string;
+            kind: components["schemas"]["RecurringKind"];
+            cadence: components["schemas"]["Cadence"];
+            /** @enum {string} */
+            status: "active" | "ended" | "cancelled" | "dismissed";
+            /**
+             * Format: int64
+             * @description Positive magnitude of the latest charge.
+             */
+            amountCents: number;
+            /** Format: int64 */
+            monthlyCents: number;
+            /** Format: int64 */
+            minCents: number;
+            /** Format: int64 */
+            maxCents: number;
+            /**
+             * Format: int64
+             * @description Latest price change, while recent.
+             */
+            changeCents?: number;
+            /** Format: date */
+            changedOn?: string;
+            /** Format: date */
+            nextOn: string;
+            /** Format: date */
+            lastOn: string;
+            /** @description A new charge brought a cancelled series back; stays until the user acts on it. */
+            reactivated?: boolean;
+            isNew: boolean;
+            missed: boolean;
+            history: number[];
+        };
+        Bills: {
+            /** Format: int64 */
+            fixedMonthlyCents: number;
+            /** Format: int64 */
+            subscriptionsMonthlyCents: number;
+            /** Format: int64 */
+            steadyIncomeCents?: number;
+            series: components["schemas"]["Recurring"][];
+            /** @description Next 30 days. */
+            upcoming: components["schemas"]["UpcomingCharge"][];
+            split: {
+                month: string;
+                /** Format: int64 */
+                fixedCents: number;
+                /** Format: int64 */
+                subscriptionsCents: number;
+                /** Format: int64 */
+                flexibleCents: number;
+            };
+        };
+        /** @enum {string} */
+        GoalKind: "kept_pct" | "category_cap";
+        GoalWrite: {
+            kind: components["schemas"]["GoalKind"];
+            /** Format: uuid */
+            categoryId?: string;
+            targetPct?: number;
+            /** Format: int64 */
+            targetCents?: number;
+        };
+        Goal: {
+            /** Format: uuid */
+            id: string;
+            actualPct?: number;
+            /** Format: int64 */
+            actualCents?: number;
+            kind: components["schemas"]["GoalKind"];
+            /** Format: uuid */
+            categoryId?: string;
+            targetPct?: number;
+            /** Format: int64 */
+            targetCents?: number;
+        };
+        Goals: {
+            month: string;
+            goals: components["schemas"]["Goal"][];
+            /** @description Computed targets for goals not set yet. */
+            suggestions: components["schemas"]["GoalWrite"][];
+            keptHistory: {
+                month: string;
+                pct: number;
+                hit?: boolean;
+            }[];
+            streaks: {
+                /** @enum {string} */
+                key: "months_under_usual" | "caps_kept" | "statements_on_time";
+                current: number;
+                target: number;
+            }[];
+            badges: {
+                /** @enum {string} */
+                key: "under_usual" | "cap_keeper" | "keeper" | "clean_inbox" | "on_time" | "sub_sleuth" | "six_under" | "year_of_keeping";
+                earned: boolean;
+                isNew: boolean;
+                progressPct: number;
+            }[];
+            /** @description Biggest moves against the previous month. */
+            changes: {
+                /** Format: uuid */
+                categoryId: string;
+                /** Format: int64 */
+                cents: number;
+            }[];
+        };
+        AdminLlm: {
+            enabled: boolean;
+            providers: {
+                id: string;
+                configured: boolean;
+                model: string;
+            }[];
+            today: components["schemas"]["LlmUsage"];
+            month: components["schemas"]["LlmUsage"];
+            pendingMerchants: number;
+            recentErrors: {
+                /** Format: date-time */
+                time: string;
+                provider: string;
+                error: string;
+            }[];
+        };
+        LlmUsage: {
+            calls: number;
+            failed: number;
+            merchants: number;
+            inputTokens: number;
+            outputTokens: number;
+        };
+        AdminTelemetry: {
+            days: {
+                /** Format: date */
+                day: string;
+                requests: number;
+                serverErrors: number;
+                p50Ms: number;
+                p95Ms: number;
+                llmCalls: number;
+            }[];
+            parsers: {
+                parserId: string;
+                imports: number;
+                committed: number;
+                held: number;
+                failed: number;
+                ocr: number;
+            }[];
+            coverage: {
+                transactions: number;
+                byRule: number;
+                byStatement: number;
+                byLlm: number;
+                byUser: number;
+                uncategorised: number;
+            };
         };
     };
     responses: {
@@ -1280,6 +2645,1201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Setting"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPersons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        persons: components["schemas"]["Person"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonWrite"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accounts: components["schemas"]["Account"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountWrite"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        categories: components["schemas"]["Category"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryWrite"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["Rule"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWrite"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        matches: number;
+                        sample: components["schemas"]["Txn"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadStatement: {
+        parameters: {
+            query?: {
+                filename?: string;
+                /** @description Default: detected from the file. */
+                accountId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored and queued. A file already imported answers with its existing import. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                accountId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        imports: components["schemas"]["Import"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    discardImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resolveImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    retryImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. For a discarded import this is a new import of the same file. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    forceImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadImportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadRedactedLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStatementStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accounts: components["schemas"]["StatementStatus"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTransactions: {
+        parameters: {
+            query?: {
+                month?: string;
+                from?: string;
+                to?: string;
+                /** @description Text in the merchant or descriptor. */
+                q?: string;
+                accountId?: string;
+                /** @description Includes its descendants. */
+                categoryId?: string;
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+                merchantId?: string;
+                kind?: components["schemas"]["TxnKind"];
+                /** @description Only those waiting in Review. */
+                review?: boolean;
+                uncategorised?: boolean;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TxnPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportTransactions: {
+        parameters: {
+            query?: {
+                month?: string;
+                from?: string;
+                to?: string;
+                /** @description Text in the merchant or descriptor. */
+                q?: string;
+                accountId?: string;
+                /** @description Includes its descendants. */
+                categoryId?: string;
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+                merchantId?: string;
+                kind?: components["schemas"]["TxnKind"];
+                /** @description Only those waiting in Review. */
+                review?: boolean;
+                uncategorised?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Txn"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TxnUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Txn"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    splitTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    splits: components["schemas"]["SplitWrite"][];
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Txn"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    acceptSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: number;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: components["schemas"]["LinkKind"];
+                    /** Format: uuid */
+                    fromId: string;
+                    /** Format: uuid */
+                    toId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Txn"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    decideLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "confirmed" | "rejected";
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMonths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Months"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest month worth showing (see Months). */
+                month?: string;
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeSummary"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getFlow: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest month worth showing (see Months). */
+                month?: string;
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSummary"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTrends: {
+        parameters: {
+            query?: {
+                months?: number;
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBills: {
+        parameters: {
+            query?: {
+                /** @description Only this person. Default: everyone. */
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bills"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateRecurring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind?: components["schemas"]["RecurringKind"];
+                    /** @enum {string} */
+                    status?: "active" | "cancelled" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recurring"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getGoals: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest month worth showing (see Months). */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goals"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Goal"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminLlmStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLlm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminLlmTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: {
+                            provider: string;
+                            ok: boolean;
+                            error?: string;
+                            durationMs?: number;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminLlmRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminTelemetry: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTelemetry"];
                 };
             };
             default: components["responses"]["Problem"];

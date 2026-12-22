@@ -46,6 +46,34 @@ jobs:
       - name: Build the image
         run: nix build .#image --print-build-logs
 
+  e2e:
+    # M1 gate: the real server, Postgres, a fake OIDC provider and headless Chromium
+    # walk a made-up statement from sign-in to Home (e2e/run.sh).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Install web dependencies
+        run: nix develop .#e2e -c make web-install
+
+      - name: End-to-end run
+        run: nix develop .#e2e -c bash e2e/run.sh
+        env:
+          E2E_SHOTS: ${{ runner.temp }}/e2e-shots
+          E2E_LOGS: ${{ runner.temp }}/e2e-app.log
+
+      - name: Keep screenshots and the server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          path: |
+            ${{ runner.temp }}/e2e-shots
+            ${{ runner.temp }}/e2e-app.log
+          retention-days: 7
+
   image-amd64:
     # The image is published for amd64 as well; make sure it keeps building.
     runs-on: ubuntu-24.04
@@ -56,3 +84,9 @@ jobs:
 
       - name: Build the image
         run: nix build .#image --print-build-logs
+
+      - name: Smoke test the image with Compose
+        run: |
+          docker load < result
+          docker tag ghcr.io/a-jay98/ledgerlens:dev ghcr.io/a-jay98/ledgerlens:smoke
+          deploy/smoke.sh

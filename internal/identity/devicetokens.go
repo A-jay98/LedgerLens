@@ -107,7 +107,7 @@ func (s *Service) RevokeDeviceToken(ctx context.Context, id uuid.UUID) error {
 
 // AuthenticateDeviceToken resolves a bearer token to the caller it acts as,
 // carrying the token's scopes. Handlers accepting device tokens (M2) must
-// check Principal.Scopes. ErrUnauthenticated for anything invalid.
+// check Principal.Scopes (the route's x-roles does). ErrUnauthenticated for anything invalid.
 func (s *Service) AuthenticateDeviceToken(ctx context.Context, token string) (*Principal, error) {
 	if !strings.HasPrefix(token, DeviceTokenPrefix) || len(token) > 128 {
 		return nil, ErrUnauthenticated
@@ -123,7 +123,10 @@ func (s *Service) AuthenticateDeviceToken(ctx context.Context, token string) (*P
 	if dt.RevokedAt != nil || user.Status != StatusActive {
 		return nil, ErrUnauthenticated
 	}
-	p := &Principal{UserID: user.ID, DisplayName: user.DisplayName, Status: user.Status, Scopes: dt.Scopes}
+	p := &Principal{UserID: user.ID, DisplayName: user.DisplayName, Status: user.Status, Scopes: dt.Scopes, TokenID: dt.ID}
+	if p.Scopes == nil {
+		p.Scopes = []string{} // non-nil marks a device caller
+	}
 	if err := s.loadHousehold(ctx, p); err != nil {
 		return nil, err
 	}

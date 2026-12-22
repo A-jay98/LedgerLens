@@ -11,7 +11,8 @@ info:
 
     Every operation lists the roles allowed to call it in `x-roles` (any one
     suffices): `public`, `signed_in` (a session, even before the user is in a
-    household), `user` (a session and a household) and `admin`. A missing or
+    household), `user` (a session and a household), `admin` and
+    `token_capture` (a device token with the `capture` scope). A missing or
     unknown role fails server start-up.
 servers:
   - url: /api
@@ -26,6 +27,18 @@ tags:
     description: The household and its members.
   - name: admin
     description: Administration. Needs the admins group, re-confirmed with the identity provider within `auth.admin_recheck_hours`.
+  - name: accounts
+    description: Bank accounts and cards.
+  - name: categories
+    description: The category tree.
+  - name: rules
+    description: Categorisation rules.
+  - name: imports
+    description: Statement files and what became of them.
+  - name: transactions
+    description: The ledger and its Review queue.
+  - name: insights
+    description: Read-only totals computed from the ledger.
 paths:
   /health:
     get:
@@ -542,6 +555,841 @@ paths:
                 $ref: "#/components/schemas/Setting"
         default:
           $ref: "#/components/responses/Problem"
+  /persons:
+    get:
+      operationId: listPersons
+      tags: [household]
+      x-roles: [user]
+      summary: "People money can belong to"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [persons], properties: { persons: { type: array, items: { $ref: "#/components/schemas/Person" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createPerson
+      tags: [household]
+      x-roles: [user]
+      summary: "Add a person without a login"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonWrite" }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /persons/{id}:
+    patch:
+      operationId: updatePerson
+      tags: [household]
+      x-roles: [user]
+      summary: "Rename a person"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /accounts:
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      x-roles: [user]
+      summary: "Bank accounts and cards"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [accounts], properties: { accounts: { type: array, items: { $ref: "#/components/schemas/Account" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      x-roles: [user]
+      summary: "Add an account"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountWrite" }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /accounts/{id}:
+    put:
+      operationId: updateAccount
+      tags: [accounts]
+      x-roles: [user]
+      summary: "Replace an account's details"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: archiveAccount
+      tags: [accounts]
+      x-roles: [user]
+      summary: "Archive an account"
+      description: |
+        Hides it from reminders and pickers. Its transactions stay.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      x-roles: [user]
+      summary: "The category tree, flat"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [categories], properties: { categories: { type: array, items: { $ref: "#/components/schemas/Category" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createCategory
+      tags: [categories]
+      x-roles: [user]
+      summary: "Add a category"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryWrite" }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /categories/{id}:
+    put:
+      operationId: updateCategory
+      tags: [categories]
+      x-roles: [user]
+      summary: "Rename, move or restyle a category"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: archiveCategory
+      tags: [categories]
+      x-roles: [user]
+      summary: "Archive a category"
+      description: |
+        409 `category_in_use` while a rule points at it or it has live children.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /rules:
+    get:
+      operationId: listRules
+      tags: [rules]
+      x-roles: [user]
+      summary: "Categorisation rules in the order they run"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [rules], properties: { rules: { type: array, items: { $ref: "#/components/schemas/Rule" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createRule
+      tags: [rules]
+      x-roles: [user]
+      summary: "Add a rule"
+      description: |
+        User rules always run before others. `applyToPast` re-runs the cascade on matching transactions the user has not edited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleWrite" }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rule" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /rules/{id}:
+    put:
+      operationId: updateRule
+      tags: [rules]
+      x-roles: [user]
+      summary: "Change a rule (it becomes a user rule)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Rule" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteRule
+      tags: [rules]
+      x-roles: [user]
+      summary: "Delete a rule"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /rules/preview:
+    post:
+      operationId: previewRule
+      tags: [rules]
+      x-roles: [user]
+      summary: "Transactions a rule would match"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [matches, sample], properties: { matches: { type: integer }, sample: { type: array, items: { $ref: "#/components/schemas/Txn" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /uploads:
+    post:
+      operationId: uploadStatement
+      tags: [imports]
+      x-roles: [user, token_capture]
+      summary: "Upload a statement file"
+      description: |
+        The body is the file itself (PDF, OFX/QFX or CSV, 20 MB at most), not a form, so the
+        iOS Shortcut can post it directly. Accepts a session, or a device token with the
+        `capture` scope as `Authorization: Bearer`.
+      parameters:
+        - { name: filename, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: accountId, in: query, description: "Default: detected from the file.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "202":
+          description: "Stored and queued. A file already imported answers with its existing import."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports:
+    get:
+      operationId: listImports
+      tags: [imports]
+      x-roles: [user]
+      summary: "Imports, newest first"
+      parameters:
+        - { name: accountId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [imports], properties: { imports: { type: array, items: { $ref: "#/components/schemas/Import" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}:
+    get:
+      operationId: getImport
+      tags: [imports]
+      x-roles: [user]
+      summary: "One import with its parsed lines"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportDetail" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: discardImport
+      tags: [imports]
+      x-roles: [user]
+      summary: "Undo or drop an import"
+      description: |
+        Removes its transactions. The file is kept and can be imported again with `retry`. Audited.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}/resolve:
+    post:
+      operationId: resolveImport
+      tags: [imports]
+      x-roles: [user]
+      summary: "Answer what a held import needs, then run it again"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportResolveRequest" }
+      responses:
+        "202":
+          description: "Queued."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}/retry:
+    post:
+      operationId: retryImport
+      tags: [imports]
+      x-roles: [user]
+      summary: "Parse the stored file again"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "202":
+          description: "Queued. For a discarded import this is a new import of the same file."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}/force:
+    post:
+      operationId: forceImport
+      tags: [imports]
+      x-roles: [admin]
+      summary: "Commit an unbalanced import anyway"
+      description: |
+        The reason is kept on the import and in the audit trail.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [reason], properties: { reason: { type: string, minLength: 3, maxLength: 500 } } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Import" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}/file:
+    get:
+      operationId: downloadImportFile
+      tags: [imports]
+      x-roles: [user]
+      summary: "The original file"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  /imports/{id}/redacted:
+    get:
+      operationId: downloadRedactedLayout
+      tags: [imports]
+      x-roles: [admin]
+      summary: "Text layout with names, digits and merchants masked"
+      description: |
+        For building a parser without sharing the statement: see docs/imports.md.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            text/plain:
+              schema: { type: string }
+        default:
+          $ref: "#/components/responses/Problem"
+  /statements:
+    get:
+      operationId: listStatementStatus
+      tags: [imports]
+      x-roles: [user]
+      summary: "Per account: is this cycle's statement in?"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [accounts], properties: { accounts: { type: array, items: { $ref: "#/components/schemas/StatementStatus" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /transactions:
+    get:
+      operationId: listTransactions
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Transactions, newest first"
+      parameters:
+        - { name: month, in: query, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Text in the merchant or descriptor.", schema: { type: string, maxLength: 100 } }
+        - { name: accountId, in: query, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, description: "Includes its descendants.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, schema: { type: string, format: uuid } }
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
+        - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
+        - { name: uncategorised, in: query, schema: { type: boolean } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TxnPage" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /transactions/export:
+    get:
+      operationId: exportTransactions
+      tags: [transactions]
+      x-roles: [user]
+      summary: "The same list as CSV"
+      parameters:
+        - { name: month, in: query, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, description: "Text in the merchant or descriptor.", schema: { type: string, maxLength: 100 } }
+        - { name: accountId, in: query, schema: { type: string, format: uuid } }
+        - { name: categoryId, in: query, description: "Includes its descendants.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: merchantId, in: query, schema: { type: string, format: uuid } }
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
+        - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
+        - { name: uncategorised, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            text/csv:
+              schema: { type: string }
+        default:
+          $ref: "#/components/responses/Problem"
+  /transactions/{id}:
+    get:
+      operationId: getTransaction
+      tags: [transactions]
+      x-roles: [user]
+      summary: "One transaction"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Txn" }
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateTransaction
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Correct a transaction"
+      description: |
+        Sets the given fields as the user's choice, which nothing automatic overrides, and
+        clears its Review reason. A note alone leaves Review as it is. `rule` also remembers
+        it for the merchant.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TxnUpdate" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Txn" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /transactions/{id}/splits:
+    put:
+      operationId: splitTransaction
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Replace the parts of a transaction"
+      description: |
+        Parts must add up to the amount. An empty list removes the split.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [splits], properties: { splits: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SplitWrite" } } } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Txn" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /review/accept:
+    post:
+      operationId: acceptSuggestions
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Accept suggested categories"
+      description: |
+        Each accepted merchant becomes a user rule.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [ids], properties: { ids: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } } } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [accepted], properties: { accepted: { type: integer } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /links:
+    post:
+      operationId: createLink
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Link two transactions by hand"
+      description: |
+        `fromId` is the refund, or the side that received the money. Answers with it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [kind, fromId, toId], properties: { kind: { $ref: "#/components/schemas/LinkKind" }, fromId: { type: string, format: uuid }, toId: { type: string, format: uuid } } }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Txn" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /links/{id}:
+    put:
+      operationId: decideLink
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Confirm or reject a link"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [status], properties: { status: { type: string, enum: [confirmed, rejected] } } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /months:
+    get:
+      operationId: listMonths
+      tags: [insights]
+      x-roles: [user]
+      summary: "Months with data"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Months" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /insights/home:
+    get:
+      operationId: getHome
+      tags: [insights]
+      x-roles: [user]
+      summary: "Everything Home shows for a month"
+      parameters:
+        - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HomeSummary" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /insights/flow:
+    get:
+      operationId: getFlow
+      tags: [insights]
+      x-roles: [user]
+      summary: "Where a month's money went"
+      parameters:
+        - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FlowSummary" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /insights/trends:
+    get:
+      operationId: getTrends
+      tags: [insights]
+      x-roles: [user]
+      summary: "Monthly totals over time"
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 3, maximum: 36, default: 12 } }
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trends" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /insights/bills:
+    get:
+      operationId: getBills
+      tags: [insights]
+      x-roles: [user]
+      summary: "Recurring charges, what changed and what is next"
+      parameters:
+        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bills" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /recurring/{id}:
+    patch:
+      operationId: updateRecurring
+      tags: [insights]
+      x-roles: [user]
+      summary: "Correct a recurring charge"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { kind: { $ref: "#/components/schemas/RecurringKind" }, status: { type: string, enum: [active, cancelled, dismissed] } } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recurring" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /goals:
+    get:
+      operationId: getGoals
+      tags: [insights]
+      x-roles: [user]
+      summary: "Goals, streaks, badges and month on month"
+      parameters:
+        - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Goals" }
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: setGoal
+      tags: [insights]
+      x-roles: [user]
+      summary: "Set a goal (one per kind and category)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoalWrite" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Goal" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /goals/{id}:
+    delete:
+      operationId: deleteGoal
+      tags: [insights]
+      x-roles: [user]
+      summary: "Remove a goal"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/llm:
+    get:
+      operationId: adminLlmStatus
+      tags: [admin]
+      x-roles: [admin]
+      summary: "LLM providers, use and recent failures"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminLlm" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/llm/test:
+    post:
+      operationId: adminLlmTest
+      tags: [admin]
+      x-roles: [admin]
+      summary: "Send one made-up merchant to each configured provider"
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [results], properties: { results: { type: array, items: { type: object, required: [provider, ok], properties: { provider: { type: string }, ok: { type: boolean }, error: { type: string }, durationMs: { type: integer } } } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/llm/run:
+    post:
+      operationId: adminLlmRun
+      tags: [admin]
+      x-roles: [admin]
+      summary: "Queue categorisation of merchants never asked about"
+      responses:
+        "202":
+          description: "Queued."
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/telemetry:
+    get:
+      operationId: adminTelemetry
+      tags: [admin]
+      x-roles: [admin]
+      summary: "Requests, imports and categorisation over time"
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 14 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminTelemetry" }
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -844,3 +1692,510 @@ components:
           type: string
           description: Stable machine-readable error code.
           example: not_found
+    Person:
+      type: object
+      required: [id, displayName, hasLogin]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        hasLogin: { type: boolean }
+    PersonWrite:
+      type: object
+      additionalProperties: false
+      required: [displayName]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+    AccountKind:
+      type: string
+      enum: [credit, chequing, savings]
+    HolderRole:
+      type: string
+      enum: [primary, joint, authorized]
+    AccountHolder:
+      type: object
+      required: [personId, role]
+      properties:
+        personId: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/HolderRole" }
+        cardLast4: { type: string, pattern: "^([0-9]{4})?$" }
+        statementName: { type: string, maxLength: 80, description: "Name as printed on the statement." }
+    CsvProfile:
+      type: object
+      description: "How to read this account's CSV. Columns are 0-based. Either amountColumn, or debitColumn and creditColumn."
+      required: [dateColumn, descriptionColumn, dateFormat]
+      properties:
+        hasHeader: { type: boolean }
+        dateColumn: { type: integer }
+        descriptionColumn: { type: integer }
+        amountColumn: { type: integer }
+        debitColumn: { type: integer }
+        creditColumn: { type: integer }
+        balanceColumn: { type: integer }
+        cardColumn: { type: integer }
+        currencyColumn: { type: integer, description: "Anything but CAD holds the import (one currency per account)." }
+        dateFormat: { type: string, description: "Go layout such as 2006-1-2 (unpadded fields read padded ones too)." }
+        invertAmount: { type: boolean, description: "The amount column is positive for money out." }
+    Account:
+      type: object
+      required: [id, name, institution, kind, last4, holders, archived]
+      properties:
+        id: { type: string, format: uuid }
+        archived: { type: boolean }
+        balanceCents: { type: integer, format: int64, description: "Closing balance of the latest import; negative when owed." }
+        balanceOn: { type: string, format: date }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        institution: { type: string, maxLength: 80 }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        last4: { type: string, pattern: "^([0-9]{4})?$" }
+        cycleDay: { type: integer, minimum: 1, maximum: 31, description: "Day the statement period ends. Absent: learned from imports." }
+        csvProfile: { $ref: "#/components/schemas/CsvProfile" }
+        holders: { type: array, minItems: 1, items: { $ref: "#/components/schemas/AccountHolder" } }
+    AccountWrite:
+      type: object
+      additionalProperties: false
+      required: [name, kind, holders]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        institution: { type: string, maxLength: 80 }
+        kind: { $ref: "#/components/schemas/AccountKind" }
+        last4: { type: string, pattern: "^([0-9]{4})?$" }
+        cycleDay: { type: integer, minimum: 1, maximum: 31, description: "Day the statement period ends. Absent: learned from imports." }
+        csvProfile: { $ref: "#/components/schemas/CsvProfile" }
+        holders: { type: array, minItems: 1, items: { $ref: "#/components/schemas/AccountHolder" } }
+    CategoryKind:
+      type: string
+      enum: [spend, income]
+    Category:
+      type: object
+      required: [id, name, kind, colorSlot, icon, sort, archived]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: "Set on built-in categories." }
+        archived: { type: boolean }
+        parentId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind: { $ref: "#/components/schemas/CategoryKind" }
+        colorSlot: { type: integer, minimum: 0, maximum: 8, description: "1-8 = cat-1..8, 0 = cat-other. Children use their top-level ancestor's." }
+        icon: { type: string, maxLength: 30 }
+        sort: { type: integer }
+    CategoryWrite:
+      type: object
+      additionalProperties: false
+      required: [name, kind]
+      properties:
+        parentId: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        kind: { $ref: "#/components/schemas/CategoryKind" }
+        colorSlot: { type: integer, minimum: 0, maximum: 8, description: "1-8 = cat-1..8, 0 = cat-other. Children use their top-level ancestor's." }
+        icon: { type: string, maxLength: 30 }
+        sort: { type: integer }
+    RuleSource:
+      type: string
+      enum: [user, llm, seed]
+    RuleMatch:
+      type: string
+      description: "merchant compares the normalised merchant key; the others the raw descriptor, ignoring case."
+      enum: [merchant, prefix, contains, regex]
+    TxnKind:
+      type: string
+      enum: [spend, income, transfer, card_payment, refund, fee, interest]
+    Direction:
+      type: string
+      enum: [in, out]
+    Rule:
+      type: object
+      required: [id, source, matchType, pattern, hits, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        source: { $ref: "#/components/schemas/RuleSource" }
+        hits: { type: integer, description: "Transactions it decided." }
+        createdAt: { type: string, format: date-time }
+        matchType: { $ref: "#/components/schemas/RuleMatch" }
+        pattern: { type: string, minLength: 1, maxLength: 200 }
+        accountId: { type: string, format: uuid }
+        direction: { $ref: "#/components/schemas/Direction" }
+        minAbsCents: { type: integer, format: int64 }
+        maxAbsCents: { type: integer, format: int64 }
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/TxnKind" }
+    RuleWrite:
+      type: object
+      additionalProperties: false
+      required: [matchType, pattern]
+      properties:
+        applyToPast: { type: boolean, default: true }
+        matchType: { $ref: "#/components/schemas/RuleMatch" }
+        pattern: { type: string, minLength: 1, maxLength: 200 }
+        accountId: { type: string, format: uuid }
+        direction: { $ref: "#/components/schemas/Direction" }
+        minAbsCents: { type: integer, format: int64 }
+        maxAbsCents: { type: integer, format: int64 }
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/TxnKind" }
+    ImportStatus:
+      type: string
+      enum: [queued, needs_input, unbalanced, committed, failed, discarded]
+    ImportProblem:
+      type: string
+      enum: [unknown_layout, unreadable, parse_error, currency, account_unknown, balances_missing, overlap, unbalanced]
+    Import:
+      type: object
+      required: [id, fileName, sha256, via, status, detail, parserId, ocrUsed, gap, lineCount, newCount, reviewCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        sha256: { type: string }
+        via: { type: string, enum: [web, shortcut] }
+        status: { $ref: "#/components/schemas/ImportStatus" }
+        problem: { $ref: "#/components/schemas/ImportProblem" }
+        detail: { type: string }
+        accountId: { type: string, format: uuid }
+        parserId: { type: string }
+        ocrUsed: { type: boolean }
+        periodStart: { type: string, format: date }
+        periodEnd: { type: string, format: date }
+        openingCents: { type: integer, format: int64 }
+        closingCents: { type: integer, format: int64 }
+        linesCents: { type: integer, format: int64 }
+        diffCents: { type: integer, format: int64, description: "opening + lines - closing; 0 when balanced." }
+        balanceSource: { type: string, enum: [statement, user, previous] }
+        gap: { type: boolean, description: "The opening balance does not continue the previous import." }
+        lineCount: { type: integer }
+        newCount: { type: integer, description: "Transactions it added (duplicates are skipped)." }
+        reviewCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        committedAt: { type: string, format: date-time }
+    ImportDetail:
+      type: object
+      required: [import, lines, suspects]
+      properties:
+        import: { $ref: "#/components/schemas/Import" }
+        lines: { type: array, items: { $ref: "#/components/schemas/ImportLine" } }
+        suspects: { type: array, items: { type: integer }, description: "Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign)." }
+        csv: { $ref: "#/components/schemas/CsvPreview" }
+        suggestedAccountId: { type: string, format: uuid, description: "For a CSV waiting for its account: the only account whose saved mapping reads the file. A pre-selection, never applied by itself." }
+    CsvPreview:
+      type: object
+      description: "Present for a CSV import that waits for input or does not balance: what the mapping form shows."
+      required: [delimiter, rows, columns, guess, dateFormats]
+      properties:
+        delimiter: { type: string }
+        rows: { type: array, items: { type: array, items: { type: string } }, description: "The first rows as written (cells shortened)." }
+        columns: { type: integer }
+        guess: { $ref: "#/components/schemas/CsvProfile", description: "A pre-fill only. dateFormat is empty when day and month are ambiguous." }
+        dateFormats: { type: array, items: { type: string }, description: "Go layouts that read every date in the guessed date column." }
+        preset: { type: string, description: "Set when the file's shape matched a reported, unconfirmed layout." }
+    ImportLine:
+      type: object
+      required: [lineNo, postedOn, amountCents, description, duplicate]
+      properties:
+        lineNo: { type: integer }
+        postedOn: { type: string, format: date }
+        txnOn: { type: string, format: date }
+        amountCents: { type: integer, format: int64 }
+        description: { type: string }
+        cardholder: { type: string }
+        duplicate: { type: boolean }
+    ImportResolveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId: { type: string, format: uuid }
+        openingCents: { type: integer, format: int64 }
+        closingCents: { type: integer, format: int64 }
+        csvProfile: { $ref: "#/components/schemas/CsvProfile" }
+        allowOverlap: { type: boolean }
+        flipLines: { type: array, maxItems: 50, items: { type: integer }, description: "Lines whose sign was read wrong." }
+    StatementState:
+      type: string
+      description: "held: the latest upload waits for input or is unbalanced. unknown: no import yet."
+      enum: [current, due, overdue, held, unknown]
+    StatementStatus:
+      type: object
+      required: [accountId, state]
+      properties:
+        accountId: { type: string, format: uuid }
+        state: { $ref: "#/components/schemas/StatementState" }
+        expectedOn: { type: string, format: date, description: "When the next statement should be available." }
+        lastPeriodEnd: { type: string, format: date }
+        heldImportId: { type: string, format: uuid }
+        missingMonths: { type: array, items: { type: string }, description: "Gaps between imports, YYYY-MM." }
+    ReviewReason:
+      type: string
+      enum: [new_merchant, unsure, person, money_in]
+    CategorySource:
+      type: string
+      enum: [rule, statement, llm, link, user]
+    PersonSource:
+      type: string
+      enum: [cardholder, rule, primary, user]
+    Txn:
+      type: object
+      required: [id, accountId, postedOn, amountCents, description, merchantId, merchant, kind, splits, links, note]
+      properties:
+        id: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        importId: { type: string, format: uuid }
+        postedOn: { type: string, format: date }
+        txnOn: { type: string, format: date }
+        amountCents: { type: integer, format: int64, description: "Negative = money out." }
+        description: { type: string }
+        merchantId: { type: string, format: uuid }
+        merchant: { type: string }
+        kind: { $ref: "#/components/schemas/TxnKind" }
+        categoryId: { type: string, format: uuid }
+        categorySource: { $ref: "#/components/schemas/CategorySource" }
+        personId: { type: string, format: uuid }
+        personSource: { $ref: "#/components/schemas/PersonSource" }
+        review: { $ref: "#/components/schemas/ReviewReason" }
+        suggestedCategoryId: { type: string, format: uuid }
+        suggestedConfidence: { type: number }
+        note: { type: string }
+        splits: { type: array, items: { $ref: "#/components/schemas/Split" } }
+        links: { type: array, items: { $ref: "#/components/schemas/TxnLink" } }
+    TxnPage:
+      type: object
+      required: [transactions, count, sumCents]
+      properties:
+        transactions: { type: array, items: { $ref: "#/components/schemas/Txn" } }
+        nextCursor: { type: string }
+        count: { type: integer, description: "All matches, not only this page." }
+        sumCents: { type: integer, format: int64, description: "Sum of all matches in household sign. Transfers and card payments are left out unless the kind filter asks for them, so it can differ from `count` rows added up by hand." }
+    TxnUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/TxnKind" }
+        note: { type: string, maxLength: 500 }
+        rule: { type: object, additionalProperties: false, description: "Also make a rule for this merchant.", properties: { category: { type: boolean }, person: { type: boolean }, kind: { type: boolean } } }
+    Split:
+      type: object
+      required: [id, amountCents, label, source]
+      properties:
+        id: { type: string, format: uuid }
+        amountCents: { type: integer, format: int64 }
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        label: { type: string }
+        source: { type: string, enum: [user, order] }
+    SplitWrite:
+      type: object
+      additionalProperties: false
+      required: [amountCents]
+      properties:
+        amountCents: { type: integer, format: int64 }
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        label: { type: string, maxLength: 200 }
+    LinkKind:
+      type: string
+      enum: [refund, transfer, card_payment]
+    LinkStatus:
+      type: string
+      enum: [auto, suggested, confirmed, rejected]
+    TxnLink:
+      type: object
+      description: "Seen from one transaction: the other half."
+      required: [id, kind, status, txnId, amountCents, postedOn, accountId, description]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/LinkKind" }
+        status: { $ref: "#/components/schemas/LinkStatus" }
+        txnId: { type: string, format: uuid }
+        amountCents: { type: integer, format: int64 }
+        postedOn: { type: string, format: date }
+        accountId: { type: string, format: uuid }
+        description: { type: string }
+    Months:
+      type: object
+      required: [months]
+      properties:
+        months: { type: array, items: { $ref: "#/components/schemas/MonthInfo" } }
+        default: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", description: "Latest month at least one account covers to its end, else the latest with data." }
+    MonthInfo:
+      type: object
+      required: [month, complete, missingAccountIds]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        complete: { type: boolean }
+        missingAccountIds: { type: array, items: { type: string, format: uuid }, description: "Accounts whose statements do not reach the end of the month yet." }
+        coveredThrough: { type: string, format: date }
+    MoneyStat:
+      type: object
+      required: [cents, history]
+      properties:
+        cents: { type: integer, format: int64 }
+        usualCents: { type: integer, format: int64, description: "Median of up to 6 earlier complete months; absent with fewer than 2." }
+        history: { type: array, items: { type: integer, format: int64 }, description: "Up to 7 months, oldest first, this one last." }
+    Pace:
+      type: object
+      required: [day, daysInMonth, spentCents]
+      properties:
+        day: { type: integer, description: "Day the data reaches." }
+        daysInMonth: { type: integer }
+        spentCents: { type: integer, format: int64 }
+        usualByDayCents: { type: integer, format: int64 }
+        usualMonthCents: { type: integer, format: int64 }
+        projectedCents: { type: integer, format: int64 }
+    CategoryStat:
+      type: object
+      description: "A top-level category; categoryId absent = uncategorised."
+      required: [cents]
+      properties:
+        categoryId: { type: string, format: uuid }
+        cents: { type: integer, format: int64 }
+        usualCents: { type: integer, format: int64 }
+        usualByDayCents: { type: integer, format: int64 }
+    Win:
+      type: object
+      required: [categoryId, savedCents, reason]
+      properties:
+        categoryId: { type: string, format: uuid }
+        savedCents: { type: integer, format: int64 }
+        reason: { type: string, enum: [lowest_in_months, streak_under_usual, under_usual] }
+        months: { type: integer }
+    HomeSummary:
+      type: object
+      required: [month, complete, in, out, kept, pace, categories, upcoming, wins, underUsualStreak, needsYou]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        complete: { type: boolean }
+        in: { $ref: "#/components/schemas/MoneyStat" }
+        out: { $ref: "#/components/schemas/MoneyStat" }
+        kept: { $ref: "#/components/schemas/MoneyStat" }
+        pace: { $ref: "#/components/schemas/Pace" }
+        categories: { type: array, items: { $ref: "#/components/schemas/CategoryStat" } }
+        upcoming: { type: array, items: { $ref: "#/components/schemas/UpcomingCharge" } }
+        wins: { type: array, items: { $ref: "#/components/schemas/Win" } }
+        underUsualStreak: { type: integer, description: "Consecutive complete months spent under usual." }
+        needsYou: { type: object, required: [review, heldImports, dueStatements, missedBills], properties: { review: { type: integer }, heldImports: { type: integer }, dueStatements: { type: integer }, missedBills: { type: integer } } }
+    UpcomingCharge:
+      type: object
+      required: [seriesId, name, on, cents]
+      properties:
+        seriesId: { type: string, format: uuid }
+        name: { type: string }
+        on: { type: string, format: date }
+        cents: { type: integer, format: int64 }
+        categoryId: { type: string, format: uuid }
+    FlowSummary:
+      type: object
+      required: [month, incomeCents, spentCents, income, categories, accounts]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        incomeCents: { type: integer, format: int64 }
+        spentCents: { type: integer, format: int64 }
+        income: { type: array, items: { type: object, required: [name, cents], properties: { name: { type: string }, categoryId: { type: string, format: uuid }, personId: { type: string, format: uuid }, cents: { type: integer, format: int64 } } } }
+        categories: { type: array, items: { type: object, required: [cents], properties: { categoryId: { type: string, format: uuid }, cents: { type: integer, format: int64 } } }, description: "Every category with its own direct spend; the client rolls the tree up. Can be negative after refunds." }
+        accounts: { type: array, items: { type: object, required: [accountId, cents], properties: { accountId: { type: string, format: uuid }, topCategoryId: { type: string, format: uuid }, cents: { type: integer, format: int64 } } } }
+    Trends:
+      type: object
+      required: [months, categories]
+      properties:
+        months: { type: array, items: { type: object, required: [month, complete, inCents, oneOffInCents, outCents, oneOffOutCents, keptCents], properties: { month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }, complete: { type: boolean }, inCents: { type: integer, format: int64 }, oneOffInCents: { type: integer, format: int64 }, outCents: { type: integer, format: int64 }, oneOffOutCents: { type: integer, format: int64 }, keptCents: { type: integer, format: int64 }, steadyInCents: { type: integer, format: int64 }, steadyOutCents: { type: integer, format: int64 } } } }
+        categories: { type: array, items: { type: object, required: [cents], properties: { categoryId: { type: string, format: uuid }, cents: { type: array, items: { type: integer, format: int64 } }, usualCents: { type: integer, format: int64 } } } }
+    RecurringKind:
+      type: string
+      enum: [bill, subscription, income]
+    Cadence:
+      type: string
+      enum: [weekly, biweekly, monthly, quarterly, yearly]
+    Recurring:
+      type: object
+      required: [id, name, kind, cadence, status, amountCents, monthlyCents, minCents, maxCents, nextOn, lastOn, isNew, missed, history]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        merchantId: { type: string, format: uuid }
+        accountId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        personId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/RecurringKind" }
+        cadence: { $ref: "#/components/schemas/Cadence" }
+        status: { type: string, enum: [active, ended, cancelled, dismissed] }
+        amountCents: { type: integer, format: int64, description: "Positive magnitude of the latest charge." }
+        monthlyCents: { type: integer, format: int64 }
+        minCents: { type: integer, format: int64 }
+        maxCents: { type: integer, format: int64 }
+        changeCents: { type: integer, format: int64, description: "Latest price change, while recent." }
+        changedOn: { type: string, format: date }
+        nextOn: { type: string, format: date }
+        lastOn: { type: string, format: date }
+        reactivated: { type: boolean, description: "A new charge brought a cancelled series back; stays until the user acts on it." }
+        isNew: { type: boolean }
+        missed: { type: boolean }
+        history: { type: array, items: { type: integer, format: int64 } }
+    Bills:
+      type: object
+      required: [fixedMonthlyCents, subscriptionsMonthlyCents, series, upcoming, split]
+      properties:
+        fixedMonthlyCents: { type: integer, format: int64 }
+        subscriptionsMonthlyCents: { type: integer, format: int64 }
+        steadyIncomeCents: { type: integer, format: int64 }
+        series: { type: array, items: { $ref: "#/components/schemas/Recurring" } }
+        upcoming: { type: array, items: { $ref: "#/components/schemas/UpcomingCharge" }, description: "Next 30 days." }
+        split: { type: object, required: [month, fixedCents, subscriptionsCents, flexibleCents], properties: { month: { type: string }, fixedCents: { type: integer, format: int64 }, subscriptionsCents: { type: integer, format: int64 }, flexibleCents: { type: integer, format: int64 } } }
+    GoalKind:
+      type: string
+      enum: [kept_pct, category_cap]
+    GoalWrite:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { $ref: "#/components/schemas/GoalKind" }
+        categoryId: { type: string, format: uuid }
+        targetPct: { type: integer, minimum: 1, maximum: 100 }
+        targetCents: { type: integer, format: int64, minimum: 1 }
+    Goal:
+      type: object
+      required: [id, kind]
+      properties:
+        id: { type: string, format: uuid }
+        actualPct: { type: integer }
+        actualCents: { type: integer, format: int64 }
+        kind: { $ref: "#/components/schemas/GoalKind" }
+        categoryId: { type: string, format: uuid }
+        targetPct: { type: integer, minimum: 1, maximum: 100 }
+        targetCents: { type: integer, format: int64, minimum: 1 }
+    Goals:
+      type: object
+      required: [month, goals, suggestions, keptHistory, streaks, badges, changes]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        goals: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+        suggestions: { type: array, items: { $ref: "#/components/schemas/GoalWrite" }, description: "Computed targets for goals not set yet." }
+        keptHistory: { type: array, items: { type: object, required: [month, pct], properties: { month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }, pct: { type: integer }, hit: { type: boolean } } } }
+        streaks: { type: array, items: { type: object, required: [key, current, target], properties: { key: { type: string, enum: [months_under_usual, caps_kept, statements_on_time] }, current: { type: integer }, target: { type: integer } } } }
+        badges: { type: array, items: { type: object, required: [key, earned, isNew, progressPct], properties: { key: { type: string, enum: [under_usual, cap_keeper, keeper, clean_inbox, on_time, sub_sleuth, six_under, year_of_keeping] }, earned: { type: boolean }, isNew: { type: boolean }, progressPct: { type: integer } } } }
+        changes: { type: array, items: { type: object, required: [categoryId, cents], properties: { categoryId: { type: string, format: uuid }, cents: { type: integer, format: int64 } } }, description: "Biggest moves against the previous month." }
+    AdminLlm:
+      type: object
+      required: [enabled, providers, today, month, pendingMerchants, recentErrors]
+      properties:
+        enabled: { type: boolean }
+        providers: { type: array, items: { type: object, required: [id, configured, model], properties: { id: { type: string }, configured: { type: boolean }, model: { type: string } } } }
+        today: { $ref: "#/components/schemas/LlmUsage" }
+        month: { $ref: "#/components/schemas/LlmUsage" }
+        pendingMerchants: { type: integer }
+        recentErrors: { type: array, items: { type: object, required: [time, provider, error], properties: { time: { type: string, format: date-time }, provider: { type: string }, error: { type: string } } } }
+    LlmUsage:
+      type: object
+      required: [calls, failed, merchants, inputTokens, outputTokens]
+      properties:
+        calls: { type: integer }
+        failed: { type: integer }
+        merchants: { type: integer }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+    AdminTelemetry:
+      type: object
+      required: [days, parsers, coverage]
+      properties:
+        days: { type: array, items: { type: object, required: [day, requests, serverErrors, p50Ms, p95Ms, llmCalls], properties: { day: { type: string, format: date }, requests: { type: integer }, serverErrors: { type: integer }, p50Ms: { type: integer }, p95Ms: { type: integer }, llmCalls: { type: integer } } } }
+        parsers: { type: array, items: { type: object, required: [parserId, imports, committed, held, failed, ocr], properties: { parserId: { type: string }, imports: { type: integer }, committed: { type: integer }, held: { type: integer }, failed: { type: integer }, ocr: { type: integer } } } }
+        coverage: { type: object, required: [transactions, byRule, byStatement, byLlm, byUser, uncategorised], properties: { transactions: { type: integer }, byRule: { type: integer }, byStatement: { type: integer }, byLlm: { type: integer }, byUser: { type: integer }, uncategorised: { type: integer } } }

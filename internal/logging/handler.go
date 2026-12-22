@@ -1,5 +1,5 @@
 // Package logging sets up log/slog: JSON lines to stdout (journald on
-// the host) and, once the database is up, an asynchronous copy into the
+// systemd) and, once the database is up, an asynchronous copy into the
 // app_log table for the admin panel. Lines carry the request id and user of
 // the request they were logged under.
 package logging

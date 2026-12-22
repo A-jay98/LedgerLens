@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-jay98/ledgerlens/internal/apperr"
+
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
@@ -78,6 +80,13 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 			writeProblem(w, r, http.StatusBadRequest, CodeBadRequest, "")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if ae, ok := apperr.As(err); ok {
+				if ae.Status >= http.StatusInternalServerError && ae != apperr.ErrNotImplemented {
+					slog.WarnContext(r.Context(), "request failed", "code", ae.Code, "err", err)
+				}
+				writeProblem(w, r, ae.Status, ae.Code, ae.Detail)
+				return
+			}
 			if status, code, detail, ok := identityProblem(err); ok {
 				if status >= http.StatusInternalServerError {
 					slog.WarnContext(r.Context(), "request failed", "code", code, "err", err)
@@ -105,6 +114,7 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 	})
 	r.Use(
 		requestID,
+		responseHardening,
 		recoverPanics,
 		realIP(opts.TrustedProxies),
 		accessLog(opts.AccessLog),
@@ -211,5 +221,22 @@ func spaHandler(spa fs.FS) http.Handler {
 		req2.URL.Path = "/"
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, req2)
+	})
+}
+
+// responseHardening stops browsers guessing a type for anything the server
+// sends, and makes API responses (notably the stored statement download) inert
+// if opened directly: no scripts, saved rather than rendered.
+func responseHardening(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+			if strings.HasSuffix(r.URL.Path, "/file") {
+				h.Set("Content-Disposition", "attachment")
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }

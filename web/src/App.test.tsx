@@ -9,7 +9,7 @@ import { Login } from './routes/Login'
 
 const ME = {
   id: '018f0000-0000-7000-8000-000000000001',
-  displayName: 'AJ',
+  displayName: 'Alex',
   email: 'a@x',
   isAdmin: false,
   theme: 'system',
@@ -36,11 +36,48 @@ function mount(path: string, me: object | number) {
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
-it('renders the nav and an empty Home', async () => {
+it('mounts no page, so fires no data request, until we know who is signed in', async () => {
+  const urls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (req: Request) => {
+      urls.push(new URL(req.url).pathname)
+      return Response.json({ ...ME, onboarding: 'create_household' })
+    }),
+  )
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByLabelText('Household name')
+  expect(urls).toEqual(['/api/me'])
+})
+
+it('renders the nav and Home', async () => {
   mount('/', ME)
+  expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
   expect(screen.getAllByRole('link', { name: 'Flow' }).length).toBeGreaterThan(0)
-  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
-  expect(screen.getByText('Nothing here yet')).toBeInTheDocument()
+})
+
+it.each([
+  ['/transactions', 'Transactions'],
+  ['/household', 'Household'],
+  ['/statements/abc', 'Statement'],
+  ['/flow', 'Flow'],
+  ['/review', 'Review'],
+])('routes %s to its page', async (path, heading) => {
+  mount(path, ME)
+  expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
+})
+
+it('lists the new admin tabs and routes to them', async () => {
+  mount('/admin/llm', { ...ME, isAdmin: true })
+  expect(await screen.findByRole('heading', { name: 'LLM' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Telemetry' })).toBeInTheDocument()
 })
 
 it('hides Admin from non-admins and blocks /admin', async () => {
@@ -62,7 +99,7 @@ it('shows the admin area to an admin who has no household yet', async () => {
 
 it('switches theme and remembers it', async () => {
   mount('/profile', ME)
-  await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Dark' }))
   expect(document.documentElement.dataset.theme).toBe('dark')
   expect(localStorage.getItem('ll-theme')).toBe('dark')
 })

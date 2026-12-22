@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AccessLog struct {
@@ -25,6 +26,30 @@ type AccessLog struct {
 	DurationMs  int32
 	Ip          *netip.Addr
 	UserAgent   string
+}
+
+type Account struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	Institution string
+	Kind        string
+	Last4       string
+	Currency    string
+	ParserID    string
+	CsvProfile  []byte
+	CycleDay    *int16
+	ArchivedAt  *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type AccountHolder struct {
+	AccountID     uuid.UUID
+	PersonID      uuid.UUID
+	Role          string
+	CardLast4     string
+	StatementName string
 }
 
 type AppLog struct {
@@ -73,6 +98,20 @@ type AuthCeremony struct {
 	ExpiresAt    time.Time
 }
 
+type Category struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	ParentID    *uuid.UUID
+	Key         *string
+	Name        string
+	Kind        string
+	ColorSlot   int16
+	Icon        string
+	Sort        int32
+	ArchivedAt  *time.Time
+	CreatedAt   time.Time
+}
+
 type DeviceToken struct {
 	ID          uuid.UUID
 	UserID      uuid.UUID
@@ -85,11 +124,27 @@ type DeviceToken struct {
 	RevokedAt   *time.Time
 }
 
+type Goal struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Kind        string
+	CategoryID  *uuid.UUID
+	TargetPct   *int32
+	TargetCents *int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Household struct {
 	ID        uuid.UUID
 	Name      string
 	CreatedAt time.Time
 	CreatedBy *uuid.UUID
+}
+
+type HouseholdSeed struct {
+	HouseholdID uuid.UUID
+	Key         string
 }
 
 type IdentityLink struct {
@@ -101,11 +156,73 @@ type IdentityLink struct {
 	LastUsedAt *time.Time
 }
 
+type Import struct {
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	FileID        uuid.UUID
+	AccountID     *uuid.UUID
+	Status        string
+	Problem       *string
+	Detail        string
+	ParserID      string
+	ParserVersion int32
+	OcrUsed       bool
+	PeriodStart   pgtype.Date
+	PeriodEnd     pgtype.Date
+	OpeningCents  *int64
+	ClosingCents  *int64
+	BalanceSource *string
+	LinesCents    *int64
+	Gap           bool
+	AllowOverlap  bool
+	ForcedBy      *uuid.UUID
+	ForcedReason  *string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	CommittedAt   *time.Time
+}
+
+type ImportLine struct {
+	ImportID     uuid.UUID
+	LineNo       int32
+	PostedOn     pgtype.Date
+	TxnOn        pgtype.Date
+	AmountCents  int64
+	Description  string
+	Cardholder   string
+	CategoryHint string
+	KindHint     *string
+}
+
+type LlmCall struct {
+	ID           int64
+	Time         time.Time
+	Provider     string
+	Model        string
+	Purpose      string
+	Items        int32
+	InputTokens  int32
+	OutputTokens int32
+	DurationMs   int32
+	Error        string
+}
+
 type Membership struct {
 	UserID      uuid.UUID
 	HouseholdID uuid.UUID
 	Role        string
 	CreatedAt   time.Time
+}
+
+type Merchant struct {
+	ID                  uuid.UUID
+	HouseholdID         uuid.UUID
+	Key                 string
+	DisplayName         string
+	SuggestedCategoryID *uuid.UUID
+	SuggestedConfidence *float32
+	SuggestedAt         *time.Time
+	CreatedAt           time.Time
 }
 
 type Person struct {
@@ -114,6 +231,53 @@ type Person struct {
 	UserID      *uuid.UUID
 	DisplayName string
 	CreatedAt   time.Time
+}
+
+type RecurringSeries struct {
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	MerchantID    uuid.UUID
+	AccountID     uuid.UUID
+	Kind          string
+	KindSource    string
+	Cadence       string
+	Status        string
+	LastCents     int64
+	PreviousCents *int64
+	ChangedOn     pgtype.Date
+	MinCents      int64
+	MaxCents      int64
+	FirstOn       pgtype.Date
+	LastOn        pgtype.Date
+	NextOn        pgtype.Date
+	Occurrences   int32
+	Variant       int16
+	ReactivatedOn pgtype.Date
+	UpdatedAt     time.Time
+}
+
+type RecurringTxn struct {
+	SeriesID uuid.UUID
+	TxnID    uuid.UUID
+}
+
+type Rule struct {
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	Source        string
+	Priority      int32
+	MatchType     string
+	Pattern       string
+	AccountID     *uuid.UUID
+	AccountKind   *string
+	Direction     *string
+	MinAbsCents   *int64
+	MaxAbsCents   *int64
+	SetCategoryID *uuid.UUID
+	SetPersonID   *uuid.UUID
+	SetKind       *string
+	CreatedAt     time.Time
+	CreatedBy     *uuid.UUID
 }
 
 type Session struct {
@@ -139,4 +303,77 @@ type Setting struct {
 	Secret      []byte
 	UpdatedAt   time.Time
 	UpdatedBy   *uuid.UUID
+}
+
+type StatementFile struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Sha256      string
+	Filename    string
+	MediaType   string
+	SizeBytes   int64
+	Via         string
+	UploadedBy  *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type Txn struct {
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	AccountID      uuid.UUID
+	ImportID       uuid.UUID
+	Fingerprint    string
+	PostedOn       pgtype.Date
+	TxnOn          pgtype.Date
+	AmountCents    int64
+	Description    string
+	MerchantID     uuid.UUID
+	Kind           string
+	KindSource     string
+	CategoryID     *uuid.UUID
+	CategorySource *string
+	PersonID       *uuid.UUID
+	PersonSource   *string
+	RuleID         *uuid.UUID
+	CategoryHint   string
+	Review         *string
+	ReviewedAt     *time.Time
+	Note           string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type TxnLink struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	FromTxn     uuid.UUID
+	ToTxn       uuid.UUID
+	Kind        string
+	Status      string
+	CreatedAt   time.Time
+}
+
+type TxnPart struct {
+	HouseholdID uuid.UUID
+	TxnID       uuid.UUID
+	SplitID     *uuid.UUID
+	AccountID   uuid.UUID
+	MerchantID  uuid.UUID
+	PostedOn    pgtype.Date
+	Month       pgtype.Date
+	AmountCents int64
+	CategoryID  interface{}
+	PersonID    *uuid.UUID
+	Kind        string
+	Flow        string
+}
+
+type TxnSplit struct {
+	ID          uuid.UUID
+	TxnID       uuid.UUID
+	AmountCents int64
+	CategoryID  *uuid.UUID
+	PersonID    *uuid.UUID
+	Label       string
+	Source      string
 }

@@ -15,10 +15,20 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
+	"github.com/a-jay98/ledgerlens/internal/blob"
+	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/insights"
 	"github.com/a-jay98/ledgerlens/internal/jobs"
+	"github.com/a-jay98/ledgerlens/internal/ledger"
+	"github.com/a-jay98/ledgerlens/internal/links"
+	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/pipeline"
+	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 	"github.com/a-jay98/ledgerlens/internal/testdb"
 )
@@ -47,17 +57,29 @@ func (f *fakeIDP) LogoutURL(context.Context, string) (string, error) {
 	return "https://id.test/logout", nil
 }
 
-type app struct {
-	pool *pgxpool.Pool
-	jobs *jobs.Client
-	h    http.Handler
-	idp  *fakeIDP
-	now  time.Time
-	jar  map[string]string
+// testOpts adjusts the services newApp builds.
+type testOpts struct {
+	// Imports edits the imports service config (a fake parser and extractor).
+	Imports func(*imports.Config)
 }
 
-func newApp(t *testing.T) *app {
+type app struct {
+	pool    *pgxpool.Pool
+	jobs    *jobs.Client
+	blobs   blob.Store
+	imports *imports.Service
+	h       http.Handler
+	idp     *fakeIDP
+	now     time.Time
+	jar     map[string]string
+}
+
+func newApp(t *testing.T, opts ...func(*testOpts)) *app {
 	t.Helper()
+	var o testOpts
+	for _, f := range opts {
+		f(&o)
+	}
 	pool := testdb.New(t)
 	key := []byte("0123456789abcdef0123456789abcdef")
 	st, err := settings.NewStore(pool, key)
@@ -71,15 +93,22 @@ func newApp(t *testing.T) *app {
 	pub := &url.URL{Scheme: "https", Host: "ledgerlens.test"}
 	ids, err := identity.New(identity.Config{
 		Pool: pool, Settings: st, Provider: a.idp, SecretKey: key, PublicURL: pub, Now: func() time.Time { return a.now },
+		OnHouseholdCreated: ledger.EnsureDefaults,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.jobs, err = jobs.New(jobs.Deps{Pool: pool, Settings: st}); err != nil {
+	if a.jobs, err = jobs.New(jobs.Deps{
+		Pool: pool, Settings: st, Queues: pipeline.Queues(),
+		Workers: []func(*river.Workers) error{imports.NewRunner().Workers(), pipeline.NewRunner().Workers()},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if a.blobs, err = blob.NewFS(t.TempDir(), key); err != nil {
 		t.Fatal(err)
 	}
 	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
-	a.h, err = NewHandler(NewServer(Deps{Identity: ids, Admin: adm}), Options{
+	a.h, err = NewHandler(NewServer(testDeps(pool, st, a.jobs, a.blobs, ids, adm, o, a)), Options{
 		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{},
 	})
 	if err != nil {
@@ -136,7 +165,7 @@ func (a *app) signIn(t *testing.T, next string) *httptest.ResponseRecorder {
 	return a.call(t, http.MethodGet, "/api/auth/callback?code=good&state="+url.QueryEscape(loc.Query().Get("state")), "")
 }
 
-var ajID = identity.Identity{Subject: "aj", Email: "aj@example.test", Name: "AJ", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
+var alexID = identity.Identity{Subject: "alex", Email: "alex@example.test", Name: "Alex", Groups: []string{"ledgerlens_users", "ledgerlens_admins"}}
 
 func TestAnonymousIsRefused(t *testing.T) {
 	a := newApp(t)
@@ -168,7 +197,7 @@ func TestAnonymousIsRefused(t *testing.T) {
 
 func TestSignInEndToEnd(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	rec := a.signIn(t, "/flow?month=2026-11")
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/flow?month=2026-11" {
 		t.Fatalf("callback: %d %s", rec.Code, rec.Header().Get("Location"))
@@ -188,7 +217,7 @@ func TestSignInEndToEnd(t *testing.T) {
 
 	rec = a.call(t, "GET", "/api/me", "")
 	var me Me
-	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != 200 || me.DisplayName != "AJ" || !me.IsAdmin || me.Onboarding != OnboardingCreateHousehold || me.Household != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || rec.Code != 200 || me.DisplayName != "Alex" || !me.IsAdmin || me.Onboarding != OnboardingCreateHousehold || me.Household != nil {
 		t.Fatalf("me: %d %s", rec.Code, rec.Body)
 	}
 	// Not in a household yet: the user routes are closed, the admin ones open.
@@ -259,7 +288,7 @@ func TestSignInEndToEnd(t *testing.T) {
 func TestLoginNextCannotLeaveTheSite(t *testing.T) {
 	for _, next := range []string{"https://evil.example/", "//evil.example", "/\\evil.example", "javascript:alert(1)"} {
 		a := newApp(t)
-		a.idp.id = ajID
+		a.idp.id = alexID
 		rec := a.signIn(t, next)
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
 			t.Errorf("next=%q landed on %q", next, rec.Header().Get("Location"))
@@ -269,7 +298,7 @@ func TestLoginNextCannotLeaveTheSite(t *testing.T) {
 
 func TestCallbackFailuresRedirectToLogin(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	for _, tc := range []struct{ path, code string }{
 		{"/api/auth/callback?code=good&state=nope", "ceremony_expired"},
 		{"/api/auth/callback", "ceremony_expired"},
@@ -300,7 +329,7 @@ func TestCallbackFailuresRedirectToLogin(t *testing.T) {
 
 func TestCrossOriginMutationRefused(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/logout", nil)
 	req.Header.Set("Origin", "https://evil.example")
@@ -350,5 +379,25 @@ func TestParseRolesRejectsMissingAndUnknown(t *testing.T) {
 	}
 	if _, err := ParseRoles(doc(`"x-roles":["public","admin"],`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testDeps builds the same service set app.Serve wires, over the test pool.
+func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blob.Store, ids *identity.Service, adm *admin.Service, o testOpts, a *app) Deps {
+	importsCfg := imports.Config{Pool: pool, Settings: st, Jobs: jc, Blobs: blobs}
+	if o.Imports != nil {
+		o.Imports(&importsCfg)
+	}
+	a.imports = imports.New(importsCfg)
+	cat := categorise.New(categorise.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc})
+	return Deps{
+		Identity: ids, Admin: adm,
+		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Imports:    a.imports,
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
+		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc, Categorise: cat.Run}),
+		Categorise: cat,
 	}
 }
