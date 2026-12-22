@@ -73,7 +73,16 @@ func (s *Server) ListOrderCharges(ctx context.Context, r ListOrderChargesRequest
 	if r.Params.Limit != nil {
 		limit = *r.Params.Limit
 	}
-	page, err := s.orders.ListCharges(ctx, state, cursor, limit)
+	var page orders.ChargePage
+	var err error
+	if r.Params.Txn != nil {
+		var c orders.Charge
+		if c, err = s.orders.ChargeFor(ctx, *r.Params.Txn); err == nil {
+			page.Charges = []orders.Charge{c}
+		}
+	} else {
+		page, err = s.orders.ListCharges(ctx, state, cursor, limit)
+	}
 	if err != nil {
 		return nil, err
 	}

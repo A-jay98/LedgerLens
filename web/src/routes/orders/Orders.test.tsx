@@ -9,6 +9,9 @@ afterEach(() => vi.unstubAllGlobals())
 
 const charge = TRANSACTIONS[0] as Txn // Corner Grocer, 84.12
 const none = { charges: [] }
+// The charge opened from a transaction is fetched on its own, with no orders yet.
+const alone = (r: { query: URLSearchParams }) =>
+  r.query.get('txn') ? { charges: [{ txn: charge, matches: [] }] } : none
 
 const typeIn = () => {
   fireEvent.change(screen.getByLabelText('Item 1 name'), { target: { value: 'Rice' } })
@@ -20,8 +23,7 @@ const typeIn = () => {
 
 it('splits a charge from any shop: writes the order, then confirms it for the charge', async () => {
   const calls = mockApi({
-    'GET /api/orders/charges': none,
-    'GET /api/transactions/:id': charge,
+    'GET /api/orders/charges': alone,
     'POST /api/orders': (r: { body?: unknown }) => ({ id: ids.card, ...(r.body as object) }),
     'POST /api/order-matches': { txn: charge, matches: [] },
   })
@@ -54,8 +56,7 @@ it('splits a charge from any shop: writes the order, then confirms it for the ch
 
 it('removes the order again when confirming it fails, so nothing is left behind', async () => {
   const calls = mockApi({
-    'GET /api/orders/charges': none,
-    'GET /api/transactions/:id': charge,
+    'GET /api/orders/charges': alone,
     'POST /api/orders': { id: ids.card, matches: [] },
     'POST /api/order-matches': () =>
       new Response(
@@ -78,7 +79,7 @@ it('removes the order again when confirming it fails, so nothing is left behind'
 })
 
 it('will not save an item without a name or a plain amount', async () => {
-  mockApi({ 'GET /api/orders/charges': none, 'GET /api/transactions/:id': charge })
+  mockApi({ 'GET /api/orders/charges': alone })
   renderWithProviders(<Orders />, { path: `/orders?txn=${charge.id}` })
   await screen.findByText('What was in it')
   fireEvent.change(screen.getByLabelText('Item 1 amount'), { target: { value: 'abc' } })
@@ -167,9 +168,9 @@ it('opened from a transaction that is already split, shows the order with Remove
     ],
   }
   const calls = mockApi({
+    // Found by its id even though it is not in the first page of either list.
     'GET /api/orders/charges': (r: { query: URLSearchParams }) =>
-      r.query.get('state') === 'matched' ? { charges: [done] } : none,
-    'GET /api/transactions/:id': charge,
+      r.query.get('txn') ? { charges: [done] } : none,
     'DELETE /api/orders/:id': new Response(null, { status: 204 }),
   })
   renderWithProviders(<Orders />, { path: `/orders?txn=${charge.id}` })

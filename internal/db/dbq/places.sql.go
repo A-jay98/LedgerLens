@@ -62,6 +62,28 @@ func (q *Queries) PlaceAliases(ctx context.Context, arg PlaceAliasesParams) ([]P
 	return items, nil
 }
 
+const placeCarrySeriesState = `-- name: PlaceCarrySeriesState :exec
+UPDATE recurring_series k SET
+    status = CASE WHEN k.status = 'active' AND r.status IN ('cancelled', 'dismissed') THEN r.status ELSE k.status END,
+    kind = CASE WHEN r.kind_source = 'user' AND k.kind_source = 'auto' THEN r.kind ELSE k.kind END,
+    kind_source = CASE WHEN r.kind_source = 'user' THEN 'user' ELSE k.kind_source END
+FROM recurring_series r
+WHERE r.household_id = $1 AND r.merchant_id = $2 AND k.household_id = $1 AND k.merchant_id = $3
+  AND k.account_id = r.account_id AND k.cadence = r.cadence AND k.variant = r.variant
+`
+
+type PlaceCarrySeriesStateParams struct {
+	HouseholdID uuid.UUID
+	FromID      uuid.UUID
+	ToID        uuid.UUID
+}
+
+// A series both merchants had: the kept one takes what the user decided on the other.
+func (q *Queries) PlaceCarrySeriesState(ctx context.Context, arg PlaceCarrySeriesStateParams) error {
+	_, err := q.db.Exec(ctx, placeCarrySeriesState, arg.HouseholdID, arg.FromID, arg.ToID)
+	return err
+}
+
 const placeDeleteMerchant = `-- name: PlaceDeleteMerchant :exec
 DELETE FROM merchant WHERE id = $1 AND household_id = $2
 `
@@ -71,7 +93,7 @@ type PlaceDeleteMerchantParams struct {
 	HouseholdID uuid.UUID
 }
 
-// Cascades the merchant's recurring series (rebuilt by the pipeline) and aliases.
+// Cascades the merchant's remaining recurring series (rebuilt by the pipeline) and aliases.
 func (q *Queries) PlaceDeleteMerchant(ctx context.Context, arg PlaceDeleteMerchantParams) error {
 	_, err := q.db.Exec(ctx, placeDeleteMerchant, arg.ID, arg.HouseholdID)
 	return err
@@ -237,6 +259,27 @@ type PlaceMoveTxnsParams struct {
 
 func (q *Queries) PlaceMoveTxns(ctx context.Context, arg PlaceMoveTxnsParams) error {
 	_, err := q.db.Exec(ctx, placeMoveTxns, arg.ToID, arg.FromID, arg.HouseholdID)
+	return err
+}
+
+const placeMoveUserSeries = `-- name: PlaceMoveUserSeries :exec
+UPDATE recurring_series r SET merchant_id = $1
+WHERE r.household_id = $2 AND r.merchant_id = $3
+  AND (r.status IN ('cancelled', 'dismissed') OR r.kind_source = 'user')
+  AND NOT EXISTS (SELECT 1 FROM recurring_series k WHERE k.household_id = $2 AND k.merchant_id = $1
+                  AND k.account_id = r.account_id AND k.cadence = r.cadence AND k.variant = r.variant)
+`
+
+type PlaceMoveUserSeriesParams struct {
+	ToID        uuid.UUID
+	HouseholdID uuid.UUID
+	FromID      uuid.UUID
+}
+
+// A series only the merged merchant had, and the user dismissed, cancelled or re-kinded, moves
+// over instead of being rebuilt from scratch as an active one.
+func (q *Queries) PlaceMoveUserSeries(ctx context.Context, arg PlaceMoveUserSeriesParams) error {
+	_, err := q.db.Exec(ctx, placeMoveUserSeries, arg.ToID, arg.HouseholdID, arg.FromID)
 	return err
 }
 

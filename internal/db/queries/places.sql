@@ -53,8 +53,27 @@ UPDATE merchant_alias SET merchant_id = @to_id WHERE merchant_id = @from_id AND 
 INSERT INTO merchant_alias (household_id, key, merchant_id) VALUES ($1, $2, $3)
 ON CONFLICT (household_id, key) DO UPDATE SET merchant_id = EXCLUDED.merchant_id;
 
+-- name: PlaceCarrySeriesState :exec
+-- A series both merchants had: the kept one takes what the user decided on the other.
+UPDATE recurring_series k SET
+    status = CASE WHEN k.status = 'active' AND r.status IN ('cancelled', 'dismissed') THEN r.status ELSE k.status END,
+    kind = CASE WHEN r.kind_source = 'user' AND k.kind_source = 'auto' THEN r.kind ELSE k.kind END,
+    kind_source = CASE WHEN r.kind_source = 'user' THEN 'user' ELSE k.kind_source END
+FROM recurring_series r
+WHERE r.household_id = @household_id AND r.merchant_id = @from_id AND k.household_id = @household_id AND k.merchant_id = @to_id
+  AND k.account_id = r.account_id AND k.cadence = r.cadence AND k.variant = r.variant;
+
+-- name: PlaceMoveUserSeries :exec
+-- A series only the merged merchant had, and the user dismissed, cancelled or re-kinded, moves
+-- over instead of being rebuilt from scratch as an active one.
+UPDATE recurring_series r SET merchant_id = @to_id
+WHERE r.household_id = @household_id AND r.merchant_id = @from_id
+  AND (r.status IN ('cancelled', 'dismissed') OR r.kind_source = 'user')
+  AND NOT EXISTS (SELECT 1 FROM recurring_series k WHERE k.household_id = @household_id AND k.merchant_id = @to_id
+                  AND k.account_id = r.account_id AND k.cadence = r.cadence AND k.variant = r.variant);
+
 -- name: PlaceDeleteMerchant :exec
--- Cascades the merchant's recurring series (rebuilt by the pipeline) and aliases.
+-- Cascades the merchant's remaining recurring series (rebuilt by the pipeline) and aliases.
 DELETE FROM merchant WHERE id = $1 AND household_id = $2;
 
 -- name: PlaceMoveRules :exec

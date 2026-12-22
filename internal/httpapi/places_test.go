@@ -244,3 +244,32 @@ func TestAliasChainsFollowTheKeptPlace(t *testing.T) {
 		t.Fatalf("self rename: %+v", p)
 	}
 }
+
+func TestMergingPlacesKeepsWhatTheUserDecidedAboutASeries(t *testing.T) {
+	e := newLinkEnv(t)
+	var a, b uuid.UUID
+	for i, day := range []string{"2026-01-05", "2026-02-05", "2026-03-05", "2026-04-05"} {
+		a = e.merchantOf(t, e.txn(t, e.hh, e.card, day, -1599, "STREAMCO PLUS"))
+		if i == 0 {
+			b = e.merchantOf(t, e.txn(t, e.hh, e.card, "2026-04-06", -500, "STREAMCO ONLINE"))
+		}
+	}
+	st, err := settings.NewStore(e.a.pool, []byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec := recurring.New(recurring.Config{Pool: e.a.pool, Settings: st, Now: func() time.Time { return time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC) }})
+	if err := rec.Run(t.Context(), e.hh); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(t, `UPDATE recurring_series SET status = 'dismissed' WHERE merchant_id = $1`, a)
+	e.name(t, b, `{"name":"StreamCo"}`, 200)
+	e.name(t, a, `{"name":"StreamCo"}`, 200)
+	var status string
+	if err := e.a.pool.QueryRow(t.Context(), `SELECT status FROM recurring_series WHERE household_id = $1 AND merchant_id = $2`, e.hh, b).Scan(&status); err != nil || status != "dismissed" {
+		t.Fatalf("the dismissed series must survive the merge on the kept place: %q %v", status, err)
+	}
+}

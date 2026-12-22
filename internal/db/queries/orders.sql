@@ -8,7 +8,7 @@ ON CONFLICT (household_id, merchant, order_ref) DO UPDATE
 RETURNING id, (xmax = 0) AS inserted;
 
 -- name: UpsertOrderItems :exec
--- Items are keyed by position, so a category the user chose survives a re-import.
+-- Items are keyed by position; see the category rule below.
 INSERT INTO online_order_item (id, order_id, position, name, quantity, total_cents, shipment, shipped_on, category_id)
 SELECT unnest(@ids::uuid[]), @order_id, unnest(@positions::int[]), unnest(@names::text[]), unnest(@quantities::int[]),
        unnest(@totals::bigint[]), unnest(@shipments::text[]), NULLIF(unnest(@shipped_ons::date[]), '0001-01-01'::date),
@@ -16,7 +16,10 @@ SELECT unnest(@ids::uuid[]), @order_id, unnest(@positions::int[]), unnest(@names
 ON CONFLICT (order_id, position) DO UPDATE
     SET name = EXCLUDED.name, quantity = EXCLUDED.quantity, total_cents = EXCLUDED.total_cents,
         shipment = EXCLUDED.shipment, shipped_on = EXCLUDED.shipped_on,
-        category_id = COALESCE(online_order_item.category_id, EXCLUDED.category_id);
+        -- A category sent now wins. Without one, the old choice survives only for the same item: a
+        -- re-import that reorders or drops rows must not hand a category to a different item.
+        category_id = COALESCE(EXCLUDED.category_id,
+            CASE WHEN online_order_item.name = EXCLUDED.name THEN online_order_item.category_id END);
 
 -- name: DeleteOrderItemsFrom :exec
 DELETE FROM online_order_item WHERE order_id = @order_id AND position >= @from_position;
@@ -153,6 +156,22 @@ SELECT s.source, count(*)::int AS n FROM txn_split s WHERE s.txn_id = $1 GROUP B
 
 -- name: DeleteOrderSplits :exec
 DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source = 'order';
+
+-- name: RestoreReviewAfterUndo :exec
+-- Undoing a split puts an uncategorised charge back in Review: confirming had marked it reviewed.
+UPDATE txn t SET review = 'unsure', reviewed_at = NULL, updated_at = now()
+WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND t.kind = 'spend' AND t.amount_cents < 0
+  AND t.review IS NULL AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id);
+
+-- name: ReleaseOrderMatchIfSplit :exec
+-- The user replaced or removed the parts an order wrote: the order no longer explains the charge.
+DELETE FROM order_match m
+WHERE m.txn_id = $1 AND m.household_id = $2 AND m.status = 'confirmed'
+  AND EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = m.txn_id AND s.source = 'order');
+
+-- name: ReleaseOrderMatches :exec
+-- A charge that stops being a purchase is explained by no order.
+DELETE FROM order_match WHERE txn_id = $1 AND household_id = $2 AND status = 'confirmed';
 
 -- name: InsertOrderSplits :exec
 INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, label, source)

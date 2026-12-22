@@ -874,6 +874,55 @@ func (q *Queries) ProposeMatch(ctx context.Context, arg ProposeMatchParams) (uui
 	return id, err
 }
 
+const releaseOrderMatchIfSplit = `-- name: ReleaseOrderMatchIfSplit :exec
+DELETE FROM order_match m
+WHERE m.txn_id = $1 AND m.household_id = $2 AND m.status = 'confirmed'
+  AND EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = m.txn_id AND s.source = 'order')
+`
+
+type ReleaseOrderMatchIfSplitParams struct {
+	TxnID       uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// The user replaced or removed the parts an order wrote: the order no longer explains the charge.
+func (q *Queries) ReleaseOrderMatchIfSplit(ctx context.Context, arg ReleaseOrderMatchIfSplitParams) error {
+	_, err := q.db.Exec(ctx, releaseOrderMatchIfSplit, arg.TxnID, arg.HouseholdID)
+	return err
+}
+
+const releaseOrderMatches = `-- name: ReleaseOrderMatches :exec
+DELETE FROM order_match WHERE txn_id = $1 AND household_id = $2 AND status = 'confirmed'
+`
+
+type ReleaseOrderMatchesParams struct {
+	TxnID       uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// A charge that stops being a purchase is explained by no order.
+func (q *Queries) ReleaseOrderMatches(ctx context.Context, arg ReleaseOrderMatchesParams) error {
+	_, err := q.db.Exec(ctx, releaseOrderMatches, arg.TxnID, arg.HouseholdID)
+	return err
+}
+
+const restoreReviewAfterUndo = `-- name: RestoreReviewAfterUndo :exec
+UPDATE txn t SET review = 'unsure', reviewed_at = NULL, updated_at = now()
+WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND t.kind = 'spend' AND t.amount_cents < 0
+  AND t.review IS NULL AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
+`
+
+type RestoreReviewAfterUndoParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// Undoing a split puts an uncategorised charge back in Review: confirming had marked it reviewed.
+func (q *Queries) RestoreReviewAfterUndo(ctx context.Context, arg RestoreReviewAfterUndoParams) error {
+	_, err := q.db.Exec(ctx, restoreReviewAfterUndo, arg.ID, arg.HouseholdID)
+	return err
+}
+
 const setMatchStatus = `-- name: SetMatchStatus :exec
 UPDATE order_match SET status = $3 WHERE id = $1 AND household_id = $2
 `
@@ -998,7 +1047,10 @@ SELECT unnest($1::uuid[]), $2, unnest($3::int[]), unnest($4::text[]), unnest($5:
 ON CONFLICT (order_id, position) DO UPDATE
     SET name = EXCLUDED.name, quantity = EXCLUDED.quantity, total_cents = EXCLUDED.total_cents,
         shipment = EXCLUDED.shipment, shipped_on = EXCLUDED.shipped_on,
-        category_id = COALESCE(online_order_item.category_id, EXCLUDED.category_id)
+        -- A category sent now wins. Without one, the old choice survives only for the same item: a
+        -- re-import that reorders or drops rows must not hand a category to a different item.
+        category_id = COALESCE(EXCLUDED.category_id,
+            CASE WHEN online_order_item.name = EXCLUDED.name THEN online_order_item.category_id END)
 `
 
 type UpsertOrderItemsParams struct {
@@ -1013,7 +1065,7 @@ type UpsertOrderItemsParams struct {
 	CategoryIds []uuid.UUID
 }
 
-// Items are keyed by position, so a category the user chose survives a re-import.
+// Items are keyed by position; see the category rule below.
 func (q *Queries) UpsertOrderItems(ctx context.Context, arg UpsertOrderItemsParams) error {
 	_, err := q.db.Exec(ctx, upsertOrderItems,
 		arg.Ids,

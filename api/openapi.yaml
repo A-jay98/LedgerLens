@@ -1247,6 +1247,7 @@ paths:
         a `confirmed` one explains the charge. Rejected matches are not listed.
       parameters:
         - { name: state, in: query, description: "open (default): nothing confirmed yet. matched: has a confirmed order. all: both.", schema: { type: string, enum: [open, matched, all], default: open } }
+        - { name: txn, in: query, description: "Only this charge, whatever its state or shop; the other parameters are ignored. 404 if it is not in the household.", schema: { type: string, format: uuid } }
         - { name: cursor, in: query, schema: { type: string, maxLength: 200 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:

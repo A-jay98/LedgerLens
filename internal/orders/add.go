@@ -329,7 +329,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 		for _, t := range txns {
-			if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: t, HouseholdID: household}); err != nil {
+			if err := undoOrderSplits(ctx, q, household, t); err != nil {
 				return err
 			}
 		}

@@ -404,3 +404,112 @@ func TestDeletingAnOrderTakesItsPartsBackAndLeavesTheCharge(t *testing.T) {
 	}
 	e.problem(t, "DELETE", "/api/orders/"+o.Id.String(), "", 404, "not_found")
 }
+
+func TestUndoingASplitPutsAnUncategorisedChargeBackInReview(t *testing.T) {
+	e := newOrderEnv(t)
+	charge := e.txn(t, e.hh, e.card, "2026-03-04", -3000, "WALMART SUPERCENTRE 1234")
+	e.exec(t, `UPDATE txn SET review = 'new_merchant', reviewed_at = NULL, category_id = NULL WHERE id = $1`, charge)
+	groceries := e.cat("food.groceries")
+	var o Order
+	body := fmt.Sprintf(`{"merchant":"Walmart.ca","orderRef":"W-2","orderedOn":"2026-03-01","totalCents":3000,
+		"items":[{"name":"Rice","totalCents":1000,"categoryId":"%s"},{"name":"Soap","totalCents":2000,"categoryId":"%s"}]}`, groceries, groceries)
+	e.do(t, "POST", "/api/orders", body, 201, &o)
+	var out OrderCharge
+	e.do(t, "POST", "/api/order-matches", fmt.Sprintf(`{"txnId":"%s","orderId":"%s"}`, charge, o.Id), 200, &out)
+	if got := e.txnOut(t, charge); got.Review != nil || len(got.Splits) != 2 {
+		t.Fatalf("a fully categorised split should finish the review: %+v", got)
+	}
+	e.do(t, "DELETE", "/api/orders/"+o.Id.String(), "", 204, nil)
+	if got := e.txnOut(t, charge); got.Review == nil || len(got.Splits) != 0 {
+		t.Fatalf("undoing must return the charge to Review: %+v", got)
+	}
+
+	// Rejecting a confirmed match does the same.
+	e.do(t, "POST", "/api/orders", strings.Replace(body, "W-2", "W-3", 1), 201, &o)
+	e.do(t, "POST", "/api/order-matches", fmt.Sprintf(`{"txnId":"%s","orderId":"%s"}`, charge, o.Id), 200, &out)
+	e.do(t, "PUT", "/api/order-matches/"+out.Matches[0].Id.String(), `{"status":"rejected"}`, 200, nil)
+	if got := e.txnOut(t, charge); got.Review == nil {
+		t.Fatalf("rejecting must return the charge to Review: %+v", got)
+	}
+}
+
+func TestOneChargeIsFetchedByIDWhateverItsStateOrShop(t *testing.T) {
+	e := newOrderEnv(t)
+	charge := e.txn(t, e.hh, e.card, "2026-03-04", -3000, "SOME LOCAL SHOP")
+	var o Order
+	e.do(t, "POST", "/api/orders", `{"merchant":"Local","orderRef":"L-1","orderedOn":"2026-03-01","totalCents":3000,"items":[{"name":"A","totalCents":3000}]}`, 201, &o)
+	e.do(t, "POST", "/api/order-matches", fmt.Sprintf(`{"txnId":"%s","orderId":"%s"}`, charge, o.Id), 200, nil)
+	var p OrderChargePage
+	e.do(t, "GET", "/api/orders/charges?txn="+charge.String(), "", 200, &p)
+	if len(p.Charges) != 1 || p.Charges[0].Txn.Id != charge || len(p.Charges[0].Matches) != 1 || p.Charges[0].Matches[0].Status != OrderMatchStatus("confirmed") {
+		t.Fatalf("%+v", p)
+	}
+	e.problem(t, "GET", "/api/orders/charges?txn="+uuid.NewString(), "", 404, "not_found")
+}
+
+func TestASavedOrderKeepsACategoryOnlyForTheSameItem(t *testing.T) {
+	e := newOrderEnv(t)
+	groceries, dining := e.cat("food.groceries"), e.cat("food.dining_out")
+	post := func(items string) Order {
+		var o Order
+		e.do(t, "POST", "/api/orders", `{"merchant":"Local","orderRef":"L-9","orderedOn":"2026-03-01","totalCents":3000,"items":[`+items+`]}`, 201, &o)
+		return o
+	}
+	cat := func(o Order, i int) *uuid.UUID { return o.Items[i].CategoryId }
+	_ = post(fmt.Sprintf(`{"name":"Rice","totalCents":1000,"categoryId":"%s"},{"name":"Soap","totalCents":2000,"categoryId":"%s"}`, groceries, groceries))
+	// A category sent now wins.
+	o := post(fmt.Sprintf(`{"name":"Rice","totalCents":1000,"categoryId":"%s"},{"name":"Soap","totalCents":2000}`, dining))
+	if c := cat(o, 0); c == nil || *c != dining {
+		t.Fatalf("the category sent must win: %v", c)
+	}
+	// None sent: kept for the same item, dropped when another item is in that place.
+	if c := cat(o, 1); c == nil || *c != groceries {
+		t.Fatalf("same item keeps its category: %v", c)
+	}
+	o = post(`{"name":"Pasta","totalCents":1000},{"name":"Soap","totalCents":2000}`)
+	if cat(o, 0) != nil {
+		t.Fatalf("a different item must not inherit the category: %v", cat(o, 0))
+	}
+	if c := cat(o, 1); c == nil || *c != groceries {
+		t.Fatalf("same item keeps its category: %v", c)
+	}
+}
+
+func TestChangingPartsByHandReleasesTheOrder(t *testing.T) {
+	e := newOrderEnv(t)
+	groceries := e.cat("food.groceries")
+	charge := e.txn(t, e.hh, e.card, "2026-03-04", -3000, "WALMART SUPERCENTRE 1234")
+	split := func() {
+		var o Order
+		e.do(t, "POST", "/api/orders", fmt.Sprintf(`{"merchant":"Walmart.ca","orderRef":"W-5","orderedOn":"2026-03-01","totalCents":3000,
+			"items":[{"name":"Rice","totalCents":1000,"categoryId":"%s"},{"name":"Soap","totalCents":2000,"categoryId":"%s"}]}`, groceries, groceries), 201, &o)
+		e.do(t, "POST", "/api/order-matches", fmt.Sprintf(`{"txnId":"%s","orderId":"%s"}`, charge, o.Id), 200, nil)
+	}
+	confirmed := func() int {
+		var n int
+		if err := e.a.pool.QueryRow(t.Context(), `SELECT count(*) FROM order_match WHERE txn_id = $1 AND status = 'confirmed'`, charge).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	split()
+	if confirmed() != 1 {
+		t.Fatal("setup")
+	}
+	e.do(t, "PUT", "/api/transactions/"+charge.String()+"/splits", `{"splits":[{"amountCents":-1500},{"amountCents":-1500}]}`, 200, nil)
+	if confirmed() != 0 {
+		t.Fatal("replacing the parts must release the order")
+	}
+	// Removing the parts, and turning the charge into a transfer, do too.
+	e.do(t, "PUT", "/api/transactions/"+charge.String()+"/splits", `{"splits":[]}`, 200, nil)
+	split()
+	e.do(t, "PUT", "/api/transactions/"+charge.String()+"/splits", `{"splits":[]}`, 200, nil)
+	if confirmed() != 0 {
+		t.Fatal("removing the parts must release the order")
+	}
+	split()
+	e.do(t, "PATCH", "/api/transactions/"+charge.String(), `{"kind":"transfer"}`, 200, nil)
+	if confirmed() != 0 {
+		t.Fatal("a transfer is explained by no order")
+	}
+}

@@ -3935,6 +3935,8 @@ export interface operations {
             query?: {
                 /** @description open (default): nothing confirmed yet. matched: has a confirmed order. all: both. */
                 state?: "open" | "matched" | "all";
+                /** @description Only this charge, whatever its state or shop; the other parameters are ignored. 404 if it is not in the household. */
+                txn?: string;
                 cursor?: string;
                 limit?: number;
             };

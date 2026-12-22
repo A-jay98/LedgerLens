@@ -4,9 +4,9 @@ import {
   type OrderCharge,
   type OrderState,
   useImportOrders,
+  useOrderCharge,
   useOrderCharges,
 } from '../../api/hooks/orders'
-import { useTransaction } from '../../api/hooks/transactions'
 import { Amount } from '../../components/Amount'
 import { Chip } from '../../components/Chip'
 import { EmptyState, PageHeader } from '../../components/EmptyState'
@@ -52,21 +52,18 @@ function ChargeRow({ c, onOpen }: { c: OrderCharge; onOpen: (c: OrderCharge) => 
 export function OrdersPage() {
   const [state, setState] = useState<OrderState>('open')
   const list = useOrderCharges(state)
-  // Both lists are read so a charge opened from a transaction is found whatever its state.
-  const other = useOrderCharges(state === 'open' ? 'matched' : 'open')
   const importer = useImportOrders()
   const file = useRef<HTMLInputElement>(null)
   const [params, setParams] = useSearchParams()
   const [openId, setOpenId] = useState<string | undefined>()
-  const linked = useTransaction(params.get('txn') ?? undefined)
+  const linked = useOrderCharge(params.get('txn') ?? undefined)
 
   const charges = list.data?.pages.flatMap((p) => p.charges) ?? []
-  // A charge opened from a transaction may be from a shop the list does not know.
-  const everyCharge = [...charges, ...(other.data?.pages.flatMap((p) => p.charges) ?? [])]
-  const wanted = openId ?? linked.data?.id
-  const shown: OrderCharge | undefined =
-    everyCharge.find((c) => c.txn.id === wanted) ??
-    (linked.data && !openId ? { txn: linked.data, matches: [] } : undefined)
+  // A charge opened from a transaction is fetched on its own: it may be from a shop the list does
+  // not know, or beyond the first page.
+  const shown: OrderCharge | undefined = openId
+    ? charges.find((c) => c.txn.id === openId)
+    : linked.data
   const close = () => {
     setOpenId(undefined)
     if (params.has('txn')) setParams({}, { replace: true })

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { must, mustOk } from '../../lib/api'
 import { api } from '../client'
 import type { components } from '../schema'
@@ -23,6 +23,16 @@ export function useOrderCharges(state: OrderState) {
         }),
       ),
     getNextPageParam: (last) => last.nextCursor,
+  })
+}
+
+/** One charge with its matches, whatever its state: for a charge opened from a transaction. */
+export function useOrderCharge(txnId: string | undefined) {
+  return useQuery({
+    queryKey: [K.orders, 'charge', txnId],
+    enabled: !!txnId,
+    queryFn: async () =>
+      must(await api.GET('/orders/charges', { params: { query: { txn: txnId } } })).charges[0],
   })
 }
 

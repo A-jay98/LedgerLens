@@ -169,6 +169,12 @@ func mergeMerchants(ctx context.Context, q *dbq.Queries, hh, from uuid.UUID, fro
 	if err := q.PlaceMoveTxns(ctx, dbq.PlaceMoveTxnsParams{HouseholdID: hh, FromID: from, ToID: to}); err != nil {
 		return err
 	}
+	if err := q.PlaceCarrySeriesState(ctx, dbq.PlaceCarrySeriesStateParams{HouseholdID: hh, FromID: from, ToID: to}); err != nil {
+		return err
+	}
+	if err := q.PlaceMoveUserSeries(ctx, dbq.PlaceMoveUserSeriesParams{HouseholdID: hh, FromID: from, ToID: to}); err != nil {
+		return err
+	}
 	if err := q.PlaceMoveAliases(ctx, dbq.PlaceMoveAliasesParams{HouseholdID: hh, FromID: from, ToID: to}); err != nil {
 		return err
 	}

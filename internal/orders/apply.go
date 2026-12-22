@@ -161,7 +161,7 @@ func (s *Service) decideTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, house
 		}
 		if m.Status == StatusConfirmed {
 			// The parts it wrote go; a category the user chose stays theirs.
-			if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: m.TxnID, HouseholdID: household}); err != nil {
+			if err := undoOrderSplits(ctx, q, household, m.TxnID); err != nil {
 				return err
 			}
 		}
@@ -309,4 +309,13 @@ func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int6
 		in.Labels = append(in.Labels, truncate(it.Name, 200))
 	}
 	return all, q.InsertOrderSplits(ctx, in)
+}
+
+// undoOrderSplits removes the parts an order wrote and, if that leaves an
+// uncategorised charge, puts it back in Review.
+func undoOrderSplits(ctx context.Context, q *dbq.Queries, household, txn uuid.UUID) error {
+	if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: txn, HouseholdID: household}); err != nil {
+		return err
+	}
+	return q.RestoreReviewAfterUndo(ctx, dbq.RestoreReviewAfterUndoParams{ID: txn, HouseholdID: household})
 }
