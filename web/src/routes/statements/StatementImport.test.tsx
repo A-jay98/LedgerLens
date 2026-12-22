@@ -13,10 +13,33 @@ const ID = IMPORTS[0]?.id as string
 const base = IMPORTS[0] as NonNullable<(typeof IMPORTS)[number]>
 
 type Over = Record<string, unknown>
-const detail = (over: Over = {}, lines: unknown[] = [], suspects: number[] = []) => ({
+const detail = (
+  over: Over = {},
+  lines: unknown[] = [],
+  suspects: number[] = [],
+  csv?: unknown,
+) => ({
   import: { ...base, ...over },
   lines,
   suspects,
+  ...(csv ? { csv } : {}),
+})
+const csv = () => ({
+  delimiter: ',',
+  columns: 3,
+  rows: [
+    ['Date', 'Description', 'Amount'],
+    ['2026-10-05', 'COFFEE SHOP', '-4.50'],
+    ['2026-10-06', 'PAYROLL', '1200.00'],
+  ],
+  guess: {
+    hasHeader: true,
+    dateColumn: 0,
+    descriptionColumn: 1,
+    amountColumn: 2,
+    dateFormat: '2006-1-2',
+  },
+  dateFormats: ['2006-1-2'],
 })
 const line = (lineNo: number, amountCents: number, description = `LINE ${lineNo}`) => ({
   lineNo,
@@ -79,10 +102,25 @@ it('unknown layout, admin: redacted layout link and its explanation', async () =
   ).toBeInTheDocument()
 })
 
-it('csv waiting for a mapping explains the way around (T16 fills the form)', async () => {
-  show(detail({ status: 'needs_input', problem: 'unknown_layout', fileName: 'x.csv' }))
+it('csv waiting for a mapping shows the mapping form, not a dead end', async () => {
+  show(
+    detail({ status: 'needs_input', problem: 'unknown_layout', fileName: 'x.csv' }, [], [], csv()),
+  )
   expect(await screen.findByText('This CSV needs its columns mapped')).toBeInTheDocument()
-  expect(screen.getByText(/Column mapping is not available yet/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Map the columns' })).toBeInTheDocument()
+  expect(screen.queryByText(/not available yet/)).not.toBeInTheDocument()
+})
+
+it('a CSV that does not balance offers its mapping again, folded away', async () => {
+  show(
+    detail(
+      { status: 'unbalanced', problem: 'unbalanced', diffCents: 100, fileName: 'x.csv' },
+      [line(1, -500)],
+      [],
+      csv(),
+    ),
+  )
+  expect(await screen.findByText('Change the column mapping')).toBeInTheDocument()
 })
 
 it('unreadable PDF: says to get a text PDF or OFX/CSV', async () => {
