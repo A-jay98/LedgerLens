@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { Onboarding } from '../routes/Onboarding'
+import { useReviewCount } from '../routes/transactions/useReviewCount'
 import { useMe } from '../session'
 import { Icon, type IconName } from './Icon'
 import { Wordmark } from './Logo'
@@ -42,10 +43,17 @@ export function AppShell() {
   // The admin area works before a household exists: it is how one gets set up and run.
   const onboarding =
     me && me.onboarding !== 'none' && !(me.isAdmin && pathname.startsWith('/admin')) ? me : null
+  const review = useReviewCount(!!me && !onboarding)
   const link = (i: Item) => (
     <NavLink key={i.to} to={i.to} end={i.to === '/'} className={side}>
       <Icon name={i.icon} />
       {i.label}
+      {i.to === '/review' && !!review && (
+        <span className="ml-auto rounded-full bg-brand-soft px-2 text-xs font-semibold text-brand">
+          <span className="sr-only">, </span>
+          {review}
+        </span>
+      )}
     </NavLink>
   )
   return (
@@ -79,12 +87,20 @@ export function AppShell() {
               <NavLink
                 key={i.to}
                 to={i.to}
-                aria-label={i.label}
+                aria-label={
+                  i.to === '/review' && review ? `${i.label}, ${review} waiting` : i.label
+                }
                 className={({ isActive }) =>
-                  `grid size-10 place-items-center rounded-md ${isActive ? 'bg-brand-soft text-brand' : 'text-ink-muted'}`
+                  `relative grid size-10 place-items-center rounded-md ${isActive ? 'bg-brand-soft text-brand' : 'text-ink-muted'}`
                 }
               >
                 <Icon name={i.icon} />
+                {i.to === '/review' && !!review && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand"
+                  />
+                )}
               </NavLink>
             ))}
           </nav>

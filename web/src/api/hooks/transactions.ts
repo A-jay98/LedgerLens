@@ -15,8 +15,9 @@ export type TxnFilter = Omit<
 >
 
 /** Pages of transactions; `data.pages` hold the rows, the first page also has count and sum. */
-export function useTransactions(filter: TxnFilter = {}) {
+export function useTransactions(filter: TxnFilter = {}, enabled = true) {
   return useInfiniteQuery({
+    enabled,
     queryKey: [K.transactions, 'list', filter],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
