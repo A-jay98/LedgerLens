@@ -146,7 +146,7 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (Categor
 			return err
 		}
 		t := newTree(cats)
-		kind, slot, err := resolveStyle(t, cats, in, uuid.Nil)
+		kind, slot, err := resolveStyle(t, cats, in, uuid.Nil, nil)
 		if err != nil {
 			return err
 		}
@@ -217,7 +217,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id uuid.UUID, in CategoryI
 			c := cur.ColorSlot
 			in.ColorSlot = &c
 		}
-		kind, slot, err := resolveStyle(t, cats, in, id)
+		kind, slot, err := resolveStyle(t, cats, in, id, cur.ParentID)
 		if err != nil {
 			return err
 		}
@@ -330,13 +330,13 @@ func validateCategory(in CategoryInput) (CategoryInput, error) {
 // resolveStyle decides kind and colour: a child takes its parent's; a top-level
 // category takes what was asked, else the first slot no live top-level
 // category uses. self is the category being edited (uuid.Nil for a new one).
-func resolveStyle(t tree, cats []Category, in CategoryInput, self uuid.UUID) (kind string, slot int, err error) {
+func resolveStyle(t tree, cats []Category, in CategoryInput, self uuid.UUID, keepParent *uuid.UUID) (kind string, slot int, err error) {
 	if in.ParentID != nil {
 		p, ok := t.byID[*in.ParentID]
 		if !ok {
 			return "", 0, apperr.Invalid("parentId is not a category in this household")
 		}
-		if p.Archived {
+		if p.Archived && (keepParent == nil || *keepParent != p.ID) {
 			return "", 0, apperr.Invalid("parentId is archived")
 		}
 		return p.Kind, p.ColorSlot, nil

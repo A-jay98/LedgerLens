@@ -125,8 +125,9 @@ func (s *Service) CreateRule(ctx context.Context, in RuleInput) (StoredRule, err
 		return StoredRule{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
-	err = s.inSetupTx(ctx, sc.household, "", func(q *dbq.Queries, tx pgx.Tx) error {
-		in, err = s.validateRule(ctx, q, sc.household, in)
+	// Serialised with category archiving, which refuses while a rule uses it.
+	err = s.inSetupTx(ctx, sc.household, "category", func(q *dbq.Queries, tx pgx.Tx) error {
+		in, err = s.validateRule(ctx, q, sc.household, in, nil, true)
 		if err != nil {
 			return err
 		}
@@ -156,7 +157,7 @@ func (s *Service) UpdateRule(ctx context.Context, id uuid.UUID, in RuleInput) (S
 	if err != nil {
 		return StoredRule{}, err
 	}
-	err = s.inSetupTx(ctx, sc.household, "", func(q *dbq.Queries, tx pgx.Tx) error {
+	err = s.inSetupTx(ctx, sc.household, "category", func(q *dbq.Queries, tx pgx.Tx) error {
 		before, err := q.GetHouseholdRule(ctx, dbq.GetHouseholdRuleParams{ID: id, HouseholdID: sc.household})
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -164,7 +165,7 @@ func (s *Service) UpdateRule(ctx context.Context, id uuid.UUID, in RuleInput) (S
 			}
 			return err
 		}
-		in, err = s.validateRule(ctx, q, sc.household, in)
+		in, err = s.validateRule(ctx, q, sc.household, in, before.SetCategoryID, true)
 		if err != nil {
 			return err
 		}
@@ -213,7 +214,7 @@ func (s *Service) PreviewRule(ctx context.Context, in RuleInput) (RulePreview, e
 		return RulePreview{}, err
 	}
 	q := s.setupQueries()
-	in, err = s.validateRule(ctx, q, sc.household, in)
+	in, err = s.validateRule(ctx, q, sc.household, in, nil, false)
 	if err != nil {
 		return RulePreview{}, err
 	}
@@ -285,7 +286,7 @@ func ruleAudit(in RuleInput) map[string]any {
 
 // validateRule checks a rule and returns it normalised. Everything it refers
 // to must belong to the household.
-func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uuid.UUID, in RuleInput) (RuleInput, error) {
+func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uuid.UUID, in RuleInput, keepCategory *uuid.UUID, needSetter bool) (RuleInput, error) {
 	pattern := strings.TrimSpace(in.Pattern)
 	if n := utf8.RuneCountInString(pattern); n < 1 || n > 200 || strings.ContainsFunc(pattern, unicode.IsControl) {
 		return in, apperr.Invalid("pattern must be 1 to 200 characters")
@@ -317,7 +318,7 @@ func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uu
 	if in.Kind != "" && !slices.Contains(txnKinds, in.Kind) {
 		return in, apperr.Invalid("kind is not a transaction kind")
 	}
-	if in.Category == nil && in.Person == nil && in.Kind == "" {
+	if needSetter && in.Category == nil && in.Person == nil && in.Kind == "" {
 		return in, apperr.Invalid("a rule must set a category, a person or a kind")
 	}
 	if in.AccountID != nil {
@@ -347,7 +348,7 @@ func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uu
 		if i < 0 {
 			return in, apperr.Invalid("categoryId is not a category in this household")
 		}
-		if cats[i].Archived {
+		if cats[i].Archived && (keepCategory == nil || *keepCategory != cats[i].ID) {
 			return in, apperr.Invalid("categoryId is archived")
 		}
 	}

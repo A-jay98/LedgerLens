@@ -171,7 +171,7 @@ func (s *Service) CreateAccount(ctx context.Context, in AccountInput) (Account, 
 		}); err != nil {
 			return err
 		}
-		if err := insertHolders(ctx, q, id, in.Holders); err != nil {
+		if err := insertHolders(ctx, q, sc.household, id, in.Holders); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, tx, "account.create", auditTarget("account", id), nil, accountAudit(in)); err != nil {
@@ -214,10 +214,10 @@ func (s *Service) UpdateAccount(ctx context.Context, id uuid.UUID, in AccountInp
 		}); err != nil {
 			return err
 		}
-		if err := q.DeleteAccountHolders(ctx, id); err != nil {
+		if err := q.DeleteAccountHolders(ctx, dbq.DeleteAccountHoldersParams{AccountID: id, Household: sc.household}); err != nil {
 			return err
 		}
-		if err := insertHolders(ctx, q, id, in.Holders); err != nil {
+		if err := insertHolders(ctx, q, sc.household, id, in.Holders); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, tx, "account.update", auditTarget("account", id),
@@ -384,10 +384,10 @@ func checkHolders(ctx context.Context, q *dbq.Queries, household uuid.UUID, hold
 	return nil
 }
 
-func insertHolders(ctx context.Context, q *dbq.Queries, account uuid.UUID, holders []Holder) error {
+func insertHolders(ctx context.Context, q *dbq.Queries, household, account uuid.UUID, holders []Holder) error {
 	for _, h := range holders {
 		if err := q.InsertAccountHolder(ctx, dbq.InsertAccountHolderParams{
-			AccountID: account, PersonID: h.PersonID, Role: h.Role, CardLast4: h.CardLast4, StatementName: h.StatementName,
+			AccountID: account, Household: household, PersonID: h.PersonID, Role: h.Role, CardLast4: h.CardLast4, StatementName: h.StatementName,
 		}); err != nil {
 			return err
 		}
