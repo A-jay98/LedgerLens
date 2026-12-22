@@ -1875,6 +1875,7 @@ components:
         lines: { type: array, items: { $ref: "#/components/schemas/ImportLine" } }
         suspects: { type: array, items: { type: integer }, description: "Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign)." }
         csv: { $ref: "#/components/schemas/CsvPreview" }
+        suggestedAccountId: { type: string, format: uuid, description: "For a CSV waiting for its account: the only account whose saved mapping reads the file. A pre-selection, never applied by itself." }
     CsvPreview:
       type: object
       description: "Present for a CSV import that waits for input or does not balance: what the mapping form shows."

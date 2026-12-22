@@ -74,6 +74,8 @@ type Detail struct {
 	Suspects []int
 	// CSV is the mapping form's preview, for a CSV that waits for input or does not balance.
 	CSV *csvfile.Preview
+	// SuggestedAccount pre-selects the likely account for a CSV that waits for one.
+	SuggestedAccount *uuid.UUID
 }
 
 func dateOf(d pgtype.Date) *time.Time {

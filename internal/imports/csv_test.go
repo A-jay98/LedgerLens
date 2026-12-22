@@ -119,7 +119,20 @@ func TestCSVWithBalanceColumnBalancesAndContinues(t *testing.T) {
 		t.Fatalf("balances %v %v %q", im.Opening, im.Closing, im.BalanceSource)
 	}
 	nov := "Date,Description,Amount,Balance\n03/11/2026,RENT,-1000.00,485.00\n04/11/2026,COFFEE,-5.00,480.00\n"
+	// Nothing in the file names the account: even the only fitting mapping is confirmed, not assumed.
 	im = e.process(e.uploadCSV(nov, nil).ID)
+	wantProblem(t, im, imports.StatusNeedsInput, imports.ProblemAccountUnknown)
+	if im.AccountID != nil || e.txns() != 2 {
+		t.Fatalf("an unconfirmed CSV must not be filed: account %v, %d txns", im.AccountID, e.txns())
+	}
+	d, err := e.svc.Get(t.Context(), e.hh, im.ID)
+	if err != nil || d.SuggestedAccount == nil || *d.SuggestedAccount != e.account {
+		t.Fatalf("suggestion = %v, %v", d.SuggestedAccount, err)
+	}
+	if _, err := e.svc.Resolve(t.Context(), e.hh, im.ID, imports.Answers{AccountID: &e.account}); err != nil {
+		t.Fatal(err)
+	}
+	im = e.process(im.ID)
 	wantProblem(t, im, imports.StatusCommitted, "")
 	if im.Gap {
 		t.Error("a month that continues the last must not be flagged as a gap")
@@ -249,4 +262,44 @@ func TestCSVUnbalancedCanBeRemapped(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProblem(t, e.process(im.ID), imports.StatusCommitted, "")
+}
+
+// Two cards of one bank share a layout. Only the card number in the file may file it unasked.
+func TestCSVTwoAccountsSharingALayoutNeverGuess(t *testing.T) {
+	e := newEnv(t) // e.account is the card ending 1234
+	second := e.addAccount(e.hh, "Second card", "Testbank", "credit", "4321")
+	raw := `{"hasHeader":false,"dateColumn":0,"descriptionColumn":1,"debitColumn":2,"creditColumn":3,"cardColumn":4,"dateFormat":"2006-1-2"}`
+	for _, a := range []uuid.UUID{e.account, second} {
+		e.exec(`UPDATE account SET csv_profile = $2::jsonb WHERE id = $1`, a, raw)
+	}
+	file := func(card string) string {
+		return "2026-10-05,COFFEE,15.00,," + card + "\n2026-10-06,PAYMENT,,40.00," + card + "\n"
+	}
+
+	// The card number picks the second account by itself.
+	im := e.process(e.uploadCSV(file("4500********4321"), nil).ID)
+	wantProblem(t, im, imports.StatusNeedsInput, imports.ProblemBalancesMiss)
+	if im.AccountID == nil || *im.AccountID != second {
+		t.Fatalf("account = %v, want the card ending 4321", im.AccountID)
+	}
+
+	// A card number no account has: ask, with nothing filed and nothing pre-selected.
+	im = e.process(e.uploadCSV(file("4500********9999"), nil).ID)
+	wantProblem(t, im, imports.StatusNeedsInput, imports.ProblemAccountUnknown)
+	if im.AccountID != nil {
+		t.Fatalf("filed under %v without being asked", im.AccountID)
+	}
+	d, _ := e.svc.Get(t.Context(), e.hh, im.ID)
+	if d.SuggestedAccount != nil {
+		t.Fatalf("two accounts fit, so nothing may be pre-selected: %v", d.SuggestedAccount)
+	}
+
+	// Two cards in one file say nothing about the account either.
+	mixed := "2026-10-05,A,1.00,,4500********1234\n2026-10-06,B,2.00,,4500********4321\n"
+	wantProblem(t, e.process(e.uploadCSV(mixed, nil).ID), imports.StatusNeedsInput, imports.ProblemAccountUnknown)
+
+	// No card column: the same.
+	plain := `{"hasHeader":false,"dateColumn":0,"descriptionColumn":1,"debitColumn":2,"creditColumn":3,"dateFormat":"2006-1-2"}`
+	e.exec(`UPDATE account SET csv_profile = $2::jsonb WHERE id IN ($1, $3)`, e.account, plain, second)
+	wantProblem(t, e.process(e.uploadCSV("2026-10-05,C,3.00,,\n2026-10-06,D,4.00,,\n", nil).ID), imports.StatusNeedsInput, imports.ProblemAccountUnknown)
 }

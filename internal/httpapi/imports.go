@@ -65,6 +65,7 @@ func (s *Server) GetImport(ctx context.Context, req GetImportRequestObject) (Get
 		suspects = []int{}
 	}
 	out := ImportDetail{Import: importDTO(d.Import), Lines: lines, Suspects: suspects}
+	out.SuggestedAccountId = d.SuggestedAccount
 	if d.CSV != nil {
 		pv := &CsvPreview{
 			Delimiter: d.CSV.Delimiter, Rows: d.CSV.Rows, Columns: d.CSV.Columns,
