@@ -111,3 +111,15 @@ it('asks for accounts first when there are none', async () => {
   renderWithProviders(<Statements />)
   await waitFor(() => expect(screen.getByText('Add your accounts first')).toBeInTheDocument())
 })
+
+it('shows an error for a failing status list that is not "not implemented"', async () => {
+  mockApi({
+    'GET /api/statements': Response.json(
+      { code: 'internal', title: 'Oops', status: 500 },
+      { status: 500, headers: { 'Content-Type': 'application/problem+json' } },
+    ),
+    'GET /api/imports': { imports: [] },
+  })
+  renderWithProviders(<Statements />)
+  expect(await screen.findByText(/Could not load the account list/)).toBeInTheDocument()
+})

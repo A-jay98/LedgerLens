@@ -1,6 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type Import, useImports } from '../../api/hooks/imports'
+import { invalidate, K, LEDGER } from '../../api/hooks/keys'
 import { Banner } from '../../components/Banner'
 import { Icon } from '../../components/Icon'
 import { btnPrimary, Pill } from '../../components/ui'
@@ -135,7 +137,15 @@ export function UploadProgress({
   onDismiss: (key: number) => void
 }) {
   // Polls while anything is being read, so rows move on without a reload.
-  const list = useImports({ limit: 50 })
+  const list = useImports({ limit: 20 })
+  const qc = useQueryClient()
+  const queued = (list.data ?? []).filter((i) => i.status === 'queued').length
+  const was = useRef(queued)
+  useEffect(() => {
+    // A file finished being read: the per-account list and ledger figures changed.
+    if (queued < was.current) invalidate(qc, K.statements, ...LEDGER)
+    was.current = queued
+  }, [queued, qc])
   if (!items.length) return null
   const live = new Map((list.data ?? []).map((i) => [i.id, i]))
   return (
@@ -164,7 +174,7 @@ export function UploadProgress({
                 {item.error} Nothing was changed.
               </p>
             ) : (
-              <div className="mt-2 flex flex-col gap-1.5">
+              <div className="mt-2 flex flex-col gap-1.5" aria-live="polite">
                 <Steps item={item} imp={imp} />
                 {e && imp && imp.status !== 'queued' && (
                   <>
