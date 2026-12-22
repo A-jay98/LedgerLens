@@ -9,6 +9,8 @@ One request body is built, in `internal/llm/request.go` (`BuildSuggestRequest`),
 - merchant display names with every digit replaced by `#`, words containing `@` dropped, at most 60 characters;
 - the household's category names, as `Parent > Child` paths.
 
+A merchant a person has named (Household → Places, or the name field when editing a transaction) is never sent, and is not asked about later. Naming two merchants the same merges them; descriptors of the merged merchant keep landing on it in later imports.
+
 Never sent: amounts, dates, account names or numbers, person names, ids, descriptors, or anything about incoming money, transfers, card payments or e-transfers. Only merchants that have *outgoing spending without a category* are candidates, and merchants whose key looks like a person-to-person payment (`INTERAC`, `E-TRANSFER`, `ZELLE`, …, see `personToPersonPattern`) are never asked about at all.
 
 The person-to-person filter is a best-effort deny-list on the merchant key and each descriptor; a payment to a person worded unlike any listed keyword would be sent as a merchant name (digits masked). The daily cap is checked before each request without a lock, so parallel households may overshoot by a request or two.

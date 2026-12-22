@@ -55,7 +55,7 @@ it('incomplete month: names the missing account and shows pace and projection', 
     'GET /api/insights/home': HOME_PARTIAL,
   })
   renderWithProviders(<Home />)
-  expect(await screen.findByText(/Waiting for statements from Warehouse card/)).toBeInTheDocument()
+  expect(await screen.findByText(/Waiting for statements from Second card/)).toBeInTheDocument()
   expect(screen.getByText(/Covered through Nov 18/)).toBeInTheDocument()
   expect(screen.getByText(/day 18 of 30/)).toBeInTheDocument()
   expect(

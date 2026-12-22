@@ -16,7 +16,7 @@ export const ids = {
   personB: id(21),
   chequing: id(30),
   card: id(31),
-  costco: id(32),
+  cardTwo: id(32),
   food: id(40),
   groceries: id(41),
   dining: id(42),
@@ -82,9 +82,9 @@ export const ACCOUNTS: S['Account'][] = [
     ],
   },
   {
-    id: ids.costco,
+    id: ids.cardTwo,
     archived: false,
-    name: 'Warehouse card',
+    name: 'Second card',
     institution: 'Example Bank',
     kind: 'credit',
     last4: '4455',
@@ -154,7 +154,7 @@ export const TRANSACTIONS: S['Txn'][] = [
     postedOn: '2026-11-26',
     amountCents: -3_975,
     merchant: 'Northside Fuel',
-    accountId: ids.costco,
+    accountId: ids.cardTwo,
     review: 'new_merchant',
     suggestedCategoryId: ids.gas,
     suggestedConfidence: 0.86,
@@ -196,7 +196,7 @@ export const MONTHS: S['Months'] = {
     {
       month: '2026-11',
       complete: false,
-      missingAccountIds: [ids.costco],
+      missingAccountIds: [ids.cardTwo],
       coveredThrough: '2026-11-28',
     },
   ],
@@ -205,7 +205,7 @@ export const MONTHS: S['Months'] = {
 export const STATEMENTS: S['StatementStatus'][] = [
   { accountId: ids.chequing, state: 'current', lastPeriodEnd: '2026-11-30' },
   { accountId: ids.card, state: 'due', expectedOn: '2026-12-02', lastPeriodEnd: '2026-10-31' },
-  { accountId: ids.costco, state: 'unknown' },
+  { accountId: ids.cardTwo, state: 'unknown' },
 ]
 
 export const IMPORTS: S['Import'][] = [

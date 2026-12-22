@@ -154,7 +154,7 @@ account (`internal/statement/csvfile`); the person maps the columns once.
 ### Amex Canada PDF (`amex_ca_pdf`) — beta
 
 Built from Amex Canada's public sample statement (an instalment-plan account,
-one cardholder), read as text. Not seen: a Cobalt statement, foreign-currency
+one cardholder), read as text. Not seen: a statement from another Amex card product, foreign-currency
 lines, a second cardholder's section. It matches words and their order, never
 columns, and every assumption is listed in the package comment of
 `internal/statement/amexca`. In short:

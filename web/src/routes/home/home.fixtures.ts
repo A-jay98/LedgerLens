@@ -28,7 +28,7 @@ export const MONTHS_PARTIAL: S['Months'] = {
     {
       month: '2026-11',
       complete: false,
-      missingAccountIds: [ids.costco],
+      missingAccountIds: [ids.cardTwo],
       coveredThrough: '2026-11-18',
     },
   ],

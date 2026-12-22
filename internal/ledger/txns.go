@@ -415,6 +415,9 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 			return err
 		}
 		if p.Kind != nil && moves {
+			if err := q.ReleaseOrderMatches(ctx, dbq.ReleaseOrderMatchesParams{TxnID: id, HouseholdID: sc.household}); err != nil {
+				return err
+			}
 			if err := q.DeleteTxnSplits(ctx, dbq.DeleteTxnSplitsParams{ID: id, HouseholdID: sc.household}); err != nil {
 				return err
 			}

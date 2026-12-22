@@ -66,6 +66,10 @@ func (s *Service) SetSplits(ctx context.Context, id uuid.UUID, parts []SplitInpu
 		if len(parts) > 0 && sum != cur.AmountCents {
 			return apperr.Invalid("the parts must add up to the transaction's amount")
 		}
+		// Replacing or removing the parts an order wrote means it no longer explains the charge.
+		if err := q.ReleaseOrderMatchIfSplit(ctx, dbq.ReleaseOrderMatchIfSplitParams{TxnID: id, HouseholdID: sc.household}); err != nil {
+			return err
+		}
 		if err := q.DeleteTxnSplits(ctx, dbq.DeleteTxnSplitsParams{ID: id, HouseholdID: sc.household}); err != nil {
 			return err
 		}

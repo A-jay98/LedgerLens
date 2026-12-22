@@ -23,7 +23,7 @@ export const FLOW: components['schemas']['FlowSummary'] = {
   accounts: [
     { accountId: ids.chequing, topCategoryId: ids.home, cents: 200_000 },
     { accountId: ids.card, topCategoryId: ids.food, cents: 80_000 },
-    { accountId: ids.costco, topCategoryId: ids.food, cents: 15_000 },
+    { accountId: ids.cardTwo, topCategoryId: ids.food, cents: 15_000 },
     { accountId: ids.card, topCategoryId: ids.transport, cents: 31_000 },
     { accountId: ids.card, topCategoryId: ids.shopping, cents: -4_000 },
     { accountId: ids.card, cents: 10_400 },

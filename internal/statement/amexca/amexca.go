@@ -5,7 +5,7 @@
 // with one cardholder), read as text through a web page reader, so exact
 // column positions were never seen. The parser therefore matches words and
 // their order, never columns. Assumptions, each unverified against a real
-// Cobalt or multi-cardholder statement:
+// other-card-product or multi-cardholder statement:
 //
 //  1. Summary labels "Previous Balance" and "New Balance" carry the opening and
 //     closing balance as the last amount on their line.
