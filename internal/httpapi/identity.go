@@ -116,11 +116,6 @@ func loadBearer(svc *identity.Service, failures *failureLimiter, next http.Handl
 	if info != nil {
 		ip = info.ClientIP
 	}
-	if wait := failures.blocked(ip); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeProblem(w, r, http.StatusTooManyRequests, CodeRateLimited, "Too many failed attempts. Try again later.")
-		return
-	}
 	token, ok := bearerToken(r.Header.Values("Authorization"))
 	var p *identity.Principal
 	var err error
@@ -131,7 +126,13 @@ func loadBearer(svc *identity.Service, failures *failureLimiter, next http.Handl
 	}
 	switch {
 	case errors.Is(err, identity.ErrUnauthenticated):
-		failures.fail(ip)
+		// Only invalid tokens are counted. A valid one never is: tokens are 256-bit,
+		// so guessing is hopeless, and one phone's stale token must not lock out another.
+		if wait := failures.failed(ip); wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+			writeProblem(w, r, http.StatusTooManyRequests, CodeRateLimited, "Too many failed attempts. Try again later.")
+			return
+		}
 		writeProblem(w, r, http.StatusUnauthorized, CodeUnauthenticated, "")
 		return
 	case err != nil:
