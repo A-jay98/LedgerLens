@@ -255,3 +255,40 @@ func TestAdminRevokeSessions(t *testing.T) {
 		t.Errorf("revoke not audited: %s", rec.Body)
 	}
 }
+
+func TestAdminCannotLockThemselvesOut(t *testing.T) {
+	a := adminApp(t) // signed in with groups ledgerlens_users, ledgerlens_admins
+	rec := a.call(t, "PUT", "/api/admin/settings/auth.admins_group", `{"value":"typo_admins"}`)
+	if rec.Code != http.StatusBadRequest || problemCode(t, rec) != CodeInvalidValue || !strings.Contains(rec.Body.String(), "lose admin access") {
+		t.Fatalf("typo accepted: %d %s", rec.Code, rec.Body)
+	}
+	// Resetting to the default is a change too: refused when the admin isn't in the default group.
+	a.idp.id.Groups = []string{"ledgerlens_users", "ops"}
+	a.signIn(t, "/")
+	if rec := a.call(t, "PUT", "/api/admin/settings/auth.admins_group", `{"value":"ops"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("a non-admin session changed it: %d", rec.Code) // not in the admins group, so no admin access at all
+	}
+	a.idp.id.Groups = []string{"ledgerlens_users", "ledgerlens_admins", "ops"}
+	a.signIn(t, "/")
+	if rec := a.call(t, "PUT", "/api/admin/settings/auth.admins_group", `{"value":"ops"}`); rec.Code != 200 {
+		t.Fatalf("switch to own group: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.call(t, "DELETE", "/api/admin/settings/auth.admins_group", ""); rec.Code != 200 {
+		t.Fatalf("reset to default (admin is in it): %d %s", rec.Code, rec.Body)
+	}
+	// users_group can't lock an admin out, so it is not guarded.
+	if rec := a.call(t, "PUT", "/api/admin/settings/auth.users_group", `{"value":"anything"}`); rec.Code != 200 {
+		t.Fatalf("users_group: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSessionsWithoutKnownGroupsMustSignInAgain(t *testing.T) {
+	a := adminApp(t)
+	if _, err := a.pool.Exec(t.Context(), `UPDATE session SET groups = '{}'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.call(t, "PUT", "/api/admin/settings/auth.admins_group", `{"value":"ledgerlens_admins"}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "sign out and back in") {
+		t.Fatalf("old session: %d %s", rec.Code, rec.Body)
+	}
+}

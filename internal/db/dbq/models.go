@@ -128,6 +128,7 @@ type Session struct {
 	IDToken        []byte
 	Ip             *netip.Addr
 	UserAgent      string
+	Groups         []string
 }
 
 type Setting struct {
