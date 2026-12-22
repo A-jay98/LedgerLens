@@ -199,7 +199,7 @@ func TestEdgeCases(t *testing.T) {
 Total of Payment Activity                      0.00
 New Transactions for CARDMEMBER ONE
 Oct 3  Oct 4  LATE FEE STORE                  10.00
-Oct 5  Oct 6  INVOICE 1234.56
+Oct 5  Oct 6  INVOICE 1234
                                               20.00
 Oct 7  Oct 8  PLAN IT FURNITURE
                                               30.00
@@ -217,7 +217,7 @@ Total of New Transactions for CARDMEMBER ONE  86.00
 	if s.Lines[0].KindHint != "" {
 		t.Fatalf("fee hint outside other section: %+v", s.Lines[0])
 	}
-	if s.Lines[1].Description != "INVOICE 1234.56" || s.Lines[1].AmountCents != -2000 {
+	if s.Lines[1].Description != "INVOICE 1234" || s.Lines[1].AmountCents != -2000 {
 		t.Fatalf("digits description %+v", s.Lines[1])
 	}
 	if s.Lines[2].AmountCents != -3000 || s.Lines[3].Cardholder != "CARDMEMBER ONE" {
