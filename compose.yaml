@@ -1,0 +1,74 @@
+# LedgerLens: app, one-shot migrations and Postgres. Configuration is the
+# environment (copy .env.example to .env). See deploy/README.md.
+name: ledgerlens
+
+x-hardening: &hardening
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+x-app: &app
+  image: ghcr.io/a-jay98/ledgerlens:${LEDGERLENS_VERSION:-latest}
+  environment:
+    LEDGERLENS_DATABASE_URL: postgres://ledgerlens:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ledgerlens?sslmode=disable
+    LEDGERLENS_SECRET_KEY: ${LEDGERLENS_SECRET_KEY:?set LEDGERLENS_SECRET_KEY in .env}
+    LEDGERLENS_PUBLIC_URL: ${LEDGERLENS_PUBLIC_URL:?set LEDGERLENS_PUBLIC_URL in .env}
+    LEDGERLENS_OIDC_ISSUER: ${LEDGERLENS_OIDC_ISSUER:-}
+    LEDGERLENS_OIDC_CLIENT_ID: ${LEDGERLENS_OIDC_CLIENT_ID:-}
+    LEDGERLENS_OIDC_CLIENT_SECRET: ${LEDGERLENS_OIDC_CLIENT_SECRET:-}
+    LEDGERLENS_LOG_LEVEL: ${LEDGERLENS_LOG_LEVEL:-info}
+    # The reverse proxy reaches the app from the Compose network's gateway.
+    LEDGERLENS_TRUSTED_PROXIES: ${LEDGERLENS_TRUSTED_PROXIES:-127.0.0.1/32,172.28.37.0/24}
+  <<: *hardening
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ledgerlens
+      POSTGRES_DB: ledgerlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerlens -d ledgerlens"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  ledgerlens:
+    <<: *app
+    command: ["serve"]
+    restart: unless-stopped
+    # Loopback by default: put a TLS reverse proxy in front (passkey-free OIDC
+    # login needs HTTPS). Set LEDGERLENS_BIND=0.0.0.0 to expose it directly.
+    ports:
+      - "${LEDGERLENS_BIND:-127.0.0.1}:${LEDGERLENS_PORT:-8087}:8087"
+    volumes:
+      - data:/data
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [backend, default]
+
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.28.37.0/24 }] # fixed so the trusted-proxy range is exact
+  backend:
+    internal: true # postgres has no route out
+
+volumes:
+  pgdata:
+  data: # encrypted blobs; owned by uid 10001 from the image

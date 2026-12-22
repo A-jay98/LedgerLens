@@ -28,3 +28,6 @@ web/dist/
 # The embedded SPA is a build artefact; only .gitkeep is tracked
 internal/web/dist/*
 !internal/web/dist/.gitkeep
+
+# Deployment config (deploy/README.md)
+.env
