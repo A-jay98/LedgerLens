@@ -59,14 +59,9 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 	if rec := a.call(t, http.MethodPost, "/api/household", `{"name":"Home"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("create household: %d %s", rec.Code, rec.Body)
 	}
-	id := uuid.NewString()
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/statements"},
-		{"GET", "/api/transactions"},
-		{"DELETE", "/api/goals/" + id},
-		{"GET", "/api/goals"},
 		{"GET", "/api/insights/bills"},
-		{"GET", "/api/admin/telemetry"},
 	} {
 		rec := a.call(t, tc.method, tc.path, "")
 		if rec.Code != http.StatusNotImplemented || problemCode(t, rec) != "not_implemented" {

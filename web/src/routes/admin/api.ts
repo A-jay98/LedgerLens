@@ -126,3 +126,14 @@ export function useRevokeSessions() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
   })
 }
+
+export type Telemetry = components['schemas']['AdminTelemetry']
+
+export function useTelemetry(days: number) {
+  return useQuery({
+    queryKey: ['admin', 'telemetry', days],
+    queryFn: async () => must(await api.GET('/admin/telemetry', { params: { query: { days } } })),
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
