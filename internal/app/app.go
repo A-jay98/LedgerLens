@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/audit"
 	"github.com/a-jay98/ledgerlens/internal/blob"
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
@@ -131,6 +132,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	handler, err := httpapi.NewHandler(
 		httpapi.NewServer(httpapi.Deps{
 			Identity: ids,
+			Admin:    admin.New(admin.Config{Pool: pool, Settings: store, Jobs: jobClient, DataDir: cfg.DataDir}),
 			Checks:   map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
 		}),
 		httpapi.Options{
