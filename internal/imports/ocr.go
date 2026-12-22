@@ -20,7 +20,7 @@ var OCRFlag = settings.Define(settings.Def[bool]{
 })
 
 // OCRQueue is the River queue for import.ocr. One worker: tesseract is
-// CPU-heavy and the host has few cores, so scans are read one at a time.
+// CPU-heavy and small hosts have few cores, so scans are read one at a time.
 const OCRQueue = "ocr"
 
 // OCRQueues returns the queue configuration for jobs.Deps.Queues; without it
