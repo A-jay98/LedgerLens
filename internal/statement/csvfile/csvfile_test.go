@@ -232,3 +232,21 @@ func TestDollarBeforeMinus(t *testing.T) {
 		t.Fatalf("%v %+v", err, st.Lines)
 	}
 }
+
+func TestCardLast4(t *testing.T) {
+	p := csvfile.Profile{HasHeader: bp(false), DateColumn: 0, DescriptionColumn: 1, AmountColumn: ip(2), CardColumn: ip(3), DateFormat: "2006-1-2"}
+	for text, want := range map[string]string{
+		"2026-10-05,A,1.00,4500********1234\n2026-10-06,B,2.00,4500********1234\n": "1234",
+		"2026-10-05,A,1.00,4500********1234\n2026-10-06,B,2.00,4500********9999\n": "",
+		"2026-10-05,A,1.00,12\n": "",
+		"2026-10-05,A,1.00,\n":   "",
+	} {
+		if got, _ := csvfile.CardLast4(text, p); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	p.CardColumn = nil
+	if _, ok := csvfile.CardLast4("2026-10-05,A,1.00,4500\n", p); ok {
+		t.Error("no card column, no answer")
+	}
+}
