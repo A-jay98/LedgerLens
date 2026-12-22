@@ -332,6 +332,24 @@ func TestUpdateIsTheUsersChoiceAndCanBecomeARule(t *testing.T) {
 	}
 }
 
+func TestNoteOnlyUpdateLeavesReview(t *testing.T) {
+	e := newTxnEnv(t)
+	a := e.txn(t, e.hh, e.card, "2026-03-03", -1000, "MYSTERY SHOP 4417")
+	e.categorise(t)
+	var x Txn
+	e.do(t, "PATCH", "/api/transactions/"+a.String(), `{"note":"ask Jo"}`, 200, fresh(&x))
+	if x.Note != "ask Jo" || x.Review == nil {
+		t.Fatalf("a note alone must keep it in Review: %+v", x)
+	}
+	if p := e.list(t, "review=true"); !contains(p, a) {
+		t.Fatal("still listed in Review")
+	}
+	e.do(t, "PATCH", "/api/transactions/"+a.String(), fmt.Sprintf(`{"personId":"%s","note":"done"}`, e.me), 200, fresh(&x))
+	if x.Review != nil {
+		t.Fatalf("answering clears Review: %+v", x)
+	}
+}
+
 func TestUpdateValidation(t *testing.T) {
 	e := newTxnEnv(t)
 	dining := e.cat("food.dining_out")
