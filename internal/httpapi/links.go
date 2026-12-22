@@ -1,7 +1,6 @@
 package httpapi
 
-// Handlers for the links area. Every operation answers 501 until its task
-// replaces the stub; the logic belongs in the feature package.
+// Handlers for the links area. The logic lives in internal/links.
 
 import (
 	"context"
@@ -9,12 +8,28 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/apperr"
 )
 
-// CreateLink is not implemented yet.
-func (s *Server) CreateLink(_ context.Context, _ CreateLinkRequestObject) (CreateLinkResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// CreateLink links two transactions by hand and answers with the refund (or receiving) side.
+func (s *Server) CreateLink(ctx context.Context, r CreateLinkRequestObject) (CreateLinkResponseObject, error) {
+	if r.Body == nil {
+		return nil, apperr.Invalid("a body is required")
+	}
+	if _, err := s.links.Create(ctx, string(r.Body.Kind), r.Body.FromId, r.Body.ToId); err != nil {
+		return nil, err
+	}
+	t, err := s.ledger.GetTxn(ctx, r.Body.FromId)
+	if err != nil {
+		return nil, err
+	}
+	return CreateLink201JSONResponse(txnOut(t)), nil
 }
 
-// DecideLink is not implemented yet.
-func (s *Server) DecideLink(_ context.Context, _ DecideLinkRequestObject) (DecideLinkResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// DecideLink confirms or rejects a link.
+func (s *Server) DecideLink(ctx context.Context, r DecideLinkRequestObject) (DecideLinkResponseObject, error) {
+	if r.Body == nil {
+		return nil, apperr.Invalid("a body is required")
+	}
+	if err := s.links.Decide(ctx, r.Id, string(r.Body.Status)); err != nil {
+		return nil, err
+	}
+	return DecideLink204Response{}, nil
 }
