@@ -1,0 +1,241 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Rule } from '../../api/hooks/rules'
+import { ids } from '../../test/fixtures'
+import { type MockRequest, mockApi, renderWithProviders } from '../../test/mockApi'
+import { Household } from '../Household'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const problem = (status: number, code: string, detail: string) =>
+  Response.json(
+    { status, code, title: detail, detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+const open = (tab: string) => renderWithProviders(<Household />, { path: `/household?tab=${tab}` })
+const dialog = () => screen.getByRole('dialog')
+
+const RULES: Rule[] = [
+  {
+    id: '00000000-0000-7000-8000-000000000501',
+    source: 'user',
+    matchType: 'merchant',
+    pattern: 'corner grocer',
+    categoryId: ids.groceries,
+    hits: 7,
+    createdAt: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: '00000000-0000-7000-8000-000000000502',
+    source: 'seed',
+    matchType: 'contains',
+    pattern: 'PAYMENT THANK YOU',
+    direction: 'in',
+    kind: 'card_payment',
+    hits: 12,
+    createdAt: '2026-11-01T00:00:00Z',
+  },
+]
+
+it('Accounts: first run asks for the first account', async () => {
+  mockApi({ 'GET /api/accounts': { accounts: [] } })
+  open('accounts')
+  expect(
+    await screen.findByText('Add your first account, then upload a statement'),
+  ).toBeInTheDocument()
+})
+
+it('Accounts: lists holders and balances, owed shown as a positive amount', async () => {
+  mockApi()
+  open('accounts')
+  expect(await screen.findByText('Example Rewards Card')).toBeInTheDocument()
+  expect(screen.getByText('$842.12')).toBeInTheDocument()
+  expect(screen.getByText(/Authorized user · card •5432/)).toBeInTheDocument()
+})
+
+it('Accounts: adds an account with a primary holder', async () => {
+  const calls = mockApi({
+    'GET /api/accounts': { accounts: [] },
+    'POST /api/accounts': (r: MockRequest) => ({
+      id: ids.chequing,
+      archived: false,
+      last4: '',
+      institution: '',
+      ...(r.body as object),
+    }),
+  })
+  open('accounts')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add account' }))
+  await userEvent.type(within(dialog()).getByLabelText('Name'), 'Joint chequing')
+  await userEvent.type(within(dialog()).getByLabelText('Last 4 digits'), '4242')
+  await waitFor(() => expect(within(dialog()).getByLabelText('Person')).toHaveValue(ids.personA))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Add account' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    name: 'Joint chequing',
+    institution: '',
+    kind: 'chequing',
+    last4: '4242',
+    holders: [{ personId: ids.personA, role: 'primary' }],
+  })
+})
+
+it('Accounts: needs exactly one primary and shows a server error', async () => {
+  mockApi({
+    'PUT /api/accounts/:id': problem(409, 'conflict', 'That account name is taken'),
+  })
+  open('accounts')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Example Rewards Card' }))
+  const roles = within(dialog()).getAllByLabelText('Role')
+  await userEvent.selectOptions(roles[1] as HTMLElement, 'primary')
+  expect(within(dialog()).getByText('Choose exactly one primary holder.')).toBeInTheDocument()
+  expect(within(dialog()).getByRole('button', { name: 'Save' })).toBeDisabled()
+  await userEvent.selectOptions(roles[1] as HTMLElement, 'authorized')
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  expect(await within(dialog()).findByRole('alert')).toHaveTextContent('That account name is taken')
+})
+
+it('People: adds a person; a server error stays in the sheet', async () => {
+  const calls = mockApi({
+    'POST /api/persons': (r: MockRequest) => ({
+      id: ids.personB,
+      hasLogin: false,
+      displayName: (r.body as { displayName: string }).displayName,
+    }),
+  })
+  open('people')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add person' }))
+  await userEvent.type(within(dialog()).getByLabelText('Name'), 'Alex')
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ displayName: 'Alex' }),
+  )
+
+  vi.unstubAllGlobals()
+  mockApi({ 'POST /api/persons': problem(409, 'duplicate', 'Someone with that name exists') })
+  await userEvent.click(await screen.findByRole('button', { name: 'Add person' }))
+  await userEvent.type(within(dialog()).getByLabelText('Name'), 'Jo Kim')
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+    'Someone with that name exists',
+  )
+})
+
+it('Categories: a sub-category sends no kind of its own or colour', async () => {
+  const calls = mockApi({
+    'POST /api/categories': {
+      id: ids.rent,
+      name: 'Coffee',
+      kind: 'spend',
+      colorSlot: 2,
+      icon: 'food',
+      sort: 0,
+      archived: false,
+    },
+  })
+  open('categories')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add under Food' }))
+  const d = dialog()
+  expect(within(d).queryByText('Colour')).not.toBeInTheDocument()
+  expect(within(d).getByText(/Takes the spending type and colour of Food/)).toBeInTheDocument()
+  await userEvent.type(within(d).getByLabelText('Name'), 'Coffee')
+  await userEvent.click(within(d).getByRole('button', { name: 'Icon food' }))
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    name: 'Coffee',
+    icon: 'food',
+    parentId: ids.food,
+    kind: 'spend',
+  })
+})
+
+it('Categories: a top-level category picks type and colour; archive error is shown', async () => {
+  const calls = mockApi({
+    'POST /api/categories': {
+      id: ids.rent,
+      name: 'Pets',
+      kind: 'spend',
+      colorSlot: 5,
+      icon: 'heart',
+      sort: 0,
+      archived: false,
+    },
+    'DELETE /api/categories/:id': problem(
+      409,
+      'category_in_use',
+      'A rule still uses this category',
+    ),
+  })
+  open('categories')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add category' }))
+  await userEvent.type(within(dialog()).getByLabelText('Name'), 'Pets')
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Colour 5' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Icon heart' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+    name: 'Pets',
+    icon: 'heart',
+    kind: 'spend',
+    colorSlot: 5,
+  })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Gas' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }))
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Yes, archive' }))
+  expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+    'A rule still uses this category',
+  )
+})
+
+it('Rules: lists rules with who made them', async () => {
+  mockApi({ 'GET /api/rules': { rules: RULES } })
+  open('rules')
+  expect(await screen.findByText('corner grocer')).toBeInTheDocument()
+  expect(await screen.findByText('Food › Groceries')).toBeInTheDocument()
+  expect(screen.getByText('Built-in')).toBeInTheDocument()
+})
+
+it('Rules: previews before a setter is chosen, then saves with one', async () => {
+  const calls = mockApi({
+    'GET /api/rules': { rules: RULES },
+    'POST /api/rules/preview': { matches: 3, sample: [] },
+    'POST /api/rules': { ...RULES[0] },
+  })
+  open('rules')
+  await userEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+  const d = dialog()
+  await userEvent.type(within(d).getByLabelText('Text'), 'bistro')
+  expect(await within(d).findByText('Matches 3 transactions')).toBeInTheDocument()
+  expect(within(d).getByRole('button', { name: 'Add rule' })).toBeDisabled()
+  await userEvent.click(within(d).getByRole('button', { name: /Food/ }))
+  await userEvent.click(within(d).getByRole('button', { name: /Dining out/ }))
+  await userEvent.click(within(d).getByRole('button', { name: 'Add rule' }))
+  await waitFor(() =>
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/api/rules')).toBe(true),
+  )
+  expect(calls.find((c) => c.path === '/api/rules' && c.method === 'POST')?.body).toEqual({
+    matchType: 'merchant',
+    pattern: 'bistro',
+    applyToPast: true,
+    categoryId: ids.dining,
+  })
+})
+
+it('Rules: editing a built-in rule warns it will apply to all accounts; server error shown', async () => {
+  mockApi({
+    'GET /api/rules': { rules: RULES },
+    'POST /api/rules/preview': { matches: 12, sample: [] },
+    'PUT /api/rules/:id': problem(400, 'invalid_value', 'Not a valid regular expression'),
+  })
+  open('rules')
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit rule PAYMENT THANK YOU' }))
+  expect(within(dialog()).getByText(/apply to all accounts/)).toBeInTheDocument()
+  await userEvent.click(within(dialog()).getByRole('button', { name: 'Save rule' }))
+  expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+    'Not a valid regular expression',
+  )
+})
