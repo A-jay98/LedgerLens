@@ -173,6 +173,43 @@ func TestRejects(t *testing.T) {
 	}
 }
 
+func TestCardPaymentPositive(t *testing.T) {
+	in := strings.Replace(xmlCard, "<TRNTYPE>PAYMENT</TRNTYPE><DTPOSTED>20250105</DTPOSTED><TRNAMT>-20.00", "<TRNTYPE>PAYMENT</TRNTYPE><DTPOSTED>20250105</DTPOSTED><TRNAMT>20.00", 1)
+	if _, err := parse(t, in); err != nil {
+		t.Fatalf("positive PAYMENT must parse: %v", err)
+	}
+}
+
+func TestAmountForms(t *testing.T) {
+	good := map[string]int64{"-12.50": -1250, "-12,5": -1250, "-5": -500, "-12.500": -1250, "-0.05": -5, "-.5": -50}
+	for in, want := range good {
+		st, err := parse(t, strings.Replace(sgmlBank, "<TRNAMT>-5<", "<TRNAMT>"+in+"<", 1))
+		if err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		found := false
+		for _, l := range st.Lines {
+			found = found || l.AmountCents == want && l.Description == "Only a memo & more"
+		}
+		if !found {
+			t.Errorf("%q: want %d in %+v", in, want, st.Lines)
+		}
+	}
+	for _, in := range []string{"-1,250", "-1,000", "-1,250.00", "-.", ".", "-", "(1,5", "-1e3"} {
+		if _, err := parse(t, strings.Replace(sgmlBank, "<TRNAMT>-5<", "<TRNAMT>"+in+"<", 1)); err == nil {
+			t.Errorf("%q: want error", in)
+		}
+	}
+}
+
+func TestNonASCIIHeaderBeforeOFX(t *testing.T) {
+	in := "OFXHEADER:100\nDATA:" + strings.Repeat("ɐ", 400) + "\n" + sgmlBank[strings.Index(sgmlBank, "<OFX>"):]
+	if _, err := parse(t, in); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNoExternalEntities(t *testing.T) {
 	in := `<?xml version="1.0"?><!DOCTYPE OFX [<!ENTITY x SYSTEM "file:///etc/passwd">]>` + "\n" +
 		strings.Replace(xmlCard, "EXAMPLE CAFE", "&x;", 1)

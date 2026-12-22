@@ -42,6 +42,9 @@ func Redact(d Document) string {
 		}
 		return strings.Join(parts, "\n\f\n")
 	}
+	if d.MediaType == MediaPDF {
+		return "" // no text layer: the raw PDF bytes are never rendered
+	}
 	return redactText(DecodeText(d.Data))
 }
 

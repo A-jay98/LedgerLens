@@ -191,6 +191,7 @@ func (x *FileExtractor) pdfPages(ctx context.Context, data []byte) ([]string, er
 	//nolint:gosec // bin is operator configuration and in is our own temp file; no upload data reaches the command line
 	cmd := exec.CommandContext(cctx, bin, "-layout", "-enc", "UTF-8", "-l", fmt.Sprint(MaxPDFPages+1), in, "-")
 	cmd.Dir = dir
+	cmd.WaitDelay = 2 * time.Second // a child holding the pipes open cannot outlive the timeout
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "LC_ALL=C.UTF-8"}
 	out := &limitedBuffer{max: maxTextBytes}
 	var stderr limitedBuffer
@@ -209,8 +210,9 @@ func (x *FileExtractor) pdfPages(ctx context.Context, data []byte) ([]string, er
 	case runErr == nil:
 	case errors.As(runErr, &ee):
 		msg := strings.ToLower(stderr.String())
-		if strings.Contains(msg, "password") || strings.Contains(msg, "encrypt") {
-			return nil, unreadable("the PDF is password-protected; remove the password and upload it again")
+		// Exit 3 is poppler's "permissions forbid copying text".
+		if ee.ExitCode() == 3 || strings.Contains(msg, "password") || strings.Contains(msg, "encrypt") {
+			return nil, unreadable("the PDF is password-protected or restricted; remove the protection and upload it again")
 		}
 		return nil, unreadable("the PDF is damaged or not a valid PDF")
 	default:

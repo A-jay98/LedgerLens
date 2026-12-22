@@ -51,8 +51,11 @@ func TestRedactKeepsLayoutAndMasksContent(t *testing.T) {
 func TestRedactNonPDFAndEncodings(t *testing.T) {
 	d := statement.Document{Data: []byte("\xef\xbb\xbfDate,Name,Amount\r\n2025-01-05,Zoë \x93Smith\x94,-9.99\r\n")}
 	got := statement.Redact(d)
-	if want := "Date,Xxxx,Amount\n9999-99-99,Xxx ?Xxxxx?,-9.99"; !strings.HasPrefix(got, "Date,") || strings.Contains(got, "Smith") {
-		t.Fatalf("got %q, want like %q", got, want)
+	if want := "Date,Xxxx,Amount\n9999-99-99,XxX? “Xxxxx”,-9.99\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := statement.Redact(statement.Document{MediaType: statement.MediaPDF, Data: []byte("%PDF-1.4 raw 12345")}); got != "" {
+		t.Fatalf("PDF without pages: %q", got)
 	}
 	checkRedacted(t, string(d.Data), got)
 }
