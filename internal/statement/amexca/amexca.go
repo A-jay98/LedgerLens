@@ -1,14 +1,16 @@
 // Package amexca parses American Express Canada card statements from the text
-// of the PDF (pdftotext -layout). BETA: built from one public sample.
+// of the PDF (pdftotext -layout). BETA.
 //
 // Evidence: Amex Canada's public sample statement (an instalment-plan account
-// with one cardholder), read as text through a web page reader, so exact
-// column positions were never seen. The parser therefore matches words and
-// their order, never columns. Assumptions, each unverified against a real
-// other-card-product or multi-cardholder statement:
+// with one cardholder), read as text through a web page reader, and one real
+// two-cardholder statement seen only as a redacted layout (digits and letters
+// masked). The parser matches words and their order, never columns.
+// Assumptions; those marked (confirmed) were seen in the real layout:
 //
 //  1. Summary labels "Previous Balance" and "New Balance" carry the opening and
-//     closing balance as the last amount on their line.
+//     closing balance as the FIRST amount after the label. (confirmed: the
+//     summary is two columns, so "Previous Balance $x  Credit Limit $y" shares
+//     a line; the last amount there is the credit limit.)
 //  2. The two full dates ("Mon DD, YYYY") that appear first in the document are
 //     the period start and end. The end date supplies the year of every
 //     transaction date (printed without a year); a transaction month later than
@@ -30,8 +32,16 @@
 //  7. Where a section prints a total, the parsed rows must add up to it.
 //  8. The cardholder section name is taken as printed after "New Transactions
 //     for"; payments and other-account rows carry no cardholder.
-//  9. The statement's account number is shown after "Account Ending"; only the
-//     last four digits are kept.
+//  9. The statement's account number is shown after "Account Ending", or (confirmed)
+//     as a masked card number ("XXXX XXXXXX 12345") under an "Account Number"
+//     header; only the last four digits are kept.
+//
+// Also confirmed: a statement can hold several cardholder sections, each total
+// printing "Total of New Transactions for" with the name wrapped to the next
+// line; an "Other Account Transactions" section holding a fee; a negative
+// refund row; the page header repeated in the middle of a section; and later
+// pages of rewards rows ("dd/mm/yyyy description $amount points") that are not
+// transactions and fall outside every section.
 //
 // Amounts are int64 cents; nothing is logged and errors carry no amounts.
 package amexca
@@ -60,7 +70,7 @@ func New() Parser { return Parser{} }
 func (Parser) ID() string { return ID }
 
 // Version changes when the output for the same input may change.
-func (Parser) Version() int { return 1 }
+func (Parser) Version() int { return 2 }
 
 var markers = []string{
 	"previous balance", "less payments", "plus purchases",
@@ -87,6 +97,9 @@ func (Parser) Detect(d statement.Document) float64 {
 
 var (
 	amountRe  = `-?\$?\s?[\d,]+\.\d{2}(?:\s?-|\s?CR)?`
+	anyAmt    = regexp.MustCompile(amountRe)
+	cardNumRe = regexp.MustCompile(`\b[X*\d]{4}\s+[X*\d]{5,6}\s+(\d{4,5})\b`)
+	acctNumRe = regexp.MustCompile(`(?i)account\s+number`)
 	tailAmt   = regexp.MustCompile(`(?:^|\s)(` + amountRe + `)\s*$`)
 	refAmt    = regexp.MustCompile(`\s{2,}(` + amountRe + `)\s*$`)
 	prevBalRe = regexp.MustCompile(`(?i)^\s*previous\s+balance\b`)
@@ -161,7 +174,16 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 	var dates []time.Time
 	pairFound := false // a single line with two dates beats two scattered ones
 	var prev, next *int64
+	armed := false // the line after an "Account Number" header holds the card number
 	for _, l := range lines {
+		if st.Last4 == "" {
+			hdr := acctNumRe.MatchString(l)
+			if m := cardNumRe.FindStringSubmatch(l); m != nil && (hdr || armed) {
+				st.Last4 = m[1][len(m[1])-4:]
+			} else if strings.TrimSpace(l) != "" {
+				armed = hdr
+			}
+		}
 		if st.Last4 == "" {
 			if m := acctRe.FindStringSubmatch(l); m != nil {
 				digits := strings.Map(func(r rune) rune {
@@ -189,15 +211,25 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 				dates = dates[:2]
 			}
 		}
-		if m := tailAmt.FindStringSubmatch(l); m != nil {
-			if c, ok := parseCents(m[1]); ok {
-				switch {
-				case prev == nil && prevBalRe.MatchString(l):
+		// The summary is two columns, so a label's amount is the first one
+		// after it, not the last on the line.
+		var label *regexp.Regexp
+		switch {
+		case prev == nil && prevBalRe.MatchString(l):
+			label = prevBalRe
+		case next == nil && newBalRe.MatchString(l):
+			label = newBalRe
+		}
+		if label != nil {
+			rest := l[label.FindStringIndex(l)[1]:]
+			if m := anyAmt.FindString(rest); m != "" {
+				if c, ok := parseCents(m); ok {
 					v := -c
-					prev = &v
-				case next == nil && newBalRe.MatchString(l):
-					v := -c
-					next = &v
+					if label == prevBalRe {
+						prev = &v
+					} else {
+						next = &v
+					}
 				}
 			}
 		}
