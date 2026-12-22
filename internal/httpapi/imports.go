@@ -1,55 +1,190 @@
 package httpapi
 
-// Handlers for the imports area. Every operation answers 501 until its task
-// replaces the stub; the logic belongs in the feature package.
+// Handlers for the imports area (except /statements, which belongs to the
+// reminders task). The logic lives in internal/imports; this file maps types.
 
 import (
 	"context"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/a-jay98/ledgerlens/internal/apperr"
+	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/imports"
 )
 
-// ListImports is not implemented yet.
-func (s *Server) ListImports(_ context.Context, _ ListImportsRequestObject) (ListImportsResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// ListImports lists the household's imports, newest first.
+func (s *Server) ListImports(ctx context.Context, req ListImportsRequestObject) (ListImportsResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 50
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	list, err := s.imports.List(ctx, hh, req.Params.AccountId, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Import, len(list))
+	for i, im := range list {
+		out[i] = importDTO(im)
+	}
+	return ListImports200JSONResponse{Imports: out}, nil
 }
 
-// DiscardImport is not implemented yet.
-func (s *Server) DiscardImport(_ context.Context, _ DiscardImportRequestObject) (DiscardImportResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// GetImport returns one import with its staged lines.
+func (s *Server) GetImport(ctx context.Context, req GetImportRequestObject) (GetImportResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.imports.Get(ctx, hh, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	lines := make([]ImportLine, len(d.Lines))
+	for i, l := range d.Lines {
+		lines[i] = ImportLine{
+			LineNo: l.LineNo, PostedOn: openapi_types.Date{Time: l.PostedOn}, AmountCents: l.AmountCents,
+			Description: l.Description, Duplicate: l.Duplicate,
+		}
+		if l.TxnOn != nil {
+			lines[i].TxnOn = &openapi_types.Date{Time: *l.TxnOn}
+		}
+		if l.Cardholder != "" {
+			c := l.Cardholder
+			lines[i].Cardholder = &c
+		}
+	}
+	suspects := d.Suspects
+	if suspects == nil {
+		suspects = []int{}
+	}
+	return GetImport200JSONResponse(ImportDetail{Import: importDTO(d.Import), Lines: lines, Suspects: suspects}), nil
 }
 
-// GetImport is not implemented yet.
-func (s *Server) GetImport(_ context.Context, _ GetImportRequestObject) (GetImportResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// DiscardImport drops an import and its transactions.
+func (s *Server) DiscardImport(ctx context.Context, req DiscardImportRequestObject) (DiscardImportResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.imports.Discard(ctx, hh, req.Id); err != nil {
+		return nil, err
+	}
+	return DiscardImport204Response{}, nil
 }
 
-// DownloadImportFile is not implemented yet.
-func (s *Server) DownloadImportFile(_ context.Context, _ DownloadImportFileRequestObject) (DownloadImportFileResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// ResolveImport answers what a held import needs and queues it again.
+func (s *Server) ResolveImport(ctx context.Context, req ResolveImportRequestObject) (ResolveImportResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b == nil {
+		return nil, apperr.Invalid("A body is required.")
+	}
+	if b.CsvProfile != nil {
+		return nil, apperr.Invalid("CSV mapping is not available yet.")
+	}
+	a := imports.Answers{AccountID: b.AccountId, OpeningCents: b.OpeningCents, ClosingCents: b.ClosingCents}
+	if b.AllowOverlap != nil {
+		a.AllowOverlap = *b.AllowOverlap
+	}
+	if b.FlipLines != nil {
+		a.FlipLines = *b.FlipLines
+	}
+	im, err := s.imports.Resolve(ctx, hh, req.Id, a)
+	if err != nil {
+		return nil, err
+	}
+	return ResolveImport202JSONResponse(importDTO(im)), nil
 }
 
-// ForceImport is not implemented yet.
-func (s *Server) ForceImport(_ context.Context, _ ForceImportRequestObject) (ForceImportResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// RetryImport parses the stored file again.
+func (s *Server) RetryImport(ctx context.Context, req RetryImportRequestObject) (RetryImportResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	im, err := s.imports.Retry(ctx, hh, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return RetryImport202JSONResponse(importDTO(im)), nil
 }
 
-// DownloadRedactedLayout is not implemented yet.
-func (s *Server) DownloadRedactedLayout(_ context.Context, _ DownloadRedactedLayoutRequestObject) (DownloadRedactedLayoutResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// ForceImport commits an unbalanced import on an admin's say-so.
+func (s *Server) ForceImport(ctx context.Context, req ForceImportRequestObject) (ForceImportResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, apperr.Invalid("A reason is required.")
+	}
+	im, err := s.imports.Force(ctx, hh, req.Id, identity.PrincipalFrom(ctx).UserID, req.Body.Reason)
+	if err != nil {
+		return nil, err
+	}
+	return ForceImport200JSONResponse(importDTO(im)), nil
 }
 
-// ResolveImport is not implemented yet.
-func (s *Server) ResolveImport(_ context.Context, _ ResolveImportRequestObject) (ResolveImportResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// DownloadImportFile returns the original upload.
+func (s *Server) DownloadImportFile(ctx context.Context, req DownloadImportFileRequestObject) (DownloadImportFileResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := s.imports.OpenFile(ctx, hh, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return DownloadImportFile200ApplicationoctetStreamResponse{Body: f.Body, ContentLength: f.Size}, nil
 }
 
-// RetryImport is not implemented yet.
-func (s *Server) RetryImport(_ context.Context, _ RetryImportRequestObject) (RetryImportResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// DownloadRedactedLayout returns the statement's text with names and digits masked.
+func (s *Server) DownloadRedactedLayout(ctx context.Context, req DownloadRedactedLayoutRequestObject) (DownloadRedactedLayoutResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	text, err := s.imports.Redacted(ctx, hh, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return DownloadRedactedLayout200TextResponse(text), nil
 }
 
-// ListStatementStatus is not implemented yet.
+// ListStatementStatus is not implemented yet (statement reminders).
 func (s *Server) ListStatementStatus(_ context.Context, _ ListStatementStatusRequestObject) (ListStatementStatusResponseObject, error) {
 	return nil, apperr.ErrNotImplemented
+}
+
+func importDTO(im imports.Import) Import {
+	out := Import{
+		Id: im.ID, FileName: im.FileName, Sha256: im.SHA256, Via: ImportVia(im.Via), Status: ImportStatus(im.Status),
+		Detail: im.Detail, AccountId: im.AccountID, ParserId: im.ParserID, OcrUsed: im.OCRUsed,
+		OpeningCents: im.Opening, ClosingCents: im.Closing, LinesCents: im.LinesCents, DiffCents: im.Diff,
+		Gap: im.Gap, LineCount: im.LineCount, NewCount: im.NewCount, ReviewCount: im.ReviewCount,
+		CreatedAt: im.CreatedAt, CommittedAt: im.CommittedAt,
+	}
+	if im.Problem != "" {
+		p := ImportProblem(im.Problem)
+		out.Problem = &p
+	}
+	if im.BalanceSource != "" {
+		b := ImportBalanceSource(im.BalanceSource)
+		out.BalanceSource = &b
+	}
+	if im.PeriodStart != nil {
+		out.PeriodStart = &openapi_types.Date{Time: *im.PeriodStart}
+	}
+	if im.PeriodEnd != nil {
+		out.PeriodEnd = &openapi_types.Date{Time: *im.PeriodEnd}
+	}
+	return out
 }
