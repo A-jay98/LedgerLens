@@ -9,6 +9,7 @@ export LEDGERLENS_VERSION=smoke
 PORT=${LEDGERLENS_PORT:-8087}
 BASE="http://127.0.0.1:${PORT}"
 ENVFILE=$(mktemp)
+HEALTH=$(mktemp)
 dc() { docker compose --env-file "$ENVFILE" "$@"; }
 
 cleanup() {
@@ -18,7 +19,7 @@ cleanup() {
     echo "::group::compose logs"; dc logs --no-color --tail=200 || true; echo "::endgroup::"
   fi
   dc down -v --remove-orphans || true
-  rm -f "$ENVFILE"
+  rm -f "$ENVFILE" "$HEALTH"
   exit "$status"
 }
 trap cleanup EXIT
@@ -42,27 +43,37 @@ ok "migrate exited 0"
 
 # Health: 200, status ok, every check ok and at least one check reported.
 health() {
-  code=$(curl -sS -o /tmp/smoke-health.json -w '%{http_code}' "$BASE/api/health")
-  [ "$code" = 200 ] || { cat /tmp/smoke-health.json; fail "/api/health returned $code"; }
-  jq -e '.status == "ok" and (.checks | length > 0) and ([.checks[] == "ok"] | all)' /tmp/smoke-health.json >/dev/null \
-    || { cat /tmp/smoke-health.json; fail "health checks not all ok"; }
+  code=$(curl -sS -o "$HEALTH" -w '%{http_code}' "$BASE/api/health") || code=000
+  [ "$code" = 200 ] || { cat "$HEALTH"; fail "/api/health returned $code"; }
+  jq -e '.status == "ok" and (.checks | length > 0) and ([.checks[] == "ok"] | all)' "$HEALTH" >/dev/null \
+    || { cat "$HEALTH"; fail "health checks not all ok"; }
 }
 health
-ok "/api/health 200, all checks ok: $(jq -c .checks /tmp/smoke-health.json)"
+ok "/api/health 200, all checks ok: $(jq -c .checks "$HEALTH")"
 
 # The embedded web app is served.
-curl -fsS "$BASE/" | grep -qi '<div id="root"' || fail "/ does not serve the web app"
-ok "/ serves the web app"
+index=$(curl -fsS "$BASE/") || fail "GET / failed"
+grep -qi '<div id="root"' <<<"$index" || fail "/ does not serve the web app"
+asset=$(grep -oE 'src="/assets/[^"]+\.js"' <<<"$index" | head -1 | sed 's/^src="//; s/"$//')
+[ -n "$asset" ] || fail "index.html references no JS bundle"
+curl -fsS -o /dev/null "$BASE$asset" || fail "bundle $asset not served"
+ok "/ serves the web app and its bundle ($asset)"
 
 # Unauthenticated API access is refused.
-code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/api/me")
+code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/api/me") || code=000
 [ "$code" = 401 ] || fail "/api/me returned $code, want 401"
 ok "/api/me is 401"
 
 # Tools the import pipeline shells out to, run as the container's own user.
-[ "$(dc exec -T ledgerlens pdftotext -v 2>&1 | grep -c -i pdftotext)" -ge 1 ] || fail "pdftotext missing"
-dc exec -T ledgerlens tesseract --list-langs 2>&1 | grep -qx eng || fail "tesseract has no eng"
+out=$(dc exec -T ledgerlens pdftotext -v 2>&1) || fail "pdftotext -v failed: $out"
+grep -q 'pdftotext version' <<<"$out" || fail "pdftotext -v: $out"
+out=$(dc exec -T ledgerlens tesseract --list-langs 2>&1) || fail "tesseract failed: $out"
+grep -qx eng <<<"$out" || fail "tesseract has no eng: $out"
 ok "pdftotext and tesseract(eng) run"
+
+# The container really runs as the unprivileged user from the compose file.
+cid=$(dc ps -q ledgerlens)
+[ "$(docker inspect -f '{{.Config.User}}' "$cid")" = 10001:10001 ] || fail "container user is not 10001:10001"
 
 # The image has no shell, so prove /data and /tmp are writable by having pdftotext
 # write its output there (stdin in, file out) as uid 10001.
@@ -83,13 +94,16 @@ for dir in /data /tmp; do
 done
 ok "pdftotext parsed a PDF; /data and /tmp are writable"
 
-# A restart keeps the app healthy.
+# A restart keeps the app healthy and the data volume.
+started=$(docker inspect -f '{{.State.StartedAt}}' "$cid")
 dc restart ledgerlens
+[ "$(docker inspect -f '{{.State.StartedAt}}' "$cid")" != "$started" ] || fail "container did not restart"
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null "$BASE/api/health" && break
   sleep 2
 done
 health
+dc exec -T ledgerlens pdftotext -v >/dev/null 2>&1 || fail "tools gone after restart"
 ok "healthy after restart"
 
 echo "smoke test passed"
