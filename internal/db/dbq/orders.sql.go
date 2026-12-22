@@ -908,7 +908,7 @@ func (q *Queries) ReleaseOrderMatches(ctx context.Context, arg ReleaseOrderMatch
 
 const restoreReviewAfterUndo = `-- name: RestoreReviewAfterUndo :exec
 UPDATE txn t SET review = 'unsure', reviewed_at = NULL, updated_at = now()
-WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND t.kind = 'spend' AND t.amount_cents < 0
+WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND t.kind IN ('spend', 'fee') AND t.amount_cents < 0
   AND t.review IS NULL AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
 `
 

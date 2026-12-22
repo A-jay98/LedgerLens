@@ -3,6 +3,7 @@ package orders
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -314,8 +315,16 @@ func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int6
 // undoOrderSplits removes the parts an order wrote and, if that leaves an
 // uncategorised charge, puts it back in Review.
 func undoOrderSplits(ctx context.Context, q *dbq.Queries, household, txn uuid.UUID) error {
+	counts, err := q.CountTxnSplitsBySource(ctx, txn)
+	if err != nil {
+		return err
+	}
+	wrote := slices.ContainsFunc(counts, func(k dbq.CountTxnSplitsBySourceRow) bool { return k.Source == "order" })
 	if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: txn, HouseholdID: household}); err != nil {
 		return err
+	}
+	if !wrote {
+		return nil // confirmed without applying: nothing of the order's to undo
 	}
 	return q.RestoreReviewAfterUndo(ctx, dbq.RestoreReviewAfterUndoParams{ID: txn, HouseholdID: household})
 }

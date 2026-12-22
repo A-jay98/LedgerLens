@@ -54,14 +54,20 @@ INSERT INTO merchant_alias (household_id, key, merchant_id) VALUES ($1, $2, $3)
 ON CONFLICT (household_id, key) DO UPDATE SET merchant_id = EXCLUDED.merchant_id;
 
 -- name: PlaceCarrySeriesState :exec
--- A series both merchants had: the kept one takes what the user decided on the other.
+-- A series both merchants had (same account and cadence, amounts within a fifth): the kept one
+-- takes what the user decided on the other. A cancellation only counts if the other series ran
+-- at least as late, or the next run would bring the kept one back or cancel one still charging.
+-- variant is only a number within one merchant, so it is not compared.
 UPDATE recurring_series k SET
-    status = CASE WHEN k.status = 'active' AND r.status IN ('cancelled', 'dismissed') THEN r.status ELSE k.status END,
+    status = CASE WHEN k.status IN ('active', 'ended') AND (r.status = 'dismissed' OR (r.status = 'cancelled' AND r.last_on >= k.last_on))
+                  THEN r.status ELSE k.status END,
     kind = CASE WHEN r.kind_source = 'user' AND k.kind_source = 'auto' THEN r.kind ELSE k.kind END,
-    kind_source = CASE WHEN r.kind_source = 'user' THEN 'user' ELSE k.kind_source END
+    kind_source = CASE WHEN r.kind_source = 'user' THEN 'user' ELSE k.kind_source END,
+    last_on = GREATEST(k.last_on, r.last_on)
 FROM recurring_series r
 WHERE r.household_id = @household_id AND r.merchant_id = @from_id AND k.household_id = @household_id AND k.merchant_id = @to_id
-  AND k.account_id = r.account_id AND k.cadence = r.cadence AND k.variant = r.variant;
+  AND k.account_id = r.account_id AND k.cadence = r.cadence
+  AND abs(k.last_cents - r.last_cents) * 5 <= greatest(abs(k.last_cents), abs(r.last_cents));
 
 -- name: PlaceMoveUserSeries :exec
 -- A series only the merged merchant had, and the user dismissed, cancelled or re-kinded, moves
