@@ -237,8 +237,10 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID, ex statement.Extr
 		}
 		if cur.AccountID == nil {
 			a, problem := csvAccount, ""
-			if a == uuid.Nil {
+			if a == uuid.Nil && doc.MediaType != statement.MediaCSV { // a CSV is only ever filed by what the file or the person says
 				a, problem = matchAccount(accounts, stmt, parser.ID())
+			} else if a == uuid.Nil {
+				problem = "Choose the account this statement belongs to."
 			}
 			if a == uuid.Nil {
 				return s.hold(ctx, q, id, StatusNeedsInput, ProblemAccountUnknown, problem)
