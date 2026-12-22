@@ -78,7 +78,7 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-col pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
         <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 md:hidden">
-          <Wordmark />
+          <Wordmark compact />
           <nav aria-label="Secondary" className="flex gap-1">
             {[
               ...WORK,
