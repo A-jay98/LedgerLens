@@ -100,12 +100,12 @@ func (s *Service) configured() []Provider {
 }
 
 func (s *Service) dayStart() time.Time {
-	n := s.now().UTC()
+	n := s.now().In(time.Local)
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 func (s *Service) monthStart() time.Time {
-	n := s.now().UTC()
+	n := s.now().In(time.Local)
 	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 

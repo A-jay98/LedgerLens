@@ -17,7 +17,7 @@ var partnerID = identity.Identity{Subject: "p", Email: "p@example.test", Name: "
 func adminApp(t *testing.T) *app {
 	t.Helper()
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	return a
 }
@@ -111,7 +111,7 @@ func TestAdminSettings(t *testing.T) {
 		t.Fatalf("audit: %d %s", rec.Code, rec.Body)
 	}
 	e := audit.Entries[0]
-	if e.TargetId != "retention.app_log_days" || e.ActorName == nil || *e.ActorName != "AJ" || e.After != float64(30) {
+	if e.TargetId != "retention.app_log_days" || e.ActorName == nil || *e.ActorName != "Alex" || e.After != float64(30) {
 		t.Errorf("audit entry = %+v", e)
 	}
 	if rec := a.call(t, "GET", "/api/admin/audit?action=setting.reset", ""); !strings.Contains(rec.Body.String(), `"before":30`) {

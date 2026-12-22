@@ -1,5 +1,5 @@
-// Package ledger is a stub wired into the app; its task fills it in.
-// See docs/architecture.md.
+// Package ledger is the household ledger: accounts, people, categories, rules
+// and transactions. See docs/architecture.md.
 package ledger
 
 import (

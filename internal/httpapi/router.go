@@ -114,6 +114,7 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 	})
 	r.Use(
 		requestID,
+		responseHardening,
 		recoverPanics,
 		realIP(opts.TrustedProxies),
 		accessLog(opts.AccessLog),
@@ -220,5 +221,22 @@ func spaHandler(spa fs.FS) http.Handler {
 		req2.URL.Path = "/"
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, req2)
+	})
+}
+
+// responseHardening stops browsers guessing a type for anything the server
+// sends, and makes API responses (notably the stored statement download) inert
+// if opened directly: no scripts, saved rather than rendered.
+func responseHardening(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+			if strings.HasSuffix(r.URL.Path, "/file") {
+				h.Set("Content-Disposition", "attachment")
+			}
+		}
+		next.ServeHTTP(w, r)
 	})
 }

@@ -57,7 +57,7 @@ func importsApp(t *testing.T) *app {
 			c.Redact = func(d statement.Document) string { return "masked:" + string(rune('0'+len(d.Pages))) }
 		}
 	})
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	if rec := a.call(t, http.MethodPost, "/api/household", `{"name":"Home"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("create household: %d %s", rec.Code, rec.Body)

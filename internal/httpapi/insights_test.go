@@ -13,7 +13,7 @@ import (
 // endpoints: field mapping, empty arrays instead of null, and bad parameters.
 func TestInsightsEndpoints(t *testing.T) {
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	if rec := a.call(t, http.MethodPost, "/api/household", `{"name":"Home"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("create household: %d %s", rec.Code, rec.Body)

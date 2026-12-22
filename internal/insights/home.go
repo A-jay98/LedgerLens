@@ -198,7 +198,7 @@ func (s *Service) Home(ctx context.Context, month *string, person *uuid.UUID) (H
 	}
 	h.UnderUsualStreak = streakUnder(sn, m, sn.outTotal)
 
-	now := s.now().UTC()
+	now := s.now().In(time.Local)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	q := dbq.New(s.pool)
 	up, err := q.InsightsUpcoming(ctx, dbq.InsightsUpcomingParams{

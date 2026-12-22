@@ -58,9 +58,57 @@ Dec 4   Dec 5   GROCERY MART 789
 Total of New Transactions for CARDMEMBER ONE       80.00
 `,
 	}
+	// Made-up bank files for the other account types: OFX for a chequing and a
+	// savings account (a card payment and a transfer that must be recognised),
+	// and a CSV with three monthly gym charges (a recurring series).
+	plain := map[string]string{
+		"chequing-2026-11.ofx": ofx("CHECKING", "0000551122", "20261101", "20261130", "1302.64", `
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261101<TRNAMT>2000.00<FITID>1<NAME>PAYROLL EXAMPLE CO</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261104<TRNAMT>-397.36<FITID>2<NAME>AMEX PAYMENT</STMTTRN>
+<STMTTRN><TRNTYPE>XFER<DTPOSTED>20261115<TRNAMT>-300.00<FITID>3<NAME>TRANSFER TO SAVINGS</STMTTRN>`),
+		"savings-2026-11.ofx": ofx("SAVINGS", "0000771133", "20261101", "20261130", "300.00", `
+<STMTTRN><TRNTYPE>XFER<DTPOSTED>20261115<TRNAMT>300.00<FITID>1<NAME>TRANSFER FROM CHEQUING</STMTTRN>`),
+		"union-2026.csv": "Date,Description,Amount,Balance\n" +
+			"2026-08-05,GYM MEMBERSHIP,-45.00,955.00\n" +
+			"2026-09-05,GYM MEMBERSHIP,-45.00,910.00\n" +
+			"2026-10-05,GYM MEMBERSHIP,-45.00,865.00\n" +
+			"2026-10-20,CORNER BAKERY,-12.50,852.50\n",
+	}
+	for name, text := range plain {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			log.Fatal(err)
+		}
+	}
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), statementtest.PDF(text), 0o644); err != nil {
 			log.Fatal(err)
 		}
 	}
+}
+
+// ofx is a minimal bank statement in OFX 1.x for an invented bank. The
+// transactions are in the order given; the closing balance is printed.
+func ofx(kind, acct, from, to, closing, txns string) string {
+	return fmt.Sprintf(`OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+SECURITY:NONE
+ENCODING:USASCII
+CHARSET:1252
+COMPRESSION:NONE
+OLDFILEUID:NONE
+NEWFILEUID:NONE
+
+<OFX>
+<SIGNONMSGSRSV1><SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS>
+<DTSERVER>%s120000<LANGUAGE>ENG
+<FI><ORG>Example Credit Union<FID>1234</FI></SONRS></SIGNONMSGSRSV1>
+<BANKMSGSRSV1><STMTTRNRS><TRNUID>1<STATUS><CODE>0<SEVERITY>INFO</STATUS>
+<STMTRS><CURDEF>CAD
+<BANKACCTFROM><BANKID>00012<ACCTID>%s<ACCTTYPE>%s</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>%s000000<DTEND>%s000000%s
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>%s<DTASOF>%s000000</LEDGERBAL>
+</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+`, to, acct, kind, from, to, txns, closing, to)
 }

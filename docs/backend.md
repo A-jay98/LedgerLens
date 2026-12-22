@@ -1,6 +1,6 @@
 # Backend foundation
 
-Platform code every feature builds on. Ported from Stockpot with renames.
+Platform code every feature builds on. Platform code ported from an earlier internal project.
 
 ## Bootstrap configuration
 
@@ -27,7 +27,7 @@ Environment only; everything else is a runtime setting (admin panel). Secrets ac
 - `blob`: content-addressed (SHA-256 of plaintext) store, AES-256-GCM chunked (STREAM) at rest, per-file HKDF key. Reads verify the hash, so truncation and tampering fail.
 - `/api/health` is public and its probes (DB, schema, an encrypted write/read/delete in the data dir) are cached for 3 s. Shutdown drains HTTP first, then jobs.
 - `httpapi`: request id → recover → real IP → access log → CSRF origin check → body cap → OpenAPI validation. Errors are `application/problem+json` with a stable `code`.
-- Backups are deferred (AJ's own solution); the `jobs` and settings seams are where it plugs in.
+- Backups are not built in; the `jobs` and settings seams are where it plugs in.
 
 ## Dev loop
 

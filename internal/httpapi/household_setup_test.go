@@ -34,7 +34,7 @@ type otherHousehold struct {
 func newSetupEnv(t *testing.T) *setupEnv {
 	t.Helper()
 	a := newApp(t)
-	a.idp.id = ajID
+	a.idp.id = alexID
 	a.signIn(t, "/")
 	if rec := a.call(t, "POST", "/api/household", `{"name":"Home"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("create household: %d %s", rec.Code, rec.Body)
@@ -219,7 +219,7 @@ func TestPersons(t *testing.T) {
 	e := newSetupEnv(t)
 	var list struct{ Persons []Person }
 	e.do(t, "GET", "/api/persons", "", 200, &list)
-	if len(list.Persons) != 1 || !list.Persons[0].HasLogin || list.Persons[0].DisplayName != "AJ" {
+	if len(list.Persons) != 1 || !list.Persons[0].HasLogin || list.Persons[0].DisplayName != "Alex" {
 		t.Fatalf("%+v", list.Persons)
 	}
 	var kid Person
@@ -228,7 +228,7 @@ func TestPersons(t *testing.T) {
 		t.Fatalf("%+v", kid)
 	}
 	e.problem(t, "POST", "/api/persons", `{"displayName":"sam"}`, 409, "conflict")
-	e.problem(t, "POST", "/api/persons", `{"displayName":"aj"}`, 409, "conflict") // a member's name counts
+	e.problem(t, "POST", "/api/persons", `{"displayName":"alex"}`, 409, "conflict") // a member's name counts
 	e.problem(t, "POST", "/api/persons", `{"displayName":"   "}`, 400, "invalid_value")
 	e.problem(t, "POST", "/api/persons", `{"displayName":"`+strings.Repeat("x", 81)+`"}`, 400, "bad_request")
 	e.do(t, "PATCH", "/api/persons/"+kid.Id.String(), `{"displayName":"Sam"}`, 200, nil) // own name is fine
