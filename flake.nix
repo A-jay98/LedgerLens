@@ -129,7 +129,21 @@
         // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { image = imageFor pkgs; }
       );
 
-      devShells = forAllSystems (pkgs: {
+      devShells = forAllSystems (pkgs: rec {
+        # The default shell plus a browser for e2e/run.sh. Kept apart so the everyday
+        # shell and `nix flake check` don't download Chromium.
+        e2e = pkgs.mkShell {
+          inputsFrom = [ default ];
+          packages = [ pkgs.playwright-driver ];
+          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers.override {
+            withFirefox = false;
+            withWebkit = false;
+            withFfmpeg = false;
+          };
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+          # The library inside the driver package; e2e/m1.mjs loads it from here.
+          PLAYWRIGHT_MODULE = "${pkgs.playwright-driver}";
+        };
         default = pkgs.mkShell {
           packages = [
             pkgs.go_1_26

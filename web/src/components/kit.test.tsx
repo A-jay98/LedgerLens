@@ -48,6 +48,17 @@ it('CategoryPicker picks a child; a parent only opens its children', async () =>
   expect(picked).toEqual([ids.dining])
 })
 
+it('CategoryPicker with allowGroups can pick a whole parent', async () => {
+  mockApi()
+  const picked: string[] = []
+  renderWithProviders(
+    <CategoryPicker kind="spend" allowGroups onChange={(id) => picked.push(id)} />,
+  )
+  await userEvent.click(await screen.findByRole('button', { name: /^Food/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'All Food' }))
+  expect(picked).toEqual([ids.food])
+})
+
 it('WhoFilter lists everyone and reports the choice; hidden with one person', async () => {
   mockApi()
   const seen: (string | undefined)[] = []
