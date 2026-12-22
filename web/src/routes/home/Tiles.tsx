@@ -8,10 +8,10 @@ import { historyPoints, realCount } from './series'
 
 const $ = (c: number) => formatDollars(c, { sign: 'abs' })
 
-type Props = { home: HomeSummary; knownMonths: string[] }
+type Props = { home: HomeSummary; months: { month: string; complete: boolean }[] }
 
 /** Money in, out and kept: the figure, seven months of shape, and how it compares with usual. */
-export function Tiles({ home, knownMonths }: Props) {
+export function Tiles({ home, months }: Props) {
   const { complete, month } = home
   const incomeCents = home.in.cents
   const tiles: {
@@ -51,9 +51,7 @@ export function Tiles({ home, knownMonths }: Props) {
   return (
     <div className="grid gap-3 md:grid-cols-3">
       {tiles.map((t) => {
-        // A month still filling in would show as a false drop, so it is left off the line.
-        const all = historyPoints(t.stat.history, month, knownMonths)
-        const pts = complete ? all : all.slice(0, -1)
+        const pts = historyPoints(t.stat.history, month, months)
         const enough = realCount(pts) >= 2
         const delta =
           complete && t.stat.usualCents !== undefined ? t.stat.cents - t.stat.usualCents : undefined
@@ -74,7 +72,9 @@ export function Tiles({ home, knownMonths }: Props) {
                 {!complete && ' so far'}
               </span>
               <span className="block font-serif text-[28px] font-semibold leading-9 tabular-nums">
-                {formatDollars(t.stat.cents, { sign: t.key === 'kept' ? 'signed' : 'abs' })}
+                {t.key === 'out'
+                  ? formatDollars(-t.stat.cents)
+                  : formatDollars(t.stat.cents, { sign: t.key === 'kept' ? 'signed' : 'abs' })}
               </span>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {delta !== undefined && delta !== 0 && (

@@ -38,7 +38,7 @@ it('one month only: shows figures, no comparison, streak, projection or made-up 
   expect(
     await screen.findByText('Your usual month appears after two full months of statements.'),
   ).toBeInTheDocument()
-  expect(screen.queryByText(/usual$/)).toBeNull()
+  expect(screen.queryByText(/(above|below|under|over) usual/)).toBeNull()
   expect(screen.queryByText(/streak/)).toBeNull()
   expect(screen.queryByText(/on track/)).toBeNull()
   // Six of the seven history points are filled-in zeros, so no sparkline is drawn at all.
@@ -62,6 +62,8 @@ it('incomplete month: names the missing account and shows pace and projection', 
     screen.getByRole('img', { name: /usual by today \$2,400.*on track for \$4,410/ }),
   ).toBeInTheDocument()
   expect(screen.getByText('Money out so far')).toBeInTheDocument()
+  // The month still filling in is not drawn as a drop.
+  expect(screen.getByRole('img', { name: 'Money out, last 7 months' })).toBeInTheDocument()
   // No month in the URL: the server picks the default.
   expect(calls.find((c) => c.path === '/api/insights/home')?.query.get('month')).toBeNull()
   // Comparisons need a complete month; wins never show on an incomplete one.
@@ -101,12 +103,13 @@ it('full data: compares with usual, shows wins, streak and what needs you', asyn
   )
 })
 
-it('history: months the ledger has no data for are gaps, not zeros', () => {
-  const pts = historyPoints([0, 0, 500, 0, 700], '2026-10', [
-    '2026-08',
-    '2026-09'.slice(0, 7),
-    '2026-10',
+it('history: unknown and incomplete months are gaps, not zeros', () => {
+  const pts = historyPoints([0, 0, 500, 0, 700, 90], '2026-11', [
+    { month: '2026-08', complete: true },
+    { month: '2026-09', complete: true },
+    { month: '2026-10', complete: true },
+    { month: '2026-11', complete: false },
   ])
-  // months: Jun, Jul, Aug, Sep, Oct; known: Aug, Sep, Oct. A real zero in Sep stays.
-  expect(pts).toEqual([null, null, 500, 0, 700])
+  // Jun, Jul unknown; Aug-Oct real (the Sep zero stays); Nov is still filling in.
+  expect(pts).toEqual([null, null, 500, 0, 700, null])
 })
