@@ -9,7 +9,9 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -36,19 +38,25 @@ type AfterImportArgs struct {
 // Kind names the job in River's tables.
 func (AfterImportArgs) Kind() string { return "pipeline.after_import" }
 
-// InsertOpts keeps one job per household while one is waiting or running
-// (River requires running among the unique states). An enqueue that arrives
-// while a pass runs is therefore dropped; the import task (T05) must call
-// Enqueue after its transaction commits and accept that a pass already
-// running may have missed the new rows, or re-enqueue from a periodic check.
+// Queue is the River queue the pass runs on. It has one worker, so passes
+// never overlap: a step may assume nothing else is running the pipeline.
+const Queue = "pipeline"
+
+// Queues returns the queue configuration the job client must be built with
+// (jobs.Deps.Queues); without it passes are queued and never run.
+func Queues() map[string]river.QueueConfig {
+	return map[string]river.QueueConfig{Queue: {MaxWorkers: 1}}
+}
+
+// InsertOpts puts the job on the pipeline queue. There is deliberately no
+// River uniqueness: River requires "running" among the unique states, so an
+// enqueue made while a pass runs would be dropped and rows committed after
+// that pass read its input would wait for the next unrelated trigger. Instead
+// every commit inserts its own job and a pass cancels the same household's
+// waiting jobs when it starts (see Work); whatever those jobs were asked to
+// cover committed before the pass reads, so one pass covers them all.
 func (AfterImportArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{UniqueOpts: river.UniqueOpts{
-		ByArgs: true,
-		ByState: []rivertype.JobState{
-			rivertype.JobStateAvailable, rivertype.JobStatePending,
-			rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled,
-		},
-	}}
+	return river.InsertOpts{Queue: Queue}
 }
 
 // Runner holds the steps and runs them as the job's worker. Steps are
@@ -106,7 +114,13 @@ func (*worker) Timeout(*river.Job[AfterImportArgs]) time.Duration { return 30 * 
 
 // Work runs the steps in order and stops at the first failure. The error
 // names the step only; it never carries household data.
+//
+// Before it reads anything it cancels the household's other waiting jobs: a
+// job is visible only once the transaction that inserted it committed, so
+// whatever it was asked to cover is already readable by the steps below.
+// Jobs inserted later are not cancelled and run as the next pass.
 func (w *worker) Work(ctx context.Context, job *river.Job[AfterImportArgs]) error {
+	coalesce(ctx, job)
 	w.runner.mu.RLock()
 	steps := slices.Clone(w.runner.steps)
 	w.runner.mu.RUnlock()
@@ -116,6 +130,35 @@ func (w *worker) Work(ctx context.Context, job *river.Job[AfterImportArgs]) erro
 		}
 	}
 	return nil
+}
+
+// coalesce cancels the other waiting passes for the job's household. It is
+// best effort: a failure only costs a redundant pass.
+func coalesce(ctx context.Context, job *river.Job[AfterImportArgs]) {
+	c, err := river.ClientFromContextSafely[pgx.Tx](ctx)
+	if err != nil {
+		return
+	}
+	res, err := c.JobList(ctx, river.NewJobListParams().
+		Kinds(AfterImportArgs{}.Kind()).
+		States(rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateScheduled, rivertype.JobStateRetryable).
+		First(1000))
+	if err != nil {
+		slog.WarnContext(ctx, "pipeline: list waiting passes", "err", err)
+		return
+	}
+	for _, other := range res.Jobs {
+		if other.ID == job.ID {
+			continue
+		}
+		var args AfterImportArgs
+		if json.Unmarshal(other.EncodedArgs, &args) != nil || args.HouseholdID != job.Args.HouseholdID {
+			continue
+		}
+		if _, err := c.JobCancel(ctx, other.ID); err != nil {
+			slog.WarnContext(ctx, "pipeline: cancel waiting pass", "err", err)
+		}
+	}
 }
 
 // Enqueue schedules a pass for the household.
