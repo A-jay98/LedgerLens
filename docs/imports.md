@@ -116,8 +116,11 @@ not blank:
   There is no memory limit beyond the pixel cap.
 - `import.ocr_used` is set when any page was read this way. A misread digit fails
   the balance gate like any other parse error.
-- Flag off or tools missing: a fully scanned PDF is held `failed/unreadable`
-  with a detail that says why; a mixed PDF is parsed from its text pages.
+- Flag off: a fully scanned PDF is held `failed/unreadable` with a detail that
+  says why; a mixed PDF is parsed from its text pages (the balance gate catches
+  missing pages). Tools missing when `import.ocr` runs: the import fails with
+  "OCR is not available on this server". After 3 failed attempts the import is
+  failed with "Reading the scan failed", never left queued.
 
 ## Statement parsers
 

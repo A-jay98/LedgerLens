@@ -163,3 +163,21 @@ func TestBlankScanFailsAfterOCR(t *testing.T) {
 		t.Fatal("transactions from a blank scan")
 	}
 }
+
+// A retry after a finished import.ocr must get a new job, not be dropped as a
+// duplicate of the completed one.
+func TestRetryAfterCompletedOCRJobEnqueuesAgain(t *testing.T) {
+	e := ocrEnv(t)
+	scan, err := statementtest.ScanPDF(scannedStatement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := e.uploadBytes(scan, nil)
+	e.process(up.ID)
+	e.exec(`UPDATE river_job SET state = 'completed', finalized_at = now() WHERE kind = 'import.ocr'`)
+	e.exec(`UPDATE import SET status = 'queued' WHERE id = $1`, up.ID)
+	e.process(up.ID)
+	if n := e.count(`SELECT count(*) FROM river_job WHERE kind = 'import.ocr' AND state = 'available'`); n != 1 {
+		t.Fatalf("%d live import.ocr jobs after the retry, want 1", n)
+	}
+}

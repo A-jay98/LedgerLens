@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/a-jay98/ledgerlens/internal/settings"
 )
@@ -46,7 +47,12 @@ func (OCRArgs) Kind() string { return "import.ocr" }
 func (OCRArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		Queue: OCRQueue, MaxAttempts: 3,
-		UniqueOpts: river.UniqueOpts{ByArgs: true},
+		// Live states only: a completed job must not swallow the job a retry
+		// of the same import needs.
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+			rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+		}},
 	}
 }
 
@@ -62,7 +68,16 @@ func (w *ocrWorker) Work(ctx context.Context, job *river.Job[OCRArgs]) error {
 	if svc == nil {
 		return errors.New("imports: worker not bound to a service")
 	}
-	return svc.ProcessOCR(ctx, job.Args.HouseholdID, job.Args.ImportID)
+	err := svc.ProcessOCR(ctx, job.Args.HouseholdID, job.Args.ImportID)
+	if err != nil && job.Attempt >= job.MaxAttempts && ctx.Err() == nil {
+		// Out of retries: say so on the import instead of leaving it queued.
+		if herr := svc.holdQueued(ctx, job.Args.HouseholdID, job.Args.ImportID, StatusFailed, ProblemUnreadable,
+			"Reading the scan failed. Retry the import."); herr != nil {
+			return herr
+		}
+		return nil
+	}
+	return err
 }
 
 func (s *Service) ocrEnabled() bool {

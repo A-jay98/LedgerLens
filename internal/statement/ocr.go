@@ -92,6 +92,10 @@ func (x *OCRExtractor) Extract(ctx context.Context, name string, data []byte) (D
 	if total <= 0 {
 		total = DefaultOCRTimeout
 	}
+	if dl, ok := ctx.Deadline(); ok {
+		// Finish (and record "too long") before the job's own deadline.
+		total = max(10*time.Second, min(total, time.Until(dl)-30*time.Second))
+	}
 	octx, cancel := context.WithTimeout(ctx, total)
 	defer cancel()
 	pages, used, err := x.read(octx, d.Data, d.Pages)
@@ -208,6 +212,9 @@ func (x *OCRExtractor) blank(ctx context.Context, dir, in string, p int) (bool, 
 		"-r", strconv.Itoa(blankDPI), "-gray", "-f", strconv.Itoa(p), "-l", strconv.Itoa(p),
 		"-singlefile", in, out); err != nil {
 		return false, err
+	}
+	if st, serr := os.Stat(out + ".pgm"); serr != nil || st.Size() > maxImageBytes {
+		return false, unreadable("a page of the PDF could not be drawn")
 	}
 	img, err := os.ReadFile(out + ".pgm") //nolint:gosec // our own temp file
 	if err != nil {
