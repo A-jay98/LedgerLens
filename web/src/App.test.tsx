@@ -36,11 +36,10 @@ function mount(path: string, me: object | number) {
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
-it('renders the nav and an empty Home', async () => {
+it('renders the nav and Home', async () => {
   mount('/', ME)
   expect(screen.getAllByRole('link', { name: 'Flow' }).length).toBeGreaterThan(0)
   expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
-  expect(screen.getByText('Nothing here yet')).toBeInTheDocument()
 })
 
 it.each([

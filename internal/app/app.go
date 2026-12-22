@@ -109,21 +109,25 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	sweepers := []jobs.Sweeper{jobs.AppLogSweeper(pool)}
 	sweepers = append(sweepers, audit.Sweepers(pool)...)
 	sweepers = append(sweepers, identity.Sweepers(pool)...)
+	sweepers = append(sweepers, llm.Sweepers(pool)...)
 	// The after-import job needs the services' steps and the services need
 	// the job client, so steps are registered once both exist.
 	runner := pipeline.NewRunner()
+	llmWorker := llm.NewWorker()
 	importRunner := imports.NewRunner()
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
 		Sweepers: sweepers,
 		Logger:   slog.Default(),
-		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers()},
+		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers(), llmWorker.Workers()},
 		Queues:   pipeline.Queues(),
 	})
 	if err != nil {
 		return err
 	}
+	// The llm service re-runs the categorise step after storing suggestions.
+	categoriser := categorise.New(categorise.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient})
 	svc := struct {
 		Ledger     *ledger.Service
 		Imports    *imports.Service
@@ -139,11 +143,11 @@ func Serve(ctx context.Context, cfg config.Config) error {
 			Registry:  statement.NewRegistry(parsers.All()...),
 			Extractor: &statement.FileExtractor{}, Redact: statement.Redact,
 		}),
-		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Worker: llmWorker, Categorise: categoriser.Run}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
-		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Categorise: categoriser,
 	}
 	importRunner.Bind(svc.Imports)
 	// Order matters: categorise, then links, then recurring.
@@ -151,6 +155,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},
 		pipeline.Step{Name: "links", Run: svc.Links.Run},
 		pipeline.Step{Name: "recurring", Run: svc.Recurring.Run},
+		pipeline.Step{Name: "llm", Run: svc.LLM.Enqueue},
 	); err != nil {
 		return err
 	}
