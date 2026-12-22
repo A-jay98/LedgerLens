@@ -1,6 +1,105 @@
-# Statement parsers
+# Importing statements
 
-## Amex Canada PDF (`amex_ca_pdf`) — beta
+How a file becomes transactions, and when it does not. Code: `internal/imports`
+(logic), `internal/httpapi/{uploads,imports}.go` (mapping), queries in
+`internal/db/queries/imports.sql`.
+
+## The rule
+
+An import adds nothing to the ledger unless **opening + sum(lines) = closing,
+to the cent**, in the household's sign (money out and money owed are negative,
+for every account kind). Parsers convert from a card's convention; nothing here
+knows about it. The database repeats the check: `import_committed` refuses a
+committed import that does not balance unless it was forced with a reason.
+
+## Flow
+
+```
+upload -> queued -> [import.parse job]
+  extract -> best parser -> parse -> stage lines -> match account
+  -> balances -> gate -> overlap -> commit
+```
+
+| Status | Problem | Meaning | Way out |
+|---|---|---|---|
+| `queued` | | waiting for, or in, the job | |
+| `needs_input` | `unknown_layout` | no parser recognises the file | admin downloads the redacted layout; `retry` after a parser exists |
+| `needs_input` | `account_unknown` | account not found or ambiguous | `resolve` with `accountId` |
+| `needs_input` | `balances_missing` | no opening and/or closing balance | `resolve` with `openingCents` / `closingCents` |
+| `needs_input` | `overlap` | period overlaps a committed import by more than a day and would add lines | `resolve` with `allowOverlap` |
+| `unbalanced` | `unbalanced` | lines do not add up; **nothing is in the ledger** | `resolve` (`flipLines`, balances), admin `force`, `discard` |
+| `failed` | `unreadable`, `parse_error`, `currency` | a code; never a retry loop | `retry` |
+| `committed` | | transactions added | `discard` removes them |
+| `discarded` | | dropped; the file is kept | `retry` makes a new import of the file |
+
+A job that fails only for infrastructure reasons (database, blob store) is
+retried by River; every file-level problem is recorded on the import and the
+job succeeds.
+
+## Details that matter
+
+- **Upload**: raw body, 20 MB (`imports.MaxUploadBytes`); only this route lifts
+  the global 1 MB cap. SHA-256 per household: the same bytes return the live
+  import, whatever its state. The blob is written before the rows.
+- **Account**: explicit (`accountId`); else institution (case-insensitive;
+  an account with no institution matches any) plus last 4; else the only account
+  of that kind whose `parser_id` is this parser. The last rule skips accounts
+  whose known last 4 differs from the statement's, so a second card is never
+  silently filed under the first. An account remembers the parser of its first
+  commit.
+- **Balances**: statement, else what the person entered, else the opening from
+  the latest committed import ending before this period (`previous`). A closing
+  balance is never inferred. `gap` is set when the opening differs from that
+  import's closing, or more than a day separates them; a missing month shows up
+  as `unbalanced` rather than being papered over.
+- **Overlap** is judged inside the commit transaction, so two files of one
+  account cannot slip past each other. It only applies when the file would add
+  lines: a re-export of a statement that is already in commits and adds nothing.
+- **Fingerprint** of a line = SHA-256 over account id, posting date, amount,
+  normalised merchant key and the line's ordinal among identical lines of its
+  file. Two identical purchases on one day are two transactions; the same
+  statement read from another file produces the same fingerprints and adds
+  nothing. A fingerprint the household already has is skipped.
+- **Commit** runs in one transaction under a per-account advisory lock: gate,
+  overlap, merchants upserted, transactions inserted, audit, and a
+  `pipeline.after_import` job (only if something was added).
+- **Discard** removes the import's transactions, except those another committed
+  import of the account also covers: they move to it, so a duplicate import
+  never leaves a hole.
+- **Force** (admin): commits an `unbalanced` import with a reason. The reason,
+  the user and the difference are kept on the import and in the audit trail.
+- **Resolve** keeps the staged lines, so flipped signs and a chosen account
+  survive; it does not read the file again. `retry` does, and clears what the
+  person entered.
+- **Initial kind**: the statement's hint if valid; else out = `spend`, in =
+  `refund` on a card and `income` elsewhere. Categorising refines it.
+
+## What is never logged or stored in errors
+
+Descriptors, amounts, names and file contents stay out of logs, job arguments,
+audit rows and error text. A parser error is shown to the person only as a
+generic sentence, unless the error implements `imports.UserDetailer`
+(`UserDetail() string`), whose text a parser author promises is safe: a section
+name, not a line.
+
+## The pipeline after a commit
+
+Each commit inserts its own `pipeline.after_import` job on the single-worker
+`pipeline` queue (River's uniqueness cannot be used: it must include `running`,
+which would drop a commit made while a pass runs). A pass first cancels the same
+household's waiting jobs, since whatever they cover has committed already, then
+runs its steps. A commit during a pass therefore gets a pass of its own
+afterwards. See `internal/pipeline`.
+
+## Not in this task
+
+`/statements` (reminders), CSV mapping (`csvProfile` on resolve answers 400
+until the CSV task lands) and OCR (a PDF with no text layer is held
+`failed/unreadable`).
+
+## Statement parsers
+
+### Amex Canada PDF (`amex_ca_pdf`) — beta
 
 Built from Amex Canada's public sample statement (an instalment-plan account,
 one cardholder), read as text. Not seen: a Cobalt statement, foreign-currency
