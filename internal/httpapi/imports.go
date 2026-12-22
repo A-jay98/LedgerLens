@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -159,9 +160,35 @@ func (s *Server) DownloadRedactedLayout(ctx context.Context, req DownloadRedacte
 	return DownloadRedactedLayout200TextResponse(text), nil
 }
 
-// ListStatementStatus is not implemented yet (statement reminders).
-func (s *Server) ListStatementStatus(_ context.Context, _ ListStatementStatusRequestObject) (ListStatementStatusResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// ListStatementStatus reports per account whether this cycle's statement is in.
+func (s *Server) ListStatementStatus(ctx context.Context, _ ListStatementStatusRequestObject) (ListStatementStatusResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.imports.StatementStatus(ctx, hh)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]StatementStatus, 0, len(list))
+	for _, a := range list {
+		d := StatementStatus{
+			AccountId: a.AccountID, State: StatementState(a.State), HeldImportId: a.HeldImportID,
+			ExpectedOn: dateOnly(a.ExpectedOn), LastPeriodEnd: dateOnly(a.LastPeriodEnd),
+		}
+		if len(a.MissingMonths) > 0 {
+			d.MissingMonths = &a.MissingMonths
+		}
+		out = append(out, d)
+	}
+	return ListStatementStatus200JSONResponse{Accounts: out}, nil
+}
+
+func dateOnly(t *time.Time) *openapi_types.Date {
+	if t == nil {
+		return nil
+	}
+	return &openapi_types.Date{Time: *t}
 }
 
 func importDTO(im imports.Import) Import {
