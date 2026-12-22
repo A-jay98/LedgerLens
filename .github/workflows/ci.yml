@@ -56,3 +56,9 @@ jobs:
 
       - name: Build the image
         run: nix build .#image --print-build-logs
+
+      - name: Smoke test the image with Compose
+        run: |
+          docker load < result
+          docker tag ghcr.io/a-jay98/ledgerlens:dev ghcr.io/a-jay98/ledgerlens:smoke
+          deploy/smoke.sh
