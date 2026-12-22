@@ -611,6 +611,9 @@ func TestRuleValidation(t *testing.T) {
 	} {
 		for _, path := range []string{"POST /api/rules", "POST /api/rules/preview"} {
 			parts := strings.Fields(path)
+			if name == "sets nothing" && strings.HasSuffix(path, "preview") {
+				continue // a preview may run before a setter is chosen
+			}
 			rec := e.a.call(t, parts[0], parts[1], body)
 			if rec.Code != 400 {
 				t.Errorf("%s %s: %d %s", name, path, rec.Code, rec.Body)
@@ -695,6 +698,9 @@ func TestRulePreview(t *testing.T) {
 	}
 	if n, s := preview(`{"matchType":"contains","pattern":"blue bottle","kind":"fee"}`); n != 3 || len(s) != 3 || s[0].Splits == nil || s[0].Links == nil {
 		t.Fatalf("contains: %d %+v", n, s)
+	}
+	if n, _ := preview(`{"matchType":"contains","pattern":"blue bottle"}`); n != 3 { // no setter yet: still previewable
+		t.Fatalf("no setter: %d", n)
 	}
 	if n, _ := preview(`{"matchType":"prefix","pattern":"blue bottle coffee #","kind":"fee"}`); n != 2 {
 		t.Fatalf("prefix: %d", n)
@@ -797,4 +803,35 @@ func TestSeedRulesClassifyTheirWordings(t *testing.T) {
 			t.Errorf("%s: kind %q category %v, want %q %v", name, kind, cat, tc.kind, tc.category)
 		}
 	}
+}
+
+func TestEditedSeedRuleDropsHiddenAccountKind(t *testing.T) {
+	e := newSetupEnv(t)
+	var payroll Rule
+	for _, r := range e.rules(t) {
+		if r.Pattern == "PAYROLL" {
+			payroll = r
+		}
+	}
+	e.do(t, "PUT", "/api/rules/"+payroll.Id.String(), `{"matchType":"contains","pattern":"PAYROLL","kind":"income","applyToPast":false}`, 200, nil)
+	var kind *string
+	_ = e.a.pool.QueryRow(t.Context(), `SELECT account_kind FROM rule WHERE id = $1`, payroll.Id).Scan(&kind)
+	if kind != nil {
+		t.Fatalf("account_kind still %q", *kind)
+	}
+}
+
+func TestEditingUnderAnArchivedParentOrCategoryStillWorks(t *testing.T) {
+	e := newSetupEnv(t)
+	cs := e.categories(t)
+	coffee := categoryByKey(cs, "food.coffee")
+	var r Rule
+	e.do(t, "POST", "/api/rules", `{"matchType":"merchant","pattern":"X","categoryId":"`+coffee.Id.String()+`","applyToPast":false}`, 201, &r)
+	// Archive the category's rule-free siblings and parent chain is not needed:
+	// archive coffee after dropping the rule's use is impossible, so archive in SQL.
+	if _, err := e.a.pool.Exec(t.Context(), `UPDATE category SET archived_at = now() WHERE id = $1`, coffee.Id); err != nil {
+		t.Fatal(err)
+	}
+	e.do(t, "PUT", "/api/rules/"+r.Id.String(), `{"matchType":"merchant","pattern":"Y","categoryId":"`+coffee.Id.String()+`","applyToPast":false}`, 200, nil)
+	e.do(t, "PUT", "/api/categories/"+coffee.Id.String(), `{"name":"Cafés","kind":"spend","parentId":"`+coffee.ParentId.String()+`"}`, 200, nil)
 }

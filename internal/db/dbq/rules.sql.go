@@ -298,7 +298,7 @@ func (q *Queries) ListRulePreviewCandidates(ctx context.Context, arg ListRulePre
 
 const updateHouseholdRule = `-- name: UpdateHouseholdRule :exec
 UPDATE rule
-SET source = 'user', match_type = $3, pattern = $4, account_id = $5, direction = $6,
+SET source = 'user', account_kind = NULL, match_type = $3, pattern = $4, account_id = $5, direction = $6,
     min_abs_cents = $7, max_abs_cents = $8, set_category_id = $9, set_person_id = $10, set_kind = $11,
     created_by = COALESCE(created_by, $12)
 WHERE id = $1 AND household_id = $2

@@ -45,11 +45,18 @@ func (q *Queries) CountHouseholdAccountsIn(ctx context.Context, arg CountHouseho
 }
 
 const deleteAccountHolders = `-- name: DeleteAccountHolders :exec
-DELETE FROM account_holder WHERE account_id = $1
+DELETE FROM account_holder
+WHERE account_id = $1::uuid
+  AND EXISTS (SELECT 1 FROM account WHERE id = $1::uuid AND household_id = $2::uuid)
 `
 
-func (q *Queries) DeleteAccountHolders(ctx context.Context, accountID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteAccountHolders, accountID)
+type DeleteAccountHoldersParams struct {
+	AccountID uuid.UUID
+	Household uuid.UUID
+}
+
+func (q *Queries) DeleteAccountHolders(ctx context.Context, arg DeleteAccountHoldersParams) error {
+	_, err := q.db.Exec(ctx, deleteAccountHolders, arg.AccountID, arg.Household)
 	return err
 }
 
@@ -85,24 +92,29 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 
 const insertAccountHolder = `-- name: InsertAccountHolder :exec
 INSERT INTO account_holder (account_id, person_id, role, card_last4, statement_name)
-VALUES ($1, $2, $3, $4, $5)
+SELECT a.id, p.id, $1::text, $2::text, $3::text
+FROM account a, person p
+WHERE a.id = $4::uuid AND a.household_id = $5::uuid
+  AND p.id = $6::uuid AND p.household_id = $5::uuid
 `
 
 type InsertAccountHolderParams struct {
-	AccountID     uuid.UUID
-	PersonID      uuid.UUID
 	Role          string
 	CardLast4     string
 	StatementName string
+	AccountID     uuid.UUID
+	Household     uuid.UUID
+	PersonID      uuid.UUID
 }
 
 func (q *Queries) InsertAccountHolder(ctx context.Context, arg InsertAccountHolderParams) error {
 	_, err := q.db.Exec(ctx, insertAccountHolder,
-		arg.AccountID,
-		arg.PersonID,
 		arg.Role,
 		arg.CardLast4,
 		arg.StatementName,
+		arg.AccountID,
+		arg.Household,
+		arg.PersonID,
 	)
 	return err
 }

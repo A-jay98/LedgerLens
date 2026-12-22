@@ -36,11 +36,16 @@ UPDATE account SET archived_at = COALESCE(archived_at, now()), updated_at = now(
 WHERE id = $1 AND household_id = $2;
 
 -- name: DeleteAccountHolders :exec
-DELETE FROM account_holder WHERE account_id = $1;
+DELETE FROM account_holder
+WHERE account_id = @account_id::uuid
+  AND EXISTS (SELECT 1 FROM account WHERE id = @account_id::uuid AND household_id = @household::uuid);
 
 -- name: InsertAccountHolder :exec
 INSERT INTO account_holder (account_id, person_id, role, card_last4, statement_name)
-VALUES ($1, $2, $3, $4, $5);
+SELECT a.id, p.id, @role::text, @card_last4::text, @statement_name::text
+FROM account a, person p
+WHERE a.id = @account_id::uuid AND a.household_id = @household::uuid
+  AND p.id = @person_id::uuid AND p.household_id = @household::uuid;
 
 -- name: CountHouseholdAccountsIn :one
 SELECT count(*) FROM account WHERE household_id = @household::uuid AND id = ANY(@ids::uuid[]);
