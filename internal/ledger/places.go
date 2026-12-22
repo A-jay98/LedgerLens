@@ -123,6 +123,9 @@ func (s *Service) NamePlace(ctx context.Context, id uuid.UUID, name string, cate
 				return err
 			}
 			kept, key = other.ID, other.Key
+			if other.UserNamed {
+				name = other.DisplayName // the spelling the person chose first
+			}
 		}
 		if err := q.PlaceRename(ctx, dbq.PlaceRenameParams{ID: kept, HouseholdID: sc.household, DisplayName: name}); err != nil {
 			return err
