@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"time"
@@ -113,17 +114,21 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	// the job client, so steps are registered once both exist.
 	runner := pipeline.NewRunner()
 	importRunner := imports.NewRunner()
+	queues := map[string]river.QueueConfig{}
+	maps.Copy(queues, pipeline.Queues())
+	maps.Copy(queues, imports.OCRQueues())
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
 		Sweepers: sweepers,
 		Logger:   slog.Default(),
 		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers()},
-		Queues:   pipeline.Queues(),
+		Queues:   queues,
 	})
 	if err != nil {
 		return err
 	}
+	baseExtractor := &statement.FileExtractor{}
 	svc := struct {
 		Ledger     *ledger.Service
 		Imports    *imports.Service
@@ -137,7 +142,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Imports: imports.New(imports.Config{
 			Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient,
 			Registry:  statement.NewRegistry(parsers.All()...),
-			Extractor: &statement.FileExtractor{}, Redact: statement.Redact,
+			Extractor: baseExtractor, OCR: &statement.OCRExtractor{Base: baseExtractor}, Redact: statement.Redact,
 		}),
 		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),

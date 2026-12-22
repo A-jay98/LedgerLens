@@ -3,6 +3,7 @@ package imports
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -27,7 +28,21 @@ type UserDetailer interface{ UserDetail() string }
 // Process runs one import.parse job. A problem with the file or its numbers is
 // recorded on the import and returns nil; only infrastructure errors (database,
 // blob store, cancellation) are returned, which makes River retry.
+//
+// A PDF with pages that have no text is handed on to the import.ocr job (its
+// own one-worker queue) when OCR is on; ProcessOCR then runs the same steps
+// with the OCR extractor.
 func (s *Service) Process(ctx context.Context, hh, id uuid.UUID) error {
+	return s.process(ctx, hh, id, s.extractor, false)
+}
+
+// ProcessOCR is Process for an import that Process routed to OCR: the file is
+// read with the OCR extractor, so scanned pages come back as text.
+func (s *Service) ProcessOCR(ctx context.Context, hh, id uuid.UUID) error {
+	return s.process(ctx, hh, id, s.ocr, true)
+}
+
+func (s *Service) process(ctx context.Context, hh, id uuid.UUID, ex statement.Extractor, viaOCR bool) error {
 	st, err := s.q.LockImport(ctx, dbq.LockImportParams{HouseholdID: hh, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // gone: the household or import was deleted
@@ -41,7 +56,7 @@ func (s *Service) Process(ctx context.Context, hh, id uuid.UUID) error {
 	// Lines are kept across resolve (flipped signs, a chosen account); a fresh
 	// or retried import has none and is read from the file.
 	if st.LinesCents == nil || st.ParserID == "" || st.AccountID == nil {
-		if held, err := s.stage(ctx, hh, id); err != nil || held {
+		if held, err := s.stage(ctx, hh, id, ex, viaOCR); err != nil || held {
 			return err
 		}
 	}
@@ -76,7 +91,7 @@ func (s *Service) holdQueued(ctx context.Context, hh, id uuid.UUID, status, prob
 
 // stage reads the file, parses it, stores the lines and matches the account.
 // It reports held when the import now waits or has failed.
-func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err error) {
+func (s *Service) stage(ctx context.Context, hh, id uuid.UUID, ex statement.Extractor, viaOCR bool) (held bool, err error) {
 	file, err := s.q.GetImportFile(ctx, dbq.GetImportFileParams{HouseholdID: hh, ID: id})
 	if err != nil {
 		return false, err
@@ -88,23 +103,43 @@ func (s *Service) stage(ctx context.Context, hh, id uuid.UUID) (held bool, err e
 	case err != nil:
 		return false, err
 	}
-	if s.extractor == nil {
+	if ex == nil {
 		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "Reading files is not available in this build.")
 	}
-	doc, err := s.extractor.Extract(ctx, file.Filename, data)
+	doc, err := ex.Extract(ctx, file.Filename, data)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		detail := "The file could not be read."
+		if errors.Is(err, statement.ErrOCRUnavailable) {
+			return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The PDF is a scan and OCR is not available on this server.")
+		}
 		var ue *statement.UnreadableError
 		if errors.As(err, &ue) && ue.Detail != "" {
 			detail = clip(ue.Detail, 200) // content-free by contract
 		}
 		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, detail)
 	}
+	if !viaOCR && statement.NeedsOCR(doc) {
+		// Some or all pages have no text layer. Reading them takes minutes of
+		// CPU, so it runs on its own queue; the import stays queued meanwhile.
+		switch {
+		case s.ocrEnabled() && s.jobs != nil:
+			if _, err := s.jobs.Insert(ctx, OCRArgs{HouseholdID: hh, ImportID: id}, nil); err != nil {
+				return false, fmt.Errorf("enqueue import.ocr: %w", err)
+			}
+			return true, nil
+		case len(doc.Pages) == 0:
+			detail := "The PDF has no text layer (a scan) and OCR is turned off."
+			if s.ocr == nil || s.jobs == nil {
+				detail = "The PDF has no text layer (a scan) and OCR is not available on this server."
+			}
+			return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, detail)
+		}
+	}
 	if doc.MediaType == "application/pdf" && len(doc.Pages) == 0 {
-		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The PDF has no text layer (a scan).")
+		return true, s.holdQueued(ctx, hh, id, StatusFailed, ProblemUnreadable, "The PDF has no text that could be read.")
 	}
 	parser, _ := s.registry.Best(doc)
 	if parser == nil {
