@@ -282,6 +282,9 @@ func balances(rows []parsedRow) (opening, closing *int64) {
 			chrono, same, opp = alt, s2, o2
 		}
 	}
+	if same+opp == 0 {
+		return nil, nil // no step shows which way balances move: claim nothing
+	}
 	sign := int64(1)
 	if opp > same {
 		sign = -1
@@ -315,6 +318,7 @@ func parseCents(s string) (int64, bool) {
 		return 0, false
 	}
 	neg := false
+	s = strings.TrimSpace(strings.TrimPrefix(s, "$")) // "$-12.30"
 	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
 		neg, s = true, strings.TrimSpace(s[1:len(s)-1])
 	}

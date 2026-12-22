@@ -118,7 +118,7 @@ func TestCSVWithBalanceColumnBalancesAndContinues(t *testing.T) {
 	if im.Opening == nil || *im.Opening != 100000 || im.Closing == nil || *im.Closing != 148500 || im.BalanceSource != "statement" {
 		t.Fatalf("balances %v %v %q", im.Opening, im.Closing, im.BalanceSource)
 	}
-	nov := "Date,Description,Amount,Balance\n03/11/2026,RENT,-1000.00,485.00\n"
+	nov := "Date,Description,Amount,Balance\n03/11/2026,RENT,-1000.00,485.00\n04/11/2026,COFFEE,-5.00,480.00\n"
 	im = e.process(e.uploadCSV(nov, nil).ID)
 	wantProblem(t, im, imports.StatusCommitted, "")
 	if im.Gap {
@@ -191,7 +191,9 @@ func TestCSVMappingIsValidatedAndScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := e.addAccount(otherHH, "Theirs too", "Testbank", "credit", "8888")
-	e.exec(`UPDATE account SET csv_profile = '{"dateColumn":9}' WHERE id = $1`, other)
+	// The other household has a mapping that would read this file too; it must not be seen.
+	e.exec(`UPDATE account SET csv_profile = $2::jsonb WHERE id = $1`, other,
+		`{"hasHeader":false,"dateColumn":0,"descriptionColumn":1,"debitColumn":2,"creditColumn":3,"dateFormat":"2006-1-2"}`)
 	got := e.process(im.ID)
 	if got.AccountID == nil || *got.AccountID != e.account {
 		t.Fatalf("account = %v", got.AccountID)

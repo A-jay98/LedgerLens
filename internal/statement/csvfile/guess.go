@@ -188,9 +188,28 @@ func guessHeaderless(g *Profile, body [][]string, cols int) string {
 
 // guessFromData finds the date column from the data when the header did not.
 func guessFromData(g *Profile, body [][]string, cols int) {
-	if g.DateColumn >= 0 || len(body) == 0 {
+	if len(body) == 0 {
 		return
 	}
+	if g.DateColumn < 0 {
+		findDateColumn(g, body, cols)
+	}
+	// Two numeric columns of which at most one is filled per row: debit and credit.
+	if g.AmountColumn == nil && g.DebitColumn == nil {
+		var num []int
+		for c := range cols {
+			if c != g.DateColumn && isNumericColumn(body, c) {
+				num = append(num, c)
+			}
+		}
+		if len(num) == 2 && exclusive(body, num[0], num[1]) {
+			a, b := num[0], num[1]
+			g.DebitColumn, g.CreditColumn = &a, &b
+		}
+	}
+}
+
+func findDateColumn(g *Profile, body [][]string, cols int) {
 	for c := range cols {
 		ok, n := 0, 0
 		for _, r := range body {
@@ -205,19 +224,6 @@ func guessFromData(g *Profile, body [][]string, cols int) {
 		if n > 0 && ok*10 >= n*9 {
 			g.DateColumn = c
 			return
-		}
-	}
-	// Two numeric columns of which at most one is filled per row: debit and credit.
-	if g.AmountColumn == nil && g.DebitColumn == nil {
-		var num []int
-		for c := range cols {
-			if c != g.DateColumn && isNumericColumn(body, c) {
-				num = append(num, c)
-			}
-		}
-		if len(num) == 2 && exclusive(body, num[0], num[1]) {
-			a, b := num[0], num[1]
-			g.DebitColumn, g.CreditColumn = &a, &b
 		}
 	}
 }

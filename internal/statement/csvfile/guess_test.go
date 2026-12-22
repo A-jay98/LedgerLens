@@ -82,3 +82,11 @@ func TestInspectOnGarbageDoesNotPanic(_ *testing.T) {
 		_ = csvfile.Inspect(s)
 	}
 }
+
+func TestGuessDebitCreditFromDataUnderUnknownHeaders(t *testing.T) {
+	pv := csvfile.Inspect("Date,Description,Out,In\n2026-10-05,SHOP,4.50,\n2026-10-06,PAY,,10.00\n")
+	g := pv.Guess
+	if g.DebitColumn == nil || g.CreditColumn == nil || g.AmountColumn != nil {
+		t.Fatalf("guess = %+v", g)
+	}
+}
