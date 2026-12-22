@@ -13,6 +13,7 @@ var (
 	// SP is Shopify's prefix; it needs a following word.
 	shopifyPrefix = regexp.MustCompile(`^SP\s+`)
 	amazonMarket  = regexp.MustCompile(`^(?:AMZN\s*MKTP|AMAZON\.(?:CA|COM)|AMAZON\s*MKTPL|AMAZON\s*MARKETPLACE|AMZ\s*\*)`)
+	primeWord     = regexp.MustCompile(`\bPRIME\b`)
 	phone         = regexp.MustCompile(`(?:\b1[-. ])?\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b|\b\d{3}-\d{4}\b`)
 	date          = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b`)
 	// A code after '*' that mixes letters and digits is a reference, not a name.
@@ -47,7 +48,7 @@ func NormaliseMerchant(descriptor string) (key, display string) {
 		s = rest
 	}
 	if amazonMarket.MatchString(s) {
-		if strings.Contains(s, "PRIME") {
+		if primeWord.MatchString(s) {
 			return finish("AMAZON PRIME", fallback)
 		}
 		return finish("AMAZON", fallback)
