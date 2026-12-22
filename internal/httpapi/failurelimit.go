@@ -26,7 +26,7 @@ type failureWindow struct {
 }
 
 func newFailureLimiter(now func() time.Time, limit int, window time.Duration) *failureLimiter {
-	return &failureLimiter{now: now, max: max, window: window, clients: map[string]failureWindow{}}
+	return &failureLimiter{now: now, max: limit, window: window, clients: map[string]failureWindow{}}
 }
 
 // blocked returns how long the client must wait, or 0.
