@@ -2,12 +2,13 @@
 # End-to-end check of the real server: Postgres, the built binary (web app
 # embedded), a fake OIDC provider, and a headless Chromium driven by m1.mjs.
 #
-# Run inside the dev shell from the repo root:  bash e2e/run.sh
+# Run from the repo root, inside `nix develop .#e2e` (adds Chromium and Playwright):
+#   bash e2e/run.sh
 #   E2E_SKIP_BUILD=1   reuse bin/ledgerlens
 #   E2E_SHOTS=<dir>    where m1.mjs writes screenshots (default e2e/out)
 #   E2E_KEEP=1         leave Postgres and servers running afterwards
-# Needs `playwright` resolvable from node (NODE_PATH) and a Chromium: set
-# PLAYWRIGHT_CHROMIUM to its path if Playwright's own isn't installed.
+# Outside that shell, `playwright` must be resolvable from node (NODE_PATH); set
+# PLAYWRIGHT_CHROMIUM to a Chromium binary if Playwright's own isn't installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD

@@ -15,6 +15,9 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
+      # Test-only tools for e2e/run.sh: a fake identity provider and fixture writer.
+      - path: ^e2e/
+        linters: [errcheck, gosec, revive]
 formatters:
   enable:
     - gofumpt

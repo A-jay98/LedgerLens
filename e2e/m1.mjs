@@ -3,10 +3,12 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+// PLAYWRIGHT_MODULE is set by the e2e dev shell; elsewhere a global `playwright` is used.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 
 const BASE = process.env.E2E_BASE, FX = process.env.E2E_FIXTURES, SHOTS = process.env.E2E_SHOTS;
 const launch = process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {};
+launch.args = ['--no-sandbox']; // CI containers and root shells have no user namespaces for it
 const SIZES = { 1280: { width: 1280, height: 900 }, 390: { width: 390, height: 844 } };
 const problems = []; // console errors and failed API calls the run saw
 let failed = 0;

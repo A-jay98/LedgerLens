@@ -135,10 +135,14 @@
         e2e = pkgs.mkShell {
           inputsFrom = [ default ];
           packages = [ pkgs.playwright-driver ];
-          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers.override {
+            withFirefox = false;
+            withWebkit = false;
+            withFfmpeg = false;
+          };
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
-          # `playwright-core` is the library inside the driver package.
-          NODE_PATH = "${pkgs.playwright-driver}/package/..";
+          # The library inside the driver package; e2e/m1.mjs loads it from here.
+          PLAYWRIGHT_MODULE = "${pkgs.playwright-driver}";
         };
         default = pkgs.mkShell {
           packages = [

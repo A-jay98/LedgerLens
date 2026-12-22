@@ -117,8 +117,10 @@ func main() {
 			return
 		}
 		now := time.Now()
-		raw, err := jwt.Signed(signer).Claims(jwt.Claims{Issuer: *issuer, Subject: g.user.Sub, Audience: jwt.Audience{*clientID},
-			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(10 * time.Minute))}).
+		raw, err := jwt.Signed(signer).Claims(jwt.Claims{
+			Issuer: *issuer, Subject: g.user.Sub, Audience: jwt.Audience{*clientID},
+			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(10 * time.Minute)),
+		}).
 			Claims(map[string]any{"nonce": g.nonce, "email": g.user.Email, "name": g.user.Name, "groups": g.user.Groups}).Serialize()
 		if err != nil {
 			http.Error(w, err.Error(), 500)
@@ -141,7 +143,7 @@ func main() {
 				return
 			}
 		}
-		http.Error(w, "unknown token", 401)
+		http.Error(w, "unknown token", http.StatusUnauthorized)
 	})
 	mux.HandleFunc("GET /logout", func(w http.ResponseWriter, r *http.Request) {
 		if to := r.URL.Query().Get("post_logout_redirect_uri"); to != "" {
