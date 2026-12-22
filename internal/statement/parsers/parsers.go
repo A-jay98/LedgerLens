@@ -5,9 +5,10 @@ package parsers
 import (
 	"github.com/a-jay98/ledgerlens/internal/statement"
 	"github.com/a-jay98/ledgerlens/internal/statement/amexca"
+	"github.com/a-jay98/ledgerlens/internal/statement/ofx"
 )
 
 // All returns the registered parsers, most specific first.
 func All() []statement.Parser {
-	return []statement.Parser{amexca.New()}
+	return []statement.Parser{amexca.New(), ofx.Parser{}}
 }
