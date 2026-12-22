@@ -1,6 +1,7 @@
 import { PageHeader } from '../../components/EmptyState'
+import { btn, ErrorLine, Loading, Pill, Table, td } from '../../components/ui'
+import { when } from '../../lib/format'
 import { type AdminUser, useAddMember, useAdminUsers, useRevokeSessions } from './api'
-import { btn, ErrorLine, Loading, Pill, Table, td, when } from './ui'
 
 function Row({ u }: { u: AdminUser }) {
   const add = useAddMember()
