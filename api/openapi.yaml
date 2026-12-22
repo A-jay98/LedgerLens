@@ -39,6 +39,8 @@ tags:
     description: The ledger and its Review queue.
   - name: insights
     description: Read-only totals computed from the ledger.
+  - name: orders
+    description: Online orders and the card charges they explain.
 paths:
   /health:
     get:
@@ -1186,6 +1188,141 @@ paths:
           description: "Done."
         default:
           $ref: "#/components/responses/Problem"
+  /orders/charges:
+    get:
+      operationId: listOrderCharges
+      tags: [orders]
+      x-roles: [user]
+      summary: "Online shops' card charges with the orders that may explain them"
+      description: |
+        Debits whose merchant is an online shop (the `orders.shop_names` setting, and the shop of
+        every imported order). Each carries its live matches: `suggested` ones wait for a decision,
+        a `confirmed` one explains the charge. Rejected matches are not listed.
+      parameters:
+        - { name: state, in: query, description: "open (default): nothing confirmed yet. matched: has a confirmed order. all: both.", schema: { type: string, enum: [open, matched, all], default: open } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderChargePage" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      x-roles: [user]
+      summary: "Orders, newest first"
+      parameters:
+        - { name: q, in: query, description: "Text in the shop, the reference or an item name.", schema: { type: string, maxLength: 100 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createOrder
+      tags: [orders]
+      x-roles: [user]
+      summary: "Add an order by hand"
+      description: |
+        An order with the same shop and reference is refreshed instead. Matches are proposed afterwards;
+        nothing is split.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderWrite" }
+      responses:
+        "201":
+          description: "Created."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /orders/import:
+    post:
+      operationId: importOrders
+      tags: [orders]
+      x-roles: [user]
+      summary: "Import a shop's order file"
+      description: |
+        The body is the file itself (10 MB at most). Orders are upserted by shop and reference, so the
+        same file can be imported again. A file in a layout the importer does not know is refused
+        (`invalid_value`) naming the missing columns. `amazon_export` is Amazon's "Request My Data"
+        order-history CSV, CAD only.
+      parameters:
+        - { name: importer, in: query, required: true, schema: { type: string, enum: [amazon_export] } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: "Done."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderImportResult" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /order-matches:
+    post:
+      operationId: pickOrderMatch
+      tags: [orders]
+      x-roles: [user]
+      summary: "Pick the order that explains a charge"
+      description: |
+        For when no match was proposed, or not the right one. The pair is confirmed at once, and
+        `apply` says what happens to the charge. Any rejection of the pair is lifted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [txnId, orderId], properties: { txnId: { type: string, format: uuid }, orderId: { type: string, format: uuid }, shipment: { type: string, maxLength: 100, description: "Empty: the whole order." }, apply: { $ref: "#/components/schemas/OrderApply" } } }
+      responses:
+        "200":
+          description: "The charge with its matches."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderCharge" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /order-matches/{id}:
+    put:
+      operationId: decideOrderMatch
+      tags: [orders]
+      x-roles: [user]
+      summary: "Confirm or reject a proposed match"
+      description: |
+        Confirming applies `apply` (default: split) in the same transaction. A charge or an order
+        part already matched answers 409; parts the user made on the charge answer 409 too.
+        Rejecting a confirmed match removes the parts it wrote. A rejected pair is never proposed
+        again.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [status], properties: { status: { type: string, enum: [confirmed, rejected] }, apply: { $ref: "#/components/schemas/OrderApply" } } }
+      responses:
+        "200":
+          description: "The charge with its matches."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderCharge" }
+        default:
+          $ref: "#/components/responses/Problem"
   /months:
     get:
       operationId: listMonths
@@ -1972,6 +2109,117 @@ components:
         kind: { $ref: "#/components/schemas/TxnKind" }
         note: { type: string, maxLength: 500 }
         rule: { type: object, additionalProperties: false, description: "Also make a rule for this merchant.", properties: { category: { type: boolean }, person: { type: boolean }, kind: { type: boolean } } }
+    OrderApply:
+      type: object
+      additionalProperties: false
+      description: |
+        What confirming does to the charge. `split` (default): one part per item of the matched
+        order (or shipment), each with the item's category, the difference between the charge and the
+        items (shipping, tax, discount) shared in proportion with the last cent on the largest item,
+        so the parts add up exactly; parts have source `order`. `category`: the whole charge gets
+        `categoryId` and nothing is split. `none`: only record the match.
+      properties:
+        mode: { type: string, enum: [split, category, none], default: split }
+        categoryId: { type: string, format: uuid, description: "Required with mode category." }
+        itemCategories:
+          type: array
+          maxItems: 500
+          description: "Categories for items; they are kept on the items. categoryId absent clears one."
+          items: { type: object, additionalProperties: false, required: [itemId], properties: { itemId: { type: string, format: uuid }, categoryId: { type: string, format: uuid } } }
+    OrderItem:
+      type: object
+      required: [id, position, name, quantity, totalCents, shipment]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        name: { type: string }
+        quantity: { type: integer }
+        totalCents: { type: integer, format: int64, description: "Quantity x price, tax included. Positive; the order's money is not in the household's sign." }
+        shipment: { type: string, description: "Items charged together share one. Empty: unknown." }
+        shippedOn: { type: string, format: date }
+        categoryId: { type: string, format: uuid }
+    OrderMatchRef:
+      type: object
+      required: [id, txnId, shipment, status]
+      properties:
+        id: { type: string, format: uuid }
+        txnId: { type: string, format: uuid }
+        shipment: { type: string }
+        status: { type: string, enum: [suggested, confirmed] }
+    Order:
+      type: object
+      required: [id, source, merchant, orderRef, orderedOn, totalCents, paymentHint, items, matches]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [amazon_export, email, manual] }
+        merchant: { type: string }
+        orderRef: { type: string }
+        orderedOn: { type: string, format: date }
+        totalCents: { type: integer, format: int64, description: "Positive." }
+        paymentHint: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/OrderItem" } }
+        matches: { type: array, description: "Live matches (not rejected).", items: { $ref: "#/components/schemas/OrderMatchRef" } }
+    OrderPage:
+      type: object
+      required: [orders]
+      properties:
+        orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        nextCursor: { type: string }
+    OrderWriteItem:
+      type: object
+      additionalProperties: false
+      required: [name, totalCents]
+      properties:
+        name: { type: string, maxLength: 300 }
+        quantity: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+        totalCents: { type: integer, format: int64, minimum: 0, description: "Quantity x price, tax included." }
+        shipment: { type: string, maxLength: 100 }
+        shippedOn: { type: string, format: date }
+        categoryId: { type: string, format: uuid }
+    OrderWrite:
+      type: object
+      additionalProperties: false
+      required: [merchant, orderRef, orderedOn, totalCents]
+      properties:
+        merchant: { type: string, maxLength: 100, description: "The shop, e.g. Amazon.ca." }
+        orderRef: { type: string, maxLength: 100, description: "The shop's order number." }
+        orderedOn: { type: string, format: date }
+        totalCents: { type: integer, format: int64, minimum: 0 }
+        paymentHint: { type: string, maxLength: 80 }
+        items: { type: array, maxItems: 500, items: { $ref: "#/components/schemas/OrderWriteItem" } }
+    OrderMatch:
+      type: object
+      required: [id, orderId, shipment, source, status, scopeCents, order]
+      properties:
+        id: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        shipment: { type: string, description: "Empty: the whole order." }
+        source: { type: string, enum: [auto, mcp, user] }
+        status: { type: string, enum: [suggested, confirmed] }
+        scopeCents: { type: integer, format: int64, description: "What the matched part of the order adds up to; compare with the charge." }
+        order: { $ref: "#/components/schemas/Order" }
+    OrderCharge:
+      type: object
+      required: [txn, matches]
+      properties:
+        txn: { $ref: "#/components/schemas/Txn" }
+        matches: { type: array, description: "Confirmed first, then suggestions.", items: { $ref: "#/components/schemas/OrderMatch" } }
+    OrderChargePage:
+      type: object
+      required: [charges]
+      properties:
+        charges: { type: array, items: { $ref: "#/components/schemas/OrderCharge" } }
+        nextCursor: { type: string }
+    OrderImportResult:
+      type: object
+      required: [importer, created, updated, items, skippedRows, suggested]
+      properties:
+        importer: { type: string }
+        created: { type: integer }
+        updated: { type: integer }
+        items: { type: integer }
+        skippedRows: { type: integer, description: "Lines left out: cancelled, another currency, no readable date or amount." }
+        suggested: { type: integer, description: "Matches proposed after the import." }
     Split:
       type: object
       required: [id, amountCents, label, source]
