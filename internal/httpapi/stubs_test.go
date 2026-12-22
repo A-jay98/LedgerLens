@@ -60,7 +60,6 @@ func TestUnimplementedOperationsAnswer501(t *testing.T) {
 		t.Fatalf("create household: %d %s", rec.Code, rec.Body)
 	}
 	for _, tc := range []struct{ method, path string }{
-		{"GET", "/api/statements"},
 		{"GET", "/api/transactions"},
 		{"GET", "/api/insights/bills"},
 		{"GET", "/api/admin/telemetry"},

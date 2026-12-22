@@ -71,6 +71,16 @@ func (s *Service) StatementStatus(ctx context.Context, household uuid.UUID) ([]A
 	if err != nil {
 		return nil, fmt.Errorf("imports: reminder period ends: %w", err)
 	}
+	latest, err := s.q.ReminderLatestImports(ctx, household)
+	if err != nil {
+		return nil, fmt.Errorf("imports: reminder latest imports: %w", err)
+	}
+	held := map[uuid.UUID]uuid.UUID{}
+	for _, l := range latest {
+		if l.AccountID != nil && (l.Status == StatusNeedsInput || l.Status == StatusUnbalanced) {
+			held[*l.AccountID] = l.ID
+		}
+	}
 	byAccount := map[uuid.UUID][]time.Time{}
 	for _, e := range ends {
 		if d := dateOf(e.PeriodEnd); d != nil && e.AccountID != nil {
@@ -87,8 +97,7 @@ func (s *Service) StatementStatus(ctx context.Context, household uuid.UUID) ([]A
 		if a.CycleDay != nil {
 			in.CycleDay = int(*a.CycleDay)
 		}
-		if a.LatestStatus == StatusNeedsInput || a.LatestStatus == StatusUnbalanced {
-			id := a.LatestImportID
+		if id, ok := held[a.ID]; ok {
 			in.HeldImportID = &id
 		}
 		out = append(out, computeStatus(in, today, dueAfter, overdueAfter))
@@ -154,15 +163,11 @@ func medianDay(ends []time.Time) int {
 	return days[len(days)/2]
 }
 
-// nextPeriodEnd is the first date after last that falls on day of its month,
-// or on the month's last day when it is shorter (day 31 in February).
+// nextPeriodEnd is the period end one month after last's month: day of that
+// month, or its last day when it is shorter (day 31 in February). One
+// statement per month, so a period that ended off-cycle does not add one.
 func nextPeriodEnd(last time.Time, day int) time.Time {
-	y, m, _ := last.Date()
-	if cand := time.Date(y, m, clampDay(y, m, day), 0, 0, 0, 0, time.UTC); cand.After(last) {
-		return cand
-	}
-	first := time.Date(y, m+1, 1, 0, 0, 0, 0, time.UTC) // first of the next month
-	y, m, _ = first.Date()
+	y, m, _ := time.Date(last.Year(), last.Month()+1, 1, 0, 0, 0, 0, time.UTC).Date()
 	return time.Date(y, m, clampDay(y, m, day), 0, 0, 0, 0, time.UTC)
 }
 
