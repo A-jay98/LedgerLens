@@ -92,7 +92,7 @@ function Done({ match, onClose }: { match: OrderMatch; onClose: () => void }) {
         {match.order.source === 'manual'
           ? 'Split by the items you typed in'
           : `Split by order ${match.order.orderRef}`}
-        . Remove the order to undo the split; the charge goes back to how it was.
+        . Remove the order to undo the split. The charge itself stays.
       </p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
         {match.order.items.map((it) => (

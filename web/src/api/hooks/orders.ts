@@ -44,7 +44,11 @@ export function useSplitByOrder() {
           }),
         )
       } catch (e) {
-        await api.DELETE('/orders/{id}', { params: { path: { id: made.id } } })
+        // Saving twice refreshes the same order. One that already explains a charge is not ours to
+        // remove; only an order this save left unmatched is.
+        if (!made.matches.some((m) => m.status === 'confirmed')) {
+          await api.DELETE('/orders/{id}', { params: { path: { id: made.id } } }).catch(() => {})
+        }
         throw e
       }
     },
