@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { PageHeader } from '../../components/EmptyState'
+import { btn, card, ErrorLine, input, Loading, Pill } from '../../components/ui'
+import { when } from '../../lib/format'
 import { type Setting, useResetSetting, useSetSetting, useSettings } from './api'
-import { btn, card, ErrorLine, input, Loading, Pill, when } from './ui'
 
 /** The value as text for the editor; JSON settings are pretty-printed. */
 function toText(s: Setting): string {
