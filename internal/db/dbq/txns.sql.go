@@ -15,7 +15,7 @@ import (
 
 const acceptTxnCategory = `-- name: AcceptTxnCategory :exec
 UPDATE txn SET category_id = $3, category_source = 'user', rule_id = NULL, review = NULL, reviewed_at = now(), updated_at = now()
-WHERE id = $1 AND household_id = $2
+WHERE id = $1 AND household_id = $2 AND category_source IS DISTINCT FROM 'user' AND category_source IS DISTINCT FROM 'link'
 `
 
 type AcceptTxnCategoryParams struct {
@@ -33,8 +33,12 @@ const applyCascade = `-- name: ApplyCascade :execrows
 UPDATE txn t SET
     kind            = CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind ELSE u.kind END,
     kind_source     = CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind_source ELSE u.kind_source END,
-    category_id     = CASE WHEN t.category_source IN ('user', 'link') THEN t.category_id ELSE u.category_id END,
-    category_source = CASE WHEN t.category_source IN ('user', 'link') THEN t.category_source ELSE u.category_source END,
+    category_id     = CASE WHEN t.category_source IN ('user', 'link') THEN t.category_id
+                           WHEN (CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind ELSE u.kind END) IN ('transfer', 'card_payment') THEN NULL
+                           ELSE u.category_id END,
+    category_source = CASE WHEN t.category_source IN ('user', 'link') THEN t.category_source
+                           WHEN (CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind ELSE u.kind END) IN ('transfer', 'card_payment') THEN NULL
+                           ELSE u.category_source END,
     person_id       = CASE WHEN t.person_source = 'user' THEN t.person_id ELSE u.person_id END,
     person_source   = CASE WHEN t.person_source = 'user' THEN t.person_source ELSE u.person_source END,
     rule_id         = u.rule_id,

@@ -475,6 +475,14 @@ func TestAcceptSuggestions(t *testing.T) {
 	if x.Review == nil {
 		t.Fatalf("untouched: %+v", x)
 	}
+	// A transaction the user already categorised is not overwritten by a stale accept.
+	own := e.txn(t, e.hh, e.card, "2026-03-06", -700, "BISTRO #3")
+	e.do(t, "PATCH", "/api/transactions/"+own.String(), fmt.Sprintf(`{"categoryId":"%s"}`, e.cat("food.groceries")), 200, nil)
+	e.do(t, "POST", "/api/review/accept", fmt.Sprintf(`{"ids":["%s"]}`, own), 200, fresh(&out))
+	e.do(t, "GET", "/api/transactions/"+own.String(), "", 200, fresh(&x))
+	if out.Accepted != 0 || *x.CategoryId != e.cat("food.groceries") {
+		t.Fatalf("user's category overwritten: accepted %d %+v", out.Accepted, x)
+	}
 	e.problem(t, "POST", "/api/review/accept", `{"ids":[]}`, 400, "bad_request")
 }
 

@@ -38,7 +38,8 @@ func (s *Service) AcceptSuggestions(ctx context.Context, ids []uuid.UUID) (int, 
 		}
 		remembered := map[uuid.UUID]bool{}
 		for _, r := range rows {
-			if r.SuggestedCategoryID == nil || r.Kind == "transfer" || r.Kind == "card_payment" {
+			if r.SuggestedCategoryID == nil || r.Kind == "transfer" || r.Kind == "card_payment" ||
+				deref(r.CategorySource) == "user" || deref(r.CategorySource) == "link" {
 				continue
 			}
 			usable := slices.ContainsFunc(cats, func(c Category) bool { return c.ID == *r.SuggestedCategoryID && !c.Archived })
