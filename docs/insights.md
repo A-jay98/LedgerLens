@@ -42,3 +42,5 @@ Per top-level category, first that applies; top 3 by `savedCents`:
 ## Needs you
 
 `review` = transactions waiting in Review; `heldImports` = imports `needs_input` or `unbalanced`; `dueStatements` comes from `Config.DueStatements` (0 until reminders exist); `missedBills` = active bills/subscriptions whose `next_on` is more than 5 days past. `upcoming` = active bills/subscriptions due in the next 30 days (at most 5), category and person taken from the series' latest transaction.
+
+Notes: `review`, `heldImports` and `dueStatements` ignore the person filter (they are household to-dos). A category with no spend, or net-negative after a refund, can still win "lowest in N months". The pace day counts any transaction, transfers included.
