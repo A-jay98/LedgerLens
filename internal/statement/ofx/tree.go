@@ -200,7 +200,7 @@ func parseCents(v string) (int64, error) {
 	// "1,250" or "1.500" is a thousands separator, not a decimal mark: reject
 	// rather than read it 100 times too small. Trailing zeros beyond two
 	// decimals ("12.500") are tolerated only after a ".".
-	if len(frac) > 2 && !(v[len(whole)] == '.' && strings.Trim(frac[2:], "0") == "") {
+	if len(frac) > 2 && (v[len(whole)] != '.' || strings.Trim(frac[2:], "0") != "") {
 		return 0, errAmount
 	}
 	frac = strings.TrimRight(frac, "0")
