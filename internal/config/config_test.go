@@ -28,7 +28,7 @@ func TestLoadProduction(t *testing.T) {
 		"LEDGERLENS_DATABASE_URL_FILE":       write("db", "postgres://u:p@postgres/ledgerlens\n"),
 		"LEDGERLENS_PUBLIC_URL":              "https://ledgerlens.example.com/",
 		"LEDGERLENS_SECRET_KEY_FILE":         write("key", testKey+"\n"),
-		"LEDGERLENS_OIDC_ISSUER":             "https://id.jamadi.me",
+		"LEDGERLENS_OIDC_ISSUER":             "https://id.example.test",
 		"LEDGERLENS_OIDC_CLIENT_ID":          "abc",
 		"LEDGERLENS_OIDC_CLIENT_SECRET_FILE": write("oidc", "s3cret\n"),
 		"LEDGERLENS_LOG_LEVEL":               "warn",
@@ -78,7 +78,7 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 	_, err := LoadFrom(lookupMap(map[string]string{
 		"LEDGERLENS_PUBLIC_URL":        "ledgerlens.example.com",
 		"LEDGERLENS_SECRET_KEY":        "short",
-		"LEDGERLENS_OIDC_ISSUER":       "https://id.jamadi.me",
+		"LEDGERLENS_OIDC_ISSUER":       "https://id.example.test",
 		"LEDGERLENS_LOG_LEVEL":         "loud",
 		"LEDGERLENS_TRUSTED_PROXIES":   "nonsense",
 		"LEDGERLENS_DATABASE_URL":      "a",
