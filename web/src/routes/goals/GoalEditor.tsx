@@ -109,7 +109,12 @@ function Form({ draft, goals, onClose }: { draft: Draft; goals: Goal[]; onClose:
             </p>
           ) : (
             <>
-              <CategoryPicker value={categoryId} onChange={setCategoryId} kind="spend" />
+              <CategoryPicker
+                value={categoryId}
+                onChange={setCategoryId}
+                kind="spend"
+                allowGroups
+              />
               {categoryId && (
                 <p className="text-sm text-ink-muted">
                   Selected: <strong className="text-ink">{index.path(categoryId)}</strong>

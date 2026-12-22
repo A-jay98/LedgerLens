@@ -35,6 +35,7 @@ func (s *Server) AdminLlmStatus(ctx context.Context, _ AdminLlmStatusRequestObje
 			Time     time.Time `json:"time"`
 		}{e.Error, e.Provider, e.Time})
 	}
+	out.Providers, out.RecentErrors = nonNil(out.Providers), nonNil(out.RecentErrors)
 	return AdminLlmStatus200JSONResponse(out), nil
 }
 
@@ -67,5 +68,15 @@ func (s *Server) AdminLlmTest(ctx context.Context, _ AdminLlmTestRequestObject) 
 		}
 		out.Results = append(out.Results, item)
 	}
+	out.Results = nonNil(out.Results)
 	return out, nil
+}
+
+// nonNil makes an empty list encode as [] rather than null: the web app reads
+// these arrays without a guard, as the contract says they are always present.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }

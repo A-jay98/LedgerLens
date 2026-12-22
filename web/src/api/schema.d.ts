@@ -1764,7 +1764,10 @@ export interface components {
             nextCursor?: string;
             /** @description All matches, not only this page. */
             count: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Sum of all matches in household sign. Transfers and card payments are left out unless the kind filter asks for them, so it can differ from `count` rows added up by hand.
+             */
             sumCents: number;
         };
         TxnUpdate: {

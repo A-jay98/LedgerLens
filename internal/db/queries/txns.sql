@@ -101,7 +101,11 @@ LIMIT @page_size;
 
 -- name: CountTxns :one
 -- How many transactions the same filters match, and their amounts' sum.
-SELECT count(*)::int AS matches, COALESCE(sum(t.amount_cents), 0)::bigint AS sum_cents
+-- Money moving between the household's own accounts (transfers, card payments)
+-- is not spending or income, so it stays out of the sum unless the kind filter
+-- asks for it. That keeps this number equal to what Home and Flow add up.
+SELECT count(*)::int AS matches,
+       COALESCE(sum(t.amount_cents) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR sqlc.narg('kind')::text IS NOT NULL), 0)::bigint AS sum_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
 WHERE t.household_id = @household_id

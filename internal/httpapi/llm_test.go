@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,9 @@ func TestAdminLlmEndpoints(t *testing.T) {
 	var st AdminLlm
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(rec.Body.String(), `"recentErrors":[]`) {
+		t.Errorf("no errors must encode as an empty list, got %s", rec.Body)
 	}
 	if !st.Enabled || len(st.Providers) != 3 || st.Providers[0].Configured || st.PendingMerchants != 0 {
 		t.Errorf("status = %+v", st)
