@@ -84,7 +84,12 @@ func (Parser) Detect(d statement.Document) float64 {
 
 var (
 	amountRe  = `-?\$?\s?[\d,]+\.\d{2}(?:\s?-|\s?CR)?`
-	tailAmt   = regexp.MustCompile(`(` + amountRe + `)\s*$`)
+	tailAmt   = regexp.MustCompile(`(?:^|\s)(` + amountRe + `)\s*$`)
+	refAmt    = regexp.MustCompile(`\s{2,}(` + amountRe + `)\s*$`)
+	prevBalRe = regexp.MustCompile(`(?i)^\s*previous\s+balance\b`)
+	newBalRe  = regexp.MustCompile(`(?i)^\s*(equals\s+)?new\s+balance\b`)
+	planRe    = regexp.MustCompile(`(?i)^\s*plan\s*it\b`)
+	contRe    = regexp.MustCompile(`(?i)\s*\(?\s*(continued|cont'?d\.?)\s*\)?\s*$`)
 	monDay    = `(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})`
 	rowRe     = regexp.MustCompile(`(?i)^\s*` + monDay + `\s+` + monDay + `\s+(.*)$`)
 	fullDate  = regexp.MustCompile(`(?i)\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b`)
@@ -151,6 +156,7 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 
 	// Header: account, dates, summary balances.
 	var dates []time.Time
+	pairFound := false // a single line with two dates beats two scattered ones
 	var prev, next *int64
 	for _, l := range lines {
 		if st.Last4 == "" {
@@ -166,21 +172,27 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 				}
 			}
 		}
-		if len(dates) < 2 {
-			for _, m := range fullDate.FindAllStringSubmatch(l, -1) {
-				day, _ := strconv.Atoi(m[2])
-				y, _ := strconv.Atoi(m[3])
-				dates = append(dates, statement.Day(y, months[strings.ToLower(m[1][:3])], day))
+		var onLine []time.Time
+		for _, m := range fullDate.FindAllStringSubmatch(l, -1) {
+			day, _ := strconv.Atoi(m[2])
+			y, _ := strconv.Atoi(m[3])
+			onLine = append(onLine, statement.Day(y, months[strings.ToLower(m[1][:3])], day))
+		}
+		if len(onLine) >= 2 && !pairFound {
+			dates, pairFound = onLine[:2], true
+		} else if !pairFound && len(dates) < 2 {
+			dates = append(dates, onLine...)
+			if len(dates) > 2 {
+				dates = dates[:2]
 			}
 		}
-		low := strings.ToLower(l)
 		if m := tailAmt.FindStringSubmatch(l); m != nil {
 			if c, ok := parseCents(m[1]); ok {
 				switch {
-				case prev == nil && strings.Contains(low, "previous balance"):
+				case prev == nil && prevBalRe.MatchString(l):
 					v := -c
 					prev = &v
-				case next == nil && strings.Contains(low, "new balance"):
+				case next == nil && newBalRe.MatchString(l):
 					v := -c
 					next = &v
 				}
@@ -209,7 +221,7 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 		}
 		t := statement.Day(y, m, dd)
 		if t.Month() != m {
-			return t, fmt.Errorf("amexca: invalid date %s %s", mon, day)
+			return t, fmt.Errorf("amexca: invalid transaction date")
 		}
 		return t, nil
 	}
@@ -228,9 +240,9 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 		switch {
 		case p.sec == payments:
 			l.KindHint = "card_payment"
-		case interestR.MatchString(l.Description) && amt > 0:
+		case p.sec == other && interestR.MatchString(l.Description) && amt > 0:
 			l.KindHint = "interest"
-		case feeRe.MatchString(l.Description) && amt > 0:
+		case p.sec == other && feeRe.MatchString(l.Description) && amt > 0:
 			l.KindHint = "fee"
 		case amt < 0:
 			l.KindHint = "refund"
@@ -260,17 +272,27 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 			continue
 		}
 		switch {
-		case strings.Contains(low, "plan it") && !rowRe.MatchString(l):
+		case cur == nil && planRe.MatchString(l) && !rowRe.MatchString(l):
 			sec, cur, sum = plan, nil, 0
 			continue
-		case strings.HasPrefix(low, "new payments"):
-			sec, holder, cur, sum = payments, "", nil, 0
+		case cur == nil && strings.HasPrefix(low, "new payments"):
+			if sec != payments {
+				sum = 0
+			}
+			sec, holder = payments, ""
 			continue
-		case newTxRe.MatchString(l):
-			sec, holder, cur, sum = newTx, strings.TrimSpace(newTxRe.FindStringSubmatch(l)[1]), nil, 0
+		case cur == nil && newTxRe.MatchString(l):
+			name := strings.TrimSpace(contRe.ReplaceAllString(newTxRe.FindStringSubmatch(l)[1], ""))
+			if sec != newTx || holder != name {
+				sum = 0
+			}
+			sec, holder = newTx, name
 			continue
-		case strings.HasPrefix(low, "other account transactions"):
-			sec, holder, cur, sum = other, "", nil, 0
+		case cur == nil && strings.HasPrefix(low, "other account transactions"):
+			if sec != other {
+				sum = 0
+			}
+			sec, holder = other, ""
 			continue
 		}
 		if sec == none || sec == plan {
@@ -304,9 +326,14 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 		if cur == nil {
 			continue // wrapped or foreign-currency text after a finished row
 		}
-		if a := tailAmt.FindStringSubmatchIndex(l); a != nil {
+		isRef := strings.HasPrefix(low, "reference")
+		re := tailAmt
+		if isRef {
+			re = refAmt // a reference number must not be read as the amount
+		}
+		if a := re.FindStringSubmatchIndex(l); a != nil {
 			if c, ok := parseCents(l[a[2]:a[3]]); ok {
-				if !strings.HasPrefix(low, "reference") {
+				if !isRef {
 					cur.desc += " " + l[:a[0]]
 				}
 				emit(cur, c)
@@ -314,7 +341,7 @@ func (Parser) Parse(d statement.Document) (statement.Statement, error) {
 				continue
 			}
 		}
-		if !strings.HasPrefix(low, "reference") {
+		if !isRef {
 			cur.desc += " " + l
 		}
 	}

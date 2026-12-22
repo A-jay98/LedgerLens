@@ -172,25 +172,79 @@ Oct 3  Oct 4  SHOP                          11.00
 Total of New Transactions for CARDMEMBER ONE  10.00
 `
 	_, err := amexca.New().Parse(doc(body))
-	if err == nil || !strings.Contains(err.Error(), "CARDMEMBER ONE") || strings.Contains(err.Error(), "11") {
+	if err == nil || !strings.Contains(err.Error(), "CARDMEMBER ONE") || strings.Contains(err.Error(), "11.00") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestAlteredAmountBreaksBalance(t *testing.T) {
 	// No printed section total, so only the balance gate can catch it.
-	body := header("Oct 1, 2024", "Oct 31, 2024", "0.00", "10.00") + `Other Account Transactions
-Oct 3  Oct 4  SHOP                          10.00
+	mk := func(amt string) statement.Statement {
+		body := header("Oct 1, 2024", "Oct 31, 2024", "0.00", "10.00") + "Other Account Transactions\nOct 3  Oct 4  SHOP                          " + amt + "\n"
+		s, err := amexca.New().Parse(doc(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	balance(t, mk("10.00"))
+	s := mk("10.01")
+	if sum := *s.Opening + s.Lines[0].AmountCents; sum == *s.Closing {
+		t.Fatal("altered amount must not balance")
+	}
+}
+
+func TestEdgeCases(t *testing.T) {
+	body := header("Oct 1, 2024", "Oct 31, 2024", "0.00", "86.00") + `New Payments
+Total of Payment Activity                      0.00
+New Transactions for CARDMEMBER ONE
+Oct 3  Oct 4  LATE FEE STORE                  10.00
+Oct 5  Oct 6  INVOICE 1234.56
+                                              20.00
+Oct 7  Oct 8  PLAN IT FURNITURE
+                                              30.00
+New Transactions for CARDMEMBER ONE (continued)
+Oct 9  Oct 9  ORDER-12.50                      26.00
+Total of New Transactions for CARDMEMBER ONE  86.00
 `
 	s, err := amexca.New().Parse(doc(body))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(s.Lines) != 4 {
+		t.Fatalf("lines %+v", s.Lines)
+	}
+	if s.Lines[0].KindHint != "" {
+		t.Fatalf("fee hint outside other section: %+v", s.Lines[0])
+	}
+	if s.Lines[1].Description != "INVOICE 1234.56" || s.Lines[1].AmountCents != -2000 {
+		t.Fatalf("digits description %+v", s.Lines[1])
+	}
+	if s.Lines[2].AmountCents != -3000 || s.Lines[3].Cardholder != "CARDMEMBER ONE" {
+		t.Fatalf("%+v", s.Lines)
+	}
 	balance(t, s)
-	s.Lines[0].AmountCents -= 100
-	sum := *s.Opening + s.Lines[0].AmountCents
-	if sum == *s.Closing {
-		t.Fatal("altered amount must not balance")
+}
+
+func TestReferenceNumberIsNotAmount(t *testing.T) {
+	body := header("Oct 1, 2024", "Oct 31, 2024", "100.00", "50.00") + `New Payments
+Oct 5   Oct 5   PAYMENT RECEIVED
+                Reference 1234567.89
+                                                  -50.00
+Total of Payment Activity                         -50.00
+`
+	s, err := amexca.New().Parse(doc(body))
+	if err != nil || len(s.Lines) != 1 || s.Lines[0].AmountCents != 5000 {
+		t.Fatalf("%v %+v", err, s.Lines)
+	}
+	balance(t, s)
+}
+
+func TestPeriodFromDatePairLine(t *testing.T) {
+	body := "American Express\nStatement printed Jan 2, 2020\n" + header("Oct 1, 2024", "Oct 31, 2024", "0.00", "0.00")
+	s, err := amexca.New().Parse(doc(body))
+	if err != nil || s.PeriodStart != statement.Day(2024, 10, 1) {
+		t.Fatalf("%v %v", err, s.PeriodStart)
 	}
 }
 
