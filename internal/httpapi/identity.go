@@ -354,7 +354,7 @@ func (s *Server) AdminListUsers(ctx context.Context, _ AdminListUsersRequestObje
 		au := AdminUser{
 			Id: u.User.ID, DisplayName: u.User.DisplayName, Email: u.User.Email, IsAdmin: u.User.IsAdmin,
 			Status: AdminUserStatus(u.User.Status), Pending: u.Pending(), CreatedAt: u.User.CreatedAt,
-			LastLoginAt: u.User.LastLoginAt,
+			LastLoginAt: u.User.LastLoginAt, ActiveSessions: u.ActiveSessions,
 		}
 		if !u.Pending() {
 			role := HouseholdRole(u.HouseholdRole)

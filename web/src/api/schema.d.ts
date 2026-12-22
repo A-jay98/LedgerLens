@@ -13,9 +13,9 @@ export interface paths {
         };
         /**
          * Liveness and readiness of the server and its database
-         * @description Polled by the host updater after every update; a non-2xx answer rolls
-         *     the release back. 200 only when the database answers and its schema
-         *     has every migration this build carries.
+         * @description Meant for container health checks and uptime monitors. 200 only when
+         *     the database answers and its schema has every migration this build
+         *     carries.
          */
         get: operations["getHealth"];
         put?: never;
@@ -200,6 +200,205 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign a user out everywhere
+         * @description Revokes every live browser session and device token of the user. Audited.
+         */
+        delete: operations["adminRevokeSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status of the running instance */
+        get: operations["adminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Application log
+         * @description Newest first. `beforeId` pages back; `afterId` returns only lines newer
+         *     than the newest one the client holds (live tail).
+         */
+        get: operations["adminListLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Request log
+         * @description Newest first; `beforeId` pages back.
+         */
+        get: operations["adminListAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit trail
+         * @description Newest first; `beforeId` pages back.
+         */
+        get: operations["adminListAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Background jobs
+         * @description Newest first.
+         */
+        get: operations["adminListJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a job again now
+         * @description Works on finished, failed and scheduled jobs. Audited.
+         */
+        post: operations["adminRetryJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a job
+         * @description Stops a job that hasn't finished. Audited.
+         */
+        post: operations["adminCancelJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runtime settings and feature flags
+         * @description Every declared setting with its effective value. Secret values are never returned.
+         */
+        get: operations["adminListSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a setting
+         * @description Applies live in every process. Audited (never the value of a secret).
+         */
+        put: operations["adminSetSetting"];
+        post?: never;
+        /** Restore a setting's default */
+        delete: operations["adminResetSetting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -276,6 +475,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             lastLoginAt?: string;
+            activeSessions: number;
         };
         /** @enum {string} */
         DeviceTokenScope: "capture";
@@ -297,6 +497,139 @@ export interface components {
             token: components["schemas"]["DeviceToken"];
             /** @description The bearer token. Shown once. */
             secret: string;
+        };
+        /** @enum {string} */
+        LogLevel: "debug" | "info" | "warn" | "error";
+        LogEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            time: string;
+            level: components["schemas"]["LogLevel"];
+            msg: string;
+            attrs: {
+                [key: string]: unknown;
+            };
+            requestId?: string;
+            /** Format: uuid */
+            userId?: string;
+        };
+        AccessEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            time: string;
+            requestId: string;
+            /** Format: uuid */
+            userId?: string;
+            method: string;
+            /** @description The matched route pattern; empty when none matched. */
+            route: string;
+            path: string;
+            status: number;
+            durationMs: number;
+            ip?: string;
+            userAgent: string;
+        };
+        AuditEntry: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            time: string;
+            /** Format: uuid */
+            actorId?: string;
+            actorName?: string;
+            action: string;
+            targetType: string;
+            targetId: string;
+            before?: unknown;
+            after?: unknown;
+            requestId?: string;
+            ip?: string;
+        };
+        /** @enum {string} */
+        JobState: "available" | "cancelled" | "completed" | "discarded" | "pending" | "retryable" | "running" | "scheduled";
+        Job: {
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            queue: string;
+            state: components["schemas"]["JobState"];
+            attempt: number;
+            maxAttempts: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            /** Format: date-time */
+            attemptedAt?: string;
+            /** Format: date-time */
+            finalizedAt?: string;
+            /** @description The message of the latest failed attempt. */
+            lastError?: string;
+            args: {
+                [key: string]: unknown;
+            };
+        };
+        /** @enum {string} */
+        SettingKind: "bool" | "int" | "string" | "json";
+        Setting: {
+            key: string;
+            kind: components["schemas"]["SettingKind"];
+            description: string;
+            secret: boolean;
+            /** @description The only accepted values, when the setting is an enum. */
+            options?: unknown[];
+            default?: unknown;
+            /** @description The effective value; absent for secrets. */
+            value?: unknown;
+            /** @description A value is stored (otherwise the default applies). */
+            isSet: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: uuid */
+            updatedBy?: string;
+        };
+        AdminOverview: {
+            version: string;
+            commit: string;
+            builtAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @description Per dependency, `ok` or `unavailable`. */
+            checks: {
+                [key: string]: string;
+            };
+            dataDisk?: components["schemas"]["DiskUsage"];
+            /** @description Hottest thermal zone, when the host exposes one. */
+            cpuTempC?: number;
+            /** @description Job count per state. */
+            jobs: {
+                [key: string]: number;
+            };
+            problems24h: {
+                errors: number;
+                warnings: number;
+            };
+            users: {
+                total: number;
+                pending: number;
+                admins: number;
+                activeSessions: number;
+            };
+            /** @description Placeholder until the operator's own backup solution plugs in. */
+            backup: {
+                configured: boolean;
+                /** Format: date-time */
+                lastSuccessAt?: string;
+            };
+        };
+        DiskUsage: {
+            path: string;
+            /** Format: int64 */
+            freeBytes: number;
+            /** Format: int64 */
+            totalBytes: number;
         };
         Health: {
             /** @enum {string} */
@@ -664,6 +997,289 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminRevokeSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Build, health, resources, jobs and recent problems. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminListLogs: {
+        parameters: {
+            query?: {
+                minLevel?: components["schemas"]["LogLevel"];
+                /** @description Case-insensitive text found in the message or attributes. */
+                q?: string;
+                requestId?: string;
+                since?: string;
+                beforeId?: number;
+                afterId?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["LogEntry"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminListAccess: {
+        parameters: {
+            query?: {
+                /** @description Only responses with at least this status. */
+                minStatus?: number;
+                userId?: string;
+                /** @description Case-insensitive text found in the path. */
+                path?: string;
+                beforeId?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["AccessEntry"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminListAudit: {
+        parameters: {
+            query?: {
+                /** @description Exact action */
+                action?: string;
+                actorId?: string;
+                beforeId?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["AuditEntry"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminListJobs: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["JobState"];
+                kind?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jobs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        jobs: components["schemas"]["Job"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminRetryJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminCancelJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminListSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings sorted by key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        settings: components["schemas"]["Setting"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminSetSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A JSON value of the setting's kind. */
+                    value: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description The setting as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setting"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminResetSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setting"];
                 };
             };
             default: components["responses"]["Problem"];

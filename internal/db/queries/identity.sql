@@ -87,8 +87,8 @@ SELECT * FROM person WHERE user_id = $1;
 UPDATE person SET display_name = $2 WHERE user_id = $1;
 
 -- name: CreateSession :exec
-INSERT INTO session (id, token_hash, user_id, created_at, last_seen_at, admin_checked_at, expires_at, id_token, ip, user_agent)
-VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8);
+INSERT INTO session (id, token_hash, user_id, created_at, last_seen_at, admin_checked_at, expires_at, id_token, ip, user_agent, groups)
+VALUES ($1, $2, $3, $4, $4, $4, $5, $6, $7, $8, $9);
 
 -- name: GetSessionByTokenHash :one
 SELECT sqlc.embed(session), sqlc.embed(app_user)
