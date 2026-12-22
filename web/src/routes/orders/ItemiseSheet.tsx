@@ -30,6 +30,9 @@ export function ItemiseSheet({
   )
 }
 
+/** The error shows under the form; the promise is only for closing the sheet. */
+const noop = () => {}
+
 const heading = 'text-xs font-semibold uppercase tracking-wide text-ink-muted'
 
 function CategorySelect({
@@ -108,7 +111,7 @@ function Done({ match, onClose }: { match: OrderMatch; onClose: () => void }) {
           type="button"
           className={btn}
           disabled={remove.isPending}
-          onClick={() => remove.mutate(match.order.id, { onSuccess: onClose })}
+          onClick={() => remove.mutateAsync(match.order.id).then(onClose, noop)}
         >
           Remove order
         </button>
@@ -167,8 +170,8 @@ function Suggestion({ txn, match, onClose }: { txn: Txn; match: OrderMatch; onCl
           className={btnPrimary}
           disabled={decide.isPending}
           onClick={() =>
-            decide.mutate(
-              {
+            decide
+              .mutateAsync({
                 id: match.id,
                 status: 'confirmed',
                 apply: {
@@ -178,9 +181,8 @@ function Suggestion({ txn, match, onClose }: { txn: Txn; match: OrderMatch; onCl
                     categoryId: cats[i.id] || undefined,
                   })),
                 },
-              },
-              { onSuccess: onClose },
-            )
+              })
+              .then(onClose, noop)
           }
         >
           Split by this order
@@ -282,8 +284,8 @@ function TypeIn({ txn, onClose }: { txn: Txn; onClose: () => void }) {
           className={btnPrimary}
           disabled={!ready || save.isPending}
           onClick={() =>
-            save.mutate(
-              {
+            save
+              .mutateAsync({
                 txnId: txn.id,
                 order: {
                   merchant: txn.merchant,
@@ -297,9 +299,8 @@ function TypeIn({ txn, onClose }: { txn: Txn; onClose: () => void }) {
                     categoryId: r.categoryId || undefined,
                   })),
                 },
-              },
-              { onSuccess: onClose },
-            )
+              })
+              .then(onClose, noop)
           }
         >
           Split charge
