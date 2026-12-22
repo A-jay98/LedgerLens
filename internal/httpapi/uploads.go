@@ -1,15 +1,29 @@
 package httpapi
 
-// Handlers for the uploads area. Every operation answers 501 until its task
-// replaces the stub; the logic belongs in the feature package.
-
 import (
 	"context"
 
-	"github.com/a-jay98/ledgerlens/internal/apperr"
+	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/imports"
 )
 
-// UploadStatement is not implemented yet.
-func (s *Server) UploadStatement(_ context.Context, _ UploadStatementRequestObject) (UploadStatementResponseObject, error) {
-	return nil, apperr.ErrNotImplemented
+// UploadStatement stores the file and queues its import.
+func (s *Server) UploadStatement(ctx context.Context, req UploadStatementRequestObject) (UploadStatementResponseObject, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := identity.PrincipalFrom(ctx)
+	in := imports.UploadInput{Via: "web", UserID: p.UserID, AccountID: req.Params.AccountId, Body: req.Body}
+	if p.IsDevice() {
+		in.Via = "shortcut"
+	}
+	if req.Params.Filename != nil {
+		in.Filename = *req.Params.Filename
+	}
+	im, err := s.imports.Upload(ctx, hh, in)
+	if err != nil {
+		return nil, err
+	}
+	return UploadStatement202JSONResponse(importDTO(im)), nil
 }
