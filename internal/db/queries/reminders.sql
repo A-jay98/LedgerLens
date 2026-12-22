@@ -1,18 +1,16 @@
 -- Statement reminders (internal/imports/status.go). Every query filters on household_id.
 
 -- name: ReminderAccounts :many
--- Live accounts with the status of their latest non-discarded import.
-SELECT a.id, a.cycle_day, l.id AS latest_import_id, l.status AS latest_status
-FROM account a
-LEFT JOIN LATERAL (
-    SELECT i.id, i.status
-    FROM import i
-    WHERE i.account_id = a.id AND i.household_id = a.household_id AND i.status <> 'discarded'
-    ORDER BY i.created_at DESC, i.id DESC
-    LIMIT 1
-) l ON true
-WHERE a.household_id = $1 AND a.archived_at IS NULL
-ORDER BY a.created_at, a.id;
+SELECT id, cycle_day FROM account
+WHERE household_id = $1 AND archived_at IS NULL
+ORDER BY created_at, id;
+
+-- name: ReminderLatestImports :many
+-- The latest import of each account that has not been discarded.
+SELECT DISTINCT ON (account_id) account_id, id, status
+FROM import
+WHERE household_id = $1 AND account_id IS NOT NULL AND status <> 'discarded'
+ORDER BY account_id, created_at DESC, id DESC;
 
 -- name: ReminderPeriodEnds :many
 -- Period ends of committed imports, newest first per account.

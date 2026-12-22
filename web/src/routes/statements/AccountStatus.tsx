@@ -3,7 +3,6 @@ import { type Account, useAccounts } from '../../api/hooks/accounts'
 import { useStatementStatus } from '../../api/hooks/imports'
 import { Icon } from '../../components/Icon'
 import { Pill } from '../../components/ui'
-import { ApiError } from '../../lib/api'
 import { monthLabel, shortDate } from '../../lib/dates'
 import type { Pick } from './Uploader'
 
@@ -18,18 +17,11 @@ const STATE = {
   unknown: { tone: 'idle', label: 'No statement yet' },
 } as const
 
-/**
- * Per account: is this cycle's statement in? The endpoint answers 501 until the reminders
- * task lands, and the whole section is hidden while it does (or while it fails).
- */
+/** Per account: is this cycle's statement in? Computed on read by the server; in-app only. */
 export function AccountStatus({ pick }: { pick: Pick }) {
   const status = useStatementStatus()
   const accounts = useAccounts()
-  // Reminders answer 501 until they are built: that hides the section. Any other failure is shown.
-  if (
-    status.error &&
-    !(status.error instanceof ApiError && status.error.code === 'not_implemented')
-  )
+  if (status.error)
     return (
       <p className="text-sm text-danger">Could not load the account list. Try again shortly.</p>
     )
@@ -48,7 +40,7 @@ export function AccountStatus({ pick }: { pick: Pick }) {
             s.state === 'held'
               ? 'Your last upload is waiting for you.'
               : s.lastPeriodEnd
-                ? `Covered through ${shortDate(s.lastPeriodEnd)}`
+                ? `Covered through ${shortDate(s.lastPeriodEnd)}.`
                 : 'Upload the first statement to start.'
           return (
             <li key={s.accountId} className="flex flex-col gap-1.5 px-4 py-3">
@@ -58,7 +50,11 @@ export function AccountStatus({ pick }: { pick: Pick }) {
               </div>
               <p className="text-sm text-ink-muted">
                 {sub}
-                {s.expectedOn && s.state !== 'held' && ` Next expected ${shortDate(s.expectedOn)}.`}
+                {s.expectedOn &&
+                  s.state !== 'held' &&
+                  (s.state === 'due' || s.state === 'overdue'
+                    ? ` It was available from ${shortDate(s.expectedOn)}.`
+                    : ` Next expected ${shortDate(s.expectedOn)}.`)}
               </p>
               {!!s.missingMonths?.length && (
                 <p className="text-sm text-warn">

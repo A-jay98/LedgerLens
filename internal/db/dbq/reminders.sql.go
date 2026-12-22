@@ -14,28 +14,17 @@ import (
 
 const reminderAccounts = `-- name: ReminderAccounts :many
 
-SELECT a.id, a.cycle_day, l.id AS latest_import_id, l.status AS latest_status
-FROM account a
-LEFT JOIN LATERAL (
-    SELECT i.id, i.status
-    FROM import i
-    WHERE i.account_id = a.id AND i.household_id = a.household_id AND i.status <> 'discarded'
-    ORDER BY i.created_at DESC, i.id DESC
-    LIMIT 1
-) l ON true
-WHERE a.household_id = $1 AND a.archived_at IS NULL
-ORDER BY a.created_at, a.id
+SELECT id, cycle_day FROM account
+WHERE household_id = $1 AND archived_at IS NULL
+ORDER BY created_at, id
 `
 
 type ReminderAccountsRow struct {
-	ID             uuid.UUID
-	CycleDay       *int16
-	LatestImportID uuid.UUID
-	LatestStatus   string
+	ID       uuid.UUID
+	CycleDay *int16
 }
 
 // Statement reminders (internal/imports/status.go). Every query filters on household_id.
-// Live accounts with the status of their latest non-discarded import.
 func (q *Queries) ReminderAccounts(ctx context.Context, householdID uuid.UUID) ([]ReminderAccountsRow, error) {
 	rows, err := q.db.Query(ctx, reminderAccounts, householdID)
 	if err != nil {
@@ -45,12 +34,41 @@ func (q *Queries) ReminderAccounts(ctx context.Context, householdID uuid.UUID) (
 	var items []ReminderAccountsRow
 	for rows.Next() {
 		var i ReminderAccountsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.CycleDay,
-			&i.LatestImportID,
-			&i.LatestStatus,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.CycleDay); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reminderLatestImports = `-- name: ReminderLatestImports :many
+SELECT DISTINCT ON (account_id) account_id, id, status
+FROM import
+WHERE household_id = $1 AND account_id IS NOT NULL AND status <> 'discarded'
+ORDER BY account_id, created_at DESC, id DESC
+`
+
+type ReminderLatestImportsRow struct {
+	AccountID *uuid.UUID
+	ID        uuid.UUID
+	Status    string
+}
+
+// The latest import of each account that has not been discarded.
+func (q *Queries) ReminderLatestImports(ctx context.Context, householdID uuid.UUID) ([]ReminderLatestImportsRow, error) {
+	rows, err := q.db.Query(ctx, reminderLatestImports, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReminderLatestImportsRow
+	for rows.Next() {
+		var i ReminderLatestImportsRow
+		if err := rows.Scan(&i.AccountID, &i.ID, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
