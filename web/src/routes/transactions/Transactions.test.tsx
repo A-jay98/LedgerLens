@@ -252,3 +252,27 @@ it('cannot confirm a Review row that has no category yet, and a note alone does 
   await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ note: 'ask Jo' })
 })
+
+it('shows each link on the sheet with a way to confirm a suggestion', async () => {
+  const withLink = {
+    ...at(0),
+    links: [
+      {
+        id: ids.food,
+        kind: 'refund' as const,
+        status: 'suggested' as const,
+        txnId: ids.card,
+        amountCents: 8412,
+        postedOn: '2026-11-29',
+        accountId: ids.card,
+        description: 'CORNER GROCER REFUND',
+      },
+    ],
+  }
+  mockApi({ 'GET /api/transactions': page([withLink]) })
+  renderWithProviders(<Transactions />)
+  fireEvent.click(await screen.findByRole('button', { name: /Corner Grocer/ }))
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByText('Refunded by')).toBeInTheDocument()
+  expect(within(sheet).getByRole('button', { name: /Confirm|Yes/ })).toBeInTheDocument()
+})

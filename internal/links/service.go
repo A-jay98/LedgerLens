@@ -1,5 +1,7 @@
-// Package links is a stub wired into the app; its task fills it in.
-// See docs/architecture.md.
+// Package links ties together the transactions that are one event: a refund
+// and its purchase, the two halves of a transfer, a card payment and the
+// payment it settles. The after-import step finds them; the user confirms,
+// rejects or adds them by hand.
 package links
 
 import (
@@ -20,6 +22,10 @@ type Config struct {
 	Settings *settings.Store
 	Blobs    blob.Store
 	Jobs     *jobs.Client
+	// Categorise re-runs the categorise step for a household. Rejecting a
+	// link uses it to give the freed transactions their kind and category
+	// back. Optional.
+	Categorise func(ctx context.Context, household uuid.UUID) error
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
@@ -31,6 +37,7 @@ type Service struct {
 	settings *settings.Store
 	blobs    blob.Store
 	jobs     *jobs.Client
+	recat    func(ctx context.Context, household uuid.UUID) error
 	now      func() time.Time
 }
 
@@ -40,10 +47,5 @@ func New(c Config) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{pool: c.Pool, settings: c.Settings, blobs: c.Blobs, jobs: c.Jobs, now: now}
+	return &Service{pool: c.Pool, settings: c.Settings, blobs: c.Blobs, jobs: c.Jobs, recat: c.Categorise, now: now}
 }
-
-// Run is the links step of the after-import pipeline. It is a no-op until its
-// task fills it in; when it does, it must work on the whole household, be
-// idempotent and never touch a field whose source is "user".
-func (s *Service) Run(_ context.Context, _ uuid.UUID) error { return nil }
