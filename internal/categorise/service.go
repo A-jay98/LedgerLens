@@ -1,12 +1,10 @@
-// Package categorise is a stub wired into the app; its task fills it in.
-// See docs/architecture.md.
+// Package categorise decides each transaction's kind, category, person and
+// Review reason: the after-import pipeline's first step.
 package categorise
 
 import (
-	"context"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/a-jay98/ledgerlens/internal/blob"
@@ -24,8 +22,7 @@ type Config struct {
 	Now func() time.Time
 }
 
-// Service is the categorise feature. Its methods arrive with its task; handlers in
-// internal/httpapi only map types onto it.
+// Service is the categorise feature.
 type Service struct {
 	pool     *pgxpool.Pool
 	settings *settings.Store
@@ -42,8 +39,3 @@ func New(c Config) *Service {
 	}
 	return &Service{pool: c.Pool, settings: c.Settings, blobs: c.Blobs, jobs: c.Jobs, now: now}
 }
-
-// Run is the categorise step of the after-import pipeline. It is a no-op until its
-// task fills it in; when it does, it must work on the whole household, be
-// idempotent and never touch a field whose source is "user".
-func (s *Service) Run(_ context.Context, _ uuid.UUID) error { return nil }
