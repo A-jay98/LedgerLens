@@ -93,9 +93,34 @@ afterwards. See `internal/pipeline`.
 
 ## Not in this task
 
-`/statements` (reminders), CSV mapping (`csvProfile` on resolve answers 400
-until the CSV task lands) and OCR (a PDF with no text layer is held
-`failed/unreadable`).
+`/statements` (reminders) and CSV mapping (`csvProfile` on resolve answers 400
+until the CSV task lands).
+
+## OCR for scans
+
+`import.parse` extracts with `statement.FileExtractor`. If the PDF has pages
+without text (`statement.NeedsOCR`) and setting `flag.ocr` (default on) is set,
+it enqueues `import.ocr` on the `ocr` queue (one worker) and leaves the import
+`queued`. `import.ocr` runs the same steps (`Service.ProcessOCR`) with
+`statement.OCRExtractor`, which reads only the pages that have no text and are
+not blank:
+
+- `pdfinfo` for the page count and sizes; a page that is blank at 36 dpi is skipped.
+- `pdftoppm -r 300 -gray -png` one page at a time (lower dpi if the page would
+  exceed 40 megapixels, refused under 100 dpi), then `tesseract --psm 6 -c
+  preserve_interword_spaces=1` with `OMP_THREAD_LIMIT=2`. The page image is
+  deleted at once; the working directory is private under `os.TempDir()`.
+- At most 30 pages need OCR (else unreadable, "split it"). Each child process
+  has a 2-minute limit, the file 9 minutes (the job 10); children run in their
+  own process group and the group is killed on timeout. Output is size-capped.
+  There is no memory limit beyond the pixel cap.
+- `import.ocr_used` is set when any page was read this way. A misread digit fails
+  the balance gate like any other parse error.
+- Flag off: a fully scanned PDF is held `failed/unreadable` with a detail that
+  says why; a mixed PDF is parsed from its text pages (the balance gate catches
+  missing pages). Tools missing when `import.ocr` runs: the import fails with
+  "OCR is not available on this server". After 3 failed attempts the import is
+  failed with "Reading the scan failed", never left queued.
 
 ## Statement parsers
 
