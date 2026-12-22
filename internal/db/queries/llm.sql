@@ -6,7 +6,7 @@
 SELECT m.id, m.display_name
 FROM merchant AS m
 WHERE m.household_id = sqlc.arg(household_id)
-  AND m.suggested_at IS NULL
+  AND m.suggested_at IS NULL AND NOT m.user_named
   AND m.key !~* sqlc.arg(skip_pattern)::text
   AND EXISTS (
       SELECT 1 FROM txn AS t
@@ -18,7 +18,7 @@ LIMIT sqlc.arg(max_rows)::int;
 
 -- name: LlmCountPendingMerchants :one
 SELECT count(*)::int FROM merchant AS m
-WHERE m.suggested_at IS NULL
+WHERE m.suggested_at IS NULL AND NOT m.user_named
   AND m.key !~* sqlc.arg(skip_pattern)::text
   AND EXISTS (
       SELECT 1 FROM txn AS t

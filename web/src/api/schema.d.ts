@@ -512,6 +512,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Merchants with their latest descriptor, so the unrecognised ones can be named
+         * @description Biggest spending first. At most `limit` rows.
+         */
+        get: operations["listPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name a place, and optionally categorise it
+         * @description Names the merchant and marks it as the user's own: it is never sent to a language model.
+         *     If another merchant already has this name (any case) the two are merged: transactions,
+         *     rules and later imports of either descriptor follow the kept merchant, and the response
+         *     is that merchant. `categoryId` makes a user rule for the merchant, as "Always use this".
+         */
+        patch: operations["updatePlace"];
+        trace?: never;
+    };
     "/rules": {
         parameters: {
             query?: never;
@@ -1582,6 +1625,35 @@ export interface components {
         TxnKind: "spend" | "income" | "transfer" | "card_payment" | "refund" | "fee" | "interest";
         /** @enum {string} */
         Direction: "in" | "out";
+        Place: {
+            /**
+             * Format: uuid
+             * @description The merchant id, as on transactions.
+             */
+            id: string;
+            name: string;
+            /** @description A person typed this name. */
+            named: boolean;
+            /** @description The latest statement descriptor. */
+            sample: string;
+            txnCount: number;
+            /**
+             * Format: int64
+             * @description Spending, as a positive number.
+             */
+            spentCents: number;
+            /** Format: date */
+            lastOn?: string;
+            /** Format: uuid */
+            categoryId?: string;
+            /** @description Other descriptors grouped into this place. */
+            aliasCount: number;
+        };
+        PlaceUpdate: {
+            name: string;
+            /** Format: uuid */
+            categoryId?: string;
+        };
         Rule: {
             /** Format: uuid */
             id: string;
@@ -3185,6 +3257,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listPlaces: {
+        parameters: {
+            query?: {
+                filter?: "unnamed" | "named" | "all";
+                /** @description Text in the name. */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        places: components["schemas"]["Place"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updatePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
             };
             default: components["responses"]["Problem"];
         };

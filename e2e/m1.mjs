@@ -275,6 +275,44 @@ const main = async () => {
   ok(adm.status() === 403, `a member is refused the admin API (${adm.status()})`);
   await shot(partner.page, 'partner-home');
 
+  console.log('places: name an unrecognised descriptor, then group a second one with it');
+  const outBefore = (await api(p, '/insights/home?month=' + month)).out.cents;
+  await p.goto(BASE + '/household?tab=places');
+  await p.getByRole('button', { name: /SQ \*COFFEE HOUSE/ }).waitFor();
+  await shot(p, 'places-list');
+  await p.getByRole('button', { name: /SQ \*COFFEE HOUSE/ }).click();
+  let pd = p.getByRole('dialog');
+  await pd.getByLabel('Name', { exact: true }).fill("Joe's Coffee");
+  await pd.getByRole('button', { name: 'Food' }).click();
+  await pd.getByRole('button', { name: 'Coffee' }).click();
+  await shot(p, 'places-sheet', { full: false });
+  await pd.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: /RESTAURANT BISTRO/ }).click();
+  pd = p.getByRole('dialog');
+  await pd.getByLabel('Name', { exact: true }).fill("joe's coffee");
+  await pd.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: /Joe's Coffee/ }).waitFor({ state: 'detached' }); // gone from "To name"
+  await p.getByRole('radio', { name: 'Named' }).or(p.getByRole('button', { name: 'Named' })).first().click();
+  await p.getByText('2 descriptors').waitFor();
+  await shot(p, 'places-named');
+  const named = (await api(p, '/places?filter=named')).places;
+  ok(named.length === 1 && named[0].txnCount === 3 && named[0].aliasCount === 1, 'two descriptors became one place with 3 charges');
+  ok((await api(p, '/insights/home?month=' + month)).out.cents === outBefore, 'grouping changed no total');
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  ok(await p.getByRole('dialog').getByLabel('Place name').isVisible(), 'the edit sheet has a place name field');
+  await shot(p, 'edit-sheet-place-name', { full: false });
+  await p.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await p.setViewportSize(SIZES[390]);
+  await p.goto(BASE + '/household?tab=places');
+  await p.getByRole('button', { name: 'Named' }).click();
+  await p.getByText('2 descriptors').waitFor();
+  await shot(p, 'places-named');
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  await shot(p, 'edit-sheet-place-name', { full: false });
+  await p.setViewportSize(SIZES[1280]);
+
   console.log('someone outside both groups is refused');
   const stranger = await browser.newContext();
   const sp = await stranger.newPage();
