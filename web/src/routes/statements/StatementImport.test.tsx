@@ -142,6 +142,28 @@ it('account unknown: picks an account and resolves with its id', async () => {
   )
 })
 
+it('a CSV waiting for its account pre-selects the likely one but does not file it', async () => {
+  const calls = show(
+    {
+      ...detail({
+        status: 'needs_input',
+        problem: 'account_unknown',
+        accountId: undefined,
+        fileName: 'x.csv',
+      }),
+      suggestedAccountId: ids.card,
+    },
+    { [`POST /api/imports/${ID}/resolve`]: Response.json({}, { status: 202 }) },
+  )
+  const select = await screen.findByLabelText(/Which account/)
+  expect(select).toHaveValue(ids.card)
+  expect(calls.some((c) => c.path === `/api/imports/${ID}/resolve`)).toBe(false)
+  await userEvent.click(screen.getByRole('button', { name: 'File under this account' }))
+  await waitFor(() =>
+    expect(last(calls, `/api/imports/${ID}/resolve`)?.body).toEqual({ accountId: ids.card }),
+  )
+})
+
 it('balances missing on a card: asks for the amount owed and sends the owed sign', async () => {
   const calls = show(
     detail({

@@ -28,13 +28,14 @@ func (q *Queries) GetImportAccountID(ctx context.Context, arg GetImportAccountID
 }
 
 const listCSVProfiles = `-- name: ListCSVProfiles :many
-SELECT id, csv_profile FROM account
+SELECT id, last4, csv_profile FROM account
 WHERE household_id = $1 AND archived_at IS NULL AND csv_profile IS NOT NULL
 ORDER BY created_at, id
 `
 
 type ListCSVProfilesRow struct {
 	ID         uuid.UUID
+	Last4      string
 	CsvProfile []byte
 }
 
@@ -48,7 +49,7 @@ func (q *Queries) ListCSVProfiles(ctx context.Context, householdID uuid.UUID) ([
 	var items []ListCSVProfilesRow
 	for rows.Next() {
 		var i ListCSVProfilesRow
-		if err := rows.Scan(&i.ID, &i.CsvProfile); err != nil {
+		if err := rows.Scan(&i.ID, &i.Last4, &i.CsvProfile); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
