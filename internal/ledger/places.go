@@ -152,7 +152,11 @@ func (s *Service) NamePlace(ctx context.Context, id uuid.UUID, name string, cate
 		return Place{}, err
 	}
 	if len(rows) == 0 {
-		return Place{}, apperr.NotFound()
+		m, err := s.setupQueries().PlaceGet(ctx, dbq.PlaceGetParams{ID: kept, HouseholdID: sc.household})
+		if err != nil {
+			return Place{}, apperr.NotFound()
+		}
+		return Place{ID: m.ID, Name: m.DisplayName, Named: m.UserNamed}, nil
 	}
 	return placeFrom(rows[0]), nil
 }
