@@ -17,8 +17,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
+	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/insights"
 	"github.com/a-jay98/ledgerlens/internal/jobs"
+	"github.com/a-jay98/ledgerlens/internal/ledger"
+	"github.com/a-jay98/ledgerlens/internal/links"
+	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 	"github.com/a-jay98/ledgerlens/internal/testdb"
 )
@@ -79,7 +86,7 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
-	a.h, err = NewHandler(NewServer(Deps{Identity: ids, Admin: adm}), Options{
+	a.h, err = NewHandler(NewServer(testDeps(pool, st, a.jobs, ids, adm)), Options{
 		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{},
 	})
 	if err != nil {
@@ -350,5 +357,19 @@ func TestParseRolesRejectsMissingAndUnknown(t *testing.T) {
 	}
 	if _, err := ParseRoles(doc(`"x-roles":["public","admin"],`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testDeps builds the same service set app.Serve wires, over the test pool.
+func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, ids *identity.Service, adm *admin.Service) Deps {
+	return Deps{
+		Identity: ids, Admin: adm,
+		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Imports:    imports.New(imports.Config{Pool: pool, Settings: st, Jobs: jc}),
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Links:      links.New(links.Config{Pool: pool, Settings: st, Jobs: jc}),
+		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: st, Jobs: jc}),
 	}
 }

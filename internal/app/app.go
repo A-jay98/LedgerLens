@@ -11,19 +11,28 @@ import (
 	"os"
 	"time"
 
+	"github.com/riverqueue/river"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/audit"
 	"github.com/a-jay98/ledgerlens/internal/blob"
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
+	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/config"
 	"github.com/a-jay98/ledgerlens/internal/db"
 	"github.com/a-jay98/ledgerlens/internal/httpapi"
 	"github.com/a-jay98/ledgerlens/internal/identity"
 	"github.com/a-jay98/ledgerlens/internal/identity/oidc"
+	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/insights"
 	"github.com/a-jay98/ledgerlens/internal/jobs"
+	"github.com/a-jay98/ledgerlens/internal/ledger"
+	"github.com/a-jay98/ledgerlens/internal/links"
+	"github.com/a-jay98/ledgerlens/internal/llm"
 	"github.com/a-jay98/ledgerlens/internal/logging"
+	"github.com/a-jay98/ledgerlens/internal/pipeline"
+	"github.com/a-jay98/ledgerlens/internal/recurring"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 	"github.com/a-jay98/ledgerlens/internal/web"
 )
@@ -98,13 +107,42 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	sweepers := []jobs.Sweeper{jobs.AppLogSweeper(pool)}
 	sweepers = append(sweepers, audit.Sweepers(pool)...)
 	sweepers = append(sweepers, identity.Sweepers(pool)...)
+	// The after-import job needs the services' steps and the services need
+	// the job client, so steps are registered once both exist.
+	runner := pipeline.NewRunner()
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
 		Sweepers: sweepers,
 		Logger:   slog.Default(),
+		Workers:  []func(*river.Workers) error{runner.Workers()},
 	})
 	if err != nil {
+		return err
+	}
+	svc := struct {
+		Ledger     *ledger.Service
+		Imports    *imports.Service
+		LLM        *llm.Service
+		Insights   *insights.Service
+		Recurring  *recurring.Service
+		Links      *links.Service
+		Categorise *categorise.Service
+	}{
+		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Imports:    imports.New(imports.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Categorise: categorise.New(categorise.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+	}
+	// Order matters: categorise, then links, then recurring.
+	if err := runner.Register(
+		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},
+		pipeline.Step{Name: "links", Run: svc.Links.Run},
+		pipeline.Step{Name: "recurring", Run: svc.Recurring.Run},
+	); err != nil {
 		return err
 	}
 
@@ -133,7 +171,11 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		httpapi.NewServer(httpapi.Deps{
 			Identity: ids,
 			Admin:    admin.New(admin.Config{Pool: pool, Settings: store, Jobs: jobClient, DataDir: cfg.DataDir}),
-			Checks:   map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
+
+			Ledger: svc.Ledger, Imports: svc.Imports, LLM: svc.LLM, Insights: svc.Insights,
+			Recurring: svc.Recurring, Links: svc.Links, Categorise: svc.Categorise,
+
+			Checks: map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
 		}),
 		httpapi.Options{
 			PublicURL:      cfg.PublicURL,

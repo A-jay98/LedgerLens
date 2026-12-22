@@ -3,14 +3,26 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { AdminGuard, AdminLayout } from './routes/Admin'
 import { Jobs } from './routes/admin/Jobs'
+import { Llm } from './routes/admin/Llm'
 import { Logs } from './routes/admin/Logs'
 import { Overview } from './routes/admin/Overview'
 import { Settings } from './routes/admin/Settings'
+import { Telemetry } from './routes/admin/Telemetry'
 import { Access, Audit } from './routes/admin/Trail'
 import { Users } from './routes/admin/Users'
+import { Bills } from './routes/Bills'
+import { Flow } from './routes/Flow'
+import { Goals } from './routes/Goals'
+import { Home } from './routes/Home'
+import { Household } from './routes/Household'
 import { Login } from './routes/Login'
+import { NotFound } from './routes/NotFound'
 import { Profile } from './routes/Profile'
-import { Bills, Flow, Goals, Home, NotFound, Review, Statements, Trends } from './routes/pages'
+import { Review } from './routes/Review'
+import { StatementImport } from './routes/StatementImport'
+import { Statements } from './routes/Statements'
+import { Transactions } from './routes/Transactions'
+import { Trends } from './routes/Trends'
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
@@ -26,8 +38,11 @@ export function AppRoutes() {
         <Route path="trends" element={<Trends />} />
         <Route path="bills" element={<Bills />} />
         <Route path="goals" element={<Goals />} />
+        <Route path="transactions" element={<Transactions />} />
         <Route path="statements" element={<Statements />} />
+        <Route path="statements/:id" element={<StatementImport />} />
         <Route path="review" element={<Review />} />
+        <Route path="household" element={<Household />} />
         <Route path="profile" element={<Profile />} />
         <Route path="admin" element={<AdminGuard />}>
           <Route element={<AdminLayout />}>
@@ -38,6 +53,8 @@ export function AppRoutes() {
             <Route path="users" element={<Users />} />
             <Route path="audit" element={<Audit />} />
             <Route path="access" element={<Access />} />
+            <Route path="llm" element={<Llm />} />
+            <Route path="telemetry" element={<Telemetry />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />
