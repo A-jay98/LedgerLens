@@ -26,6 +26,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/jobs"
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 	"github.com/a-jay98/ledgerlens/internal/links"
+	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/llm"
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
@@ -398,6 +399,7 @@ func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blo
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc, Categorise: cat.Run}),
+		Orders:     orders.New(orders.Config{Pool: pool, Settings: st}),
 		Categorise: cat,
 	}
 }

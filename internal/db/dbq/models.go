@@ -225,6 +225,41 @@ type Merchant struct {
 	CreatedAt           time.Time
 }
 
+type OnlineOrder struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Source      string
+	Merchant    string
+	OrderRef    string
+	OrderedOn   pgtype.Date
+	TotalCents  int64
+	PaymentHint string
+	CreatedAt   time.Time
+}
+
+type OnlineOrderItem struct {
+	ID         uuid.UUID
+	OrderID    uuid.UUID
+	Position   int32
+	Name       string
+	Quantity   int32
+	TotalCents int64
+	Shipment   string
+	ShippedOn  pgtype.Date
+	CategoryID *uuid.UUID
+}
+
+type OrderMatch struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	TxnID       uuid.UUID
+	OrderID     uuid.UUID
+	Shipment    string
+	Source      string
+	Status      string
+	CreatedAt   time.Time
+}
+
 type Person struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID

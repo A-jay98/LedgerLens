@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/reqctx"
 )
 
@@ -224,6 +225,9 @@ func limitBody(next http.Handler) http.Handler {
 			rc := http.NewResponseController(w)
 			_ = rc.SetReadDeadline(time.Now().Add(3 * time.Minute))
 			_ = rc.SetWriteDeadline(time.Now().Add(3 * time.Minute))
+		}
+		if r.Method == http.MethodPost && r.URL.Path == ServerUrlApi+"/orders/import" {
+			limit = orders.MaxImportBytes
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
