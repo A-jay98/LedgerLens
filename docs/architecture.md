@@ -19,6 +19,17 @@ config, db (pgx, goose embedded, sqlc), settings registry + secrets (secretbox),
 - Insights: recurring_series(merchant, account, cadence, expected_cents, tolerance, next_due, kind bill|subscription|income, source, confidence), recurring_occurrence(expected_on, txn, status matched|missed|price_change), goal(kind kept_pct|category_cap, target, person scope), statement_expectation(account, period, due_on, status).
 - Amazon: amazon_order, amazon_item, amazon_match. Platform: setting, app_log, access_log, audit_event, llm_call, llm_cache, backup_run, update_event, River tables.
 
+## Schema as built for M1 to M3 (differs from the lines above; this wins)
+Migrations 00004 (ledger), 00005 (insights) and, for M4, 00006 (online orders); the files in `internal/db/migrations` are the source of truth. Differences from v1, all simplifications:
+- `statement_expectation` is not a table: due dates are computed from imports.
+- No `llm_cache` table: the single answer per merchant lives on `merchant.suggested_*`.
+- The account's primary person is its `account_holder` row with role `primary`.
+- The Amazon tables are `online_order`, `online_order_item` and `order_match` (see "Later" below).
+- `txn_part` (a view) is the only source for totals: it applies splits and decides `flow` (`in`, `out`, `none`), so refunds net and transfers vanish in one place.
+- Device-token scope `capture` stays and means "upload statements". Route role `token_capture` admits only an active device token holding it; session roles (`signed_in`, `user`, `admin`) never admit a device token.
+- Balance invariant, household sign (out and owed negative) for every account kind: `opening + sum(lines) = closing`. Parsers convert card conventions; nothing downstream knows them.
+- After an import, the job `pipeline.after_import{household_id}` runs the steps `categorise`, `links`, `recurring` in order (unique per household while waiting). Each step covers the whole household, is idempotent and never touches a field whose source is `user`.
+
 ## Import pipeline (River job import.parse)
 1. Receive (web/Shortcut/MCP) → sha256 dedupe → encrypted blob → job enqueued in same tx.
 2. Extract: CSV/OFX direct; PDF `pdftotext -layout`; no text layer → `pdftoppm -r 300` + tesseract (mark OCR).

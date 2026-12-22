@@ -8,7 +8,14 @@ import (
 
 	"github.com/a-jay98/ledgerlens/internal/admin"
 	"github.com/a-jay98/ledgerlens/internal/buildinfo"
+	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/identity"
+	"github.com/a-jay98/ledgerlens/internal/imports"
+	"github.com/a-jay98/ledgerlens/internal/insights"
+	"github.com/a-jay98/ledgerlens/internal/ledger"
+	"github.com/a-jay98/ledgerlens/internal/links"
+	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/recurring"
 )
 
 // Pinger is a dependency the health check probes, e.g. the database pool.
@@ -22,6 +29,14 @@ type Deps struct {
 	Identity *identity.Service
 	// Admin serves the admin panel. Required.
 	Admin *admin.Service
+	// Feature services. Each area's handlers (one file per area) use theirs.
+	Ledger     *ledger.Service
+	Imports    *imports.Service
+	LLM        *llm.Service
+	Insights   *insights.Service
+	Recurring  *recurring.Service
+	Links      *links.Service
+	Categorise *categorise.Service
 	// Checks are probed by /api/health, keyed by the name reported to the client.
 	Checks map[string]Pinger
 }
@@ -29,10 +44,17 @@ type Deps struct {
 // Server implements StrictServerInterface. Handlers live in one file per
 // feature area.
 type Server struct {
-	identity *identity.Service
-	admin    *admin.Service
-	checks   map[string]Pinger
-	now      func() time.Time
+	identity   *identity.Service
+	admin      *admin.Service
+	ledger     *ledger.Service
+	imports    *imports.Service
+	llm        *llm.Service
+	insights   *insights.Service
+	recurring  *recurring.Service
+	links      *links.Service
+	categorise *categorise.Service
+	checks     map[string]Pinger
+	now        func() time.Time
 
 	mu       sync.Mutex
 	cachedAt time.Time
@@ -43,7 +65,11 @@ var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer returns the API implementation.
 func NewServer(d Deps) *Server {
-	return &Server{identity: d.Identity, admin: d.Admin, checks: d.Checks, now: time.Now}
+	return &Server{
+		identity: d.Identity, admin: d.Admin, checks: d.Checks, now: time.Now,
+		ledger: d.Ledger, imports: d.Imports, llm: d.LLM, insights: d.Insights,
+		recurring: d.Recurring, links: d.Links, categorise: d.Categorise,
+	}
 }
 
 // healthTimeout bounds each dependency probe.

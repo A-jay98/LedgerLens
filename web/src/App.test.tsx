@@ -43,6 +43,23 @@ it('renders the nav and an empty Home', async () => {
   expect(screen.getByText('Nothing here yet')).toBeInTheDocument()
 })
 
+it.each([
+  ['/transactions', 'Transactions'],
+  ['/household', 'Household'],
+  ['/statements/abc', 'Statement'],
+  ['/flow', 'Flow'],
+  ['/review', 'Review'],
+])('routes %s to its page', (path, heading) => {
+  mount(path, ME)
+  expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+})
+
+it('lists the new admin tabs and routes to them', async () => {
+  mount('/admin/llm', { ...ME, isAdmin: true })
+  expect(await screen.findByRole('heading', { name: 'LLM' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Telemetry' })).toBeInTheDocument()
+})
+
 it('hides Admin from non-admins and blocks /admin', async () => {
   mount('/admin', { ...ME, displayName: 'P', email: 'p@x' })
   expect(await screen.findByText('Admins only')).toBeInTheDocument()

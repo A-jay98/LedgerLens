@@ -23,10 +23,14 @@ const (
 	RoleSignedIn = "signed_in" // any session, even without a household yet
 	RoleUser     = "user"      // active user who belongs to a household
 	RoleAdmin    = "admin"     // active admin whose group was re-confirmed recently
+
+	// RoleTokenCapture admits only an active device token holding ScopeCapture
+	// (uploading statements). No browser session satisfies it.
+	RoleTokenCapture = "token_capture"
 )
 
 // RouteRoles lists every role x-roles may name.
-var RouteRoles = []string{RolePublic, RoleSignedIn, RoleUser, RoleAdmin}
+var RouteRoles = []string{RolePublic, RoleSignedIn, RoleUser, RoleAdmin, RoleTokenCapture}
 
 // Principal is the signed-in caller.
 type Principal struct {
@@ -51,17 +55,25 @@ type Principal struct {
 // Active reports an enabled user.
 func (p *Principal) Active() bool { return p != nil && p.Status == StatusActive }
 
-// HasRole reports whether p satisfies one route role. p may be nil.
+// IsDevice reports a device-token caller, which has non-nil Scopes (possibly
+// empty). Sessions never set Scopes.
+func (p *Principal) IsDevice() bool { return p != nil && p.Scopes != nil }
+
+// HasRole reports whether p satisfies one route role. p may be nil. A device
+// token satisfies only the token roles it has the scope for, never the
+// session roles.
 func (p *Principal) HasRole(role string) bool {
 	switch role {
 	case RolePublic:
 		return true
 	case RoleSignedIn:
-		return p.Active()
+		return p.Active() && !p.IsDevice()
 	case RoleUser:
-		return p.Active() && p.HouseholdID != uuid.Nil
+		return p.Active() && !p.IsDevice() && p.HouseholdID != uuid.Nil
 	case RoleAdmin:
-		return p.Active() && p.IsAdmin && p.AdminFresh
+		return p.Active() && !p.IsDevice() && p.IsAdmin && p.AdminFresh
+	case RoleTokenCapture:
+		return p.Active() && p.IsDevice() && p.HouseholdID != uuid.Nil && slices.Contains(p.Scopes, ScopeCapture)
 	}
 	return false
 }
