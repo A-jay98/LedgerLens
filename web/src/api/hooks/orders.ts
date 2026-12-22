@@ -65,7 +65,9 @@ export function useDecideOrderMatch() {
       status: 'confirmed' | 'rejected'
       apply?: OrderApply
     }) =>
-      must(await api.PUT('/order-matches/{id}', { params: { path: { id } }, body: { status, apply } })),
+      must(
+        await api.PUT('/order-matches/{id}', { params: { path: { id } }, body: { status, apply } }),
+      ),
     onSettled: () => refresh(qc),
   })
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import type { Txn } from '../../api/hooks/transactions'
 import { useAcceptSuggestions, useTransactions } from '../../api/hooks/transactions'
 import { Banner } from '../../components/Banner'
@@ -60,6 +61,13 @@ export function ReviewPage() {
             : `${total} ${total === 1 ? 'transaction needs' : 'transactions need'} a look.`
           : 'Transactions that need a category or a second look.'}
       </PageHeader>
+      <p className="mb-3 text-sm text-ink-muted">
+        An online charge with several things in it?{' '}
+        <Link to="/orders" className="underline">
+          Split it by order
+        </Link>
+        .
+      </p>
       <Loading query={list} />
       <ErrorLine error={list.error} />
       {first && total === 0 && (
