@@ -259,6 +259,11 @@ func (s *Service) ChargeFor(ctx context.Context, txn uuid.UUID) (Charge, error) 
 }
 
 func (s *Service) chargeFor(ctx context.Context, q *dbq.Queries, household, txn uuid.UUID) (Charge, error) {
+	if n, err := q.TxnInHousehold(ctx, dbq.TxnInHouseholdParams{ID: txn, HouseholdID: household}); err != nil {
+		return Charge{}, err
+	} else if n == 0 {
+		return Charge{}, apperr.NotFound()
+	}
 	cs, err := s.chargesFor(ctx, q, household, []uuid.UUID{txn})
 	if err != nil {
 		return Charge{}, err

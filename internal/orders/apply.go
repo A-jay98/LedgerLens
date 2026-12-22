@@ -235,18 +235,22 @@ func (s *Service) decideTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, house
 			}
 		}
 	}
-	if mode != ApplyNone || m.Status == StatusConfirmed {
+	if mode != ApplyNone {
 		if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: m.TxnID, HouseholdID: household}); err != nil {
 			return err
 		}
 	}
 	switch mode {
 	case ApplySplit:
-		if err := writeSplits(ctx, q, m.TxnID, c.AmountCents, order, m.Shipment); err != nil {
+		allCategorised, err := writeSplits(ctx, q, m.TxnID, c.AmountCents, c.CategoryID, order, m.Shipment)
+		if err != nil {
 			return err
 		}
-		if err := q.MarkTxnReviewedByOrder(ctx, dbq.MarkTxnReviewedByOrderParams{ID: m.TxnID, HouseholdID: household}); err != nil {
-			return err
+		// Parts without a category still need the user's eye: they stay in Review.
+		if allCategorised {
+			if err := q.MarkTxnReviewedByOrder(ctx, dbq.MarkTxnReviewedByOrderParams{ID: m.TxnID, HouseholdID: household}); err != nil {
+				return err
+			}
 		}
 	case ApplyCategory:
 		if err := q.SetTxnCategoryFromOrder(ctx, dbq.SetTxnCategoryFromOrderParams{ID: m.TxnID, HouseholdID: household, CategoryID: apply.CategoryID}); err != nil {
@@ -265,7 +269,9 @@ func (s *Service) decideTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, house
 }
 
 // writeSplits splits the charge over the items of the matched part of the order.
-func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int64, o Order, shipment string) error {
+// An item without a category takes the charge's own, when it has one. It reports
+// whether every part ended up with a category.
+func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int64, fallback *uuid.UUID, o Order, shipment string) (bool, error) {
 	var items []Item
 	for _, it := range o.Items {
 		if it.TotalCents == 0 || (shipment != "" && it.Shipment != shipment) {
@@ -274,7 +280,7 @@ func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int6
 		items = append(items, it)
 	}
 	if len(items) == 0 {
-		return apperr.Invalid("the order has no priced items to split the charge by")
+		return false, apperr.Invalid("the order has no priced items to split the charge by")
 	}
 	totals := make([]int64, len(items))
 	for i, it := range items {
@@ -282,18 +288,25 @@ func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int6
 	}
 	parts, err := Spread(totals, -amount)
 	if err != nil {
-		return apperr.Invalid("the order's items cannot be spread over this charge")
+		return false, apperr.Invalid("the order's items cannot be spread over this charge")
 	}
 	in := dbq.InsertOrderSplitsParams{TxnID: txn}
+	all := true
 	for i, it := range items {
 		in.Ids = append(in.Ids, uuid.Must(uuid.NewV7()))
 		in.Amounts = append(in.Amounts, -parts[i])
 		c := uuid.Nil
-		if it.CategoryID != nil {
+		switch {
+		case it.CategoryID != nil:
 			c = *it.CategoryID
+		case fallback != nil:
+			c = *fallback
+		}
+		if c == uuid.Nil {
+			all = false
 		}
 		in.CategoryIds = append(in.CategoryIds, c)
 		in.Labels = append(in.Labels, truncate(it.Name, 200))
 	}
-	return q.InsertOrderSplits(ctx, in)
+	return all, q.InsertOrderSplits(ctx, in)
 }

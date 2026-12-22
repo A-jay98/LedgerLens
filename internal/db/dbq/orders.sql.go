@@ -700,7 +700,7 @@ func (q *Queries) ListShopCharges(ctx context.Context, arg ListShopChargesParams
 }
 
 const lockChargeTxn = `-- name: LockChargeTxn :one
-SELECT t.id, t.amount_cents, t.kind FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE
+SELECT t.id, t.amount_cents, t.kind, t.category_id FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE
 `
 
 type LockChargeTxnParams struct {
@@ -712,12 +712,18 @@ type LockChargeTxnRow struct {
 	ID          uuid.UUID
 	AmountCents int64
 	Kind        string
+	CategoryID  *uuid.UUID
 }
 
 func (q *Queries) LockChargeTxn(ctx context.Context, arg LockChargeTxnParams) (LockChargeTxnRow, error) {
 	row := q.db.QueryRow(ctx, lockChargeTxn, arg.ID, arg.HouseholdID)
 	var i LockChargeTxnRow
-	err := row.Scan(&i.ID, &i.AmountCents, &i.Kind)
+	err := row.Scan(
+		&i.ID,
+		&i.AmountCents,
+		&i.Kind,
+		&i.CategoryID,
+	)
 	return i, err
 }
 
@@ -876,6 +882,22 @@ type SetTxnCategoryFromOrderParams struct {
 func (q *Queries) SetTxnCategoryFromOrder(ctx context.Context, arg SetTxnCategoryFromOrderParams) error {
 	_, err := q.db.Exec(ctx, setTxnCategoryFromOrder, arg.ID, arg.HouseholdID, arg.CategoryID)
 	return err
+}
+
+const txnInHousehold = `-- name: TxnInHousehold :one
+SELECT count(*) FROM txn WHERE id = $1 AND household_id = $2
+`
+
+type TxnInHouseholdParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+func (q *Queries) TxnInHousehold(ctx context.Context, arg TxnInHouseholdParams) (int64, error) {
+	row := q.db.QueryRow(ctx, txnInHousehold, arg.ID, arg.HouseholdID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const upsertOrder = `-- name: UpsertOrder :one

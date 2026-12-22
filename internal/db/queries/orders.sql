@@ -169,4 +169,7 @@ WHERE id = $1 AND household_id = $2;
 UPDATE txn SET review = NULL, reviewed_at = now(), updated_at = now() WHERE id = $1 AND household_id = $2;
 
 -- name: LockChargeTxn :one
-SELECT t.id, t.amount_cents, t.kind FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE;
+SELECT t.id, t.amount_cents, t.kind, t.category_id FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE;
+
+-- name: TxnInHousehold :one
+SELECT count(*) FROM txn WHERE id = $1 AND household_id = $2;
