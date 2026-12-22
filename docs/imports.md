@@ -173,3 +173,23 @@ columns, and every assumption is listed in the package comment of
 
 If the balance gate fails on a real statement, export the redacted layout from
 Admin and the parser can be adjusted.
+
+## CIBC and Wealthsimple
+
+No PDF parser exists for either bank: no public sample statement or
+open-source parser with the real wording was found (searched 2026-12-22), and a
+layout is not guessed. Both import today through OFX/QFX or CSV.
+
+What the sources say, none of it from the banks' own samples:
+
+| Bank / account | Source | Claim | Used as |
+|---|---|---|---|
+| CIBC credit card CSV | credit-wise PR 3 (M4DF1R3), expenseflow.ca | no header, `yyyy-mm-dd`, debit and credit columns, card last 4 in column 5 | preset `date, description, debit, credit, card` |
+| CIBC chequing CSV | expenseflow.ca (Date, Description, Debit, Credit) | four columns | preset `date, description, debit, credit` (headerless only) |
+| CIBC OFX/QFX | capyparse.com | offered next to CSV in "Download Transactions", about 13 months back | the OFX parser, no CIBC-specific code |
+| Wealthsimple chequing CSV | Wealthsimple help ("Request a custom statement"); finman.money | date and time, payee, amount, currency, notes; older layouts `transaction_date, activity_sub_type, net_cash_amount` and `date, transaction, description, amount, balance, currency` | header-name guesses only |
+| Wealthsimple credit card CSV | bank-to-ofx README | direction comes from a `type` column, not the amount's sign | not handled; the mapping form shows the file |
+
+Wealthsimple sources disagree on the CSV columns, so presets are pre-fills the
+person confirms once per account (saved on the account). Wealthsimple's CSV has
+no balances, so the balance questions apply.
