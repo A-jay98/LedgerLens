@@ -133,6 +133,11 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	baseExtractor := &statement.FileExtractor{}
 	// The llm service re-runs the categorise step after storing suggestions.
 	categoriser := categorise.New(categorise.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient})
+	importsSvc := imports.New(imports.Config{
+		Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient,
+		Registry:  statement.NewRegistry(parsers.All()...),
+		Extractor: baseExtractor, OCR: &statement.OCRExtractor{Base: baseExtractor}, Redact: statement.Redact,
+	})
 	svc := struct {
 		Ledger     *ledger.Service
 		Imports    *imports.Service
@@ -142,14 +147,10 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Links      *links.Service
 		Categorise *categorise.Service
 	}{
-		Ledger: ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
-		Imports: imports.New(imports.Config{
-			Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient,
-			Registry:  statement.NewRegistry(parsers.All()...),
-			Extractor: baseExtractor, OCR: &statement.OCRExtractor{Base: baseExtractor}, Redact: statement.Redact,
-		}),
+		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Imports:    importsSvc,
 		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Worker: llmWorker, Categorise: categoriser.Run}),
-		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
+		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, DueStatements: importsSvc.DueStatements}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Categorise: categoriser,
