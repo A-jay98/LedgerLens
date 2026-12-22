@@ -50,6 +50,9 @@ type Config struct {
 	// Extractor reads uploaded files. When nil nothing can be read and
 	// uploads end as failed/unreadable.
 	Extractor statement.Extractor
+	// OCR reads PDFs that have pages without text (statement.OCRExtractor
+	// around the same base extractor). When nil, scans are held as unreadable.
+	OCR statement.Extractor
 	// Redact masks a document for sharing a layout (statement.Redact). When
 	// nil the redacted download is not available.
 	Redact func(statement.Document) string
@@ -66,6 +69,7 @@ type Service struct {
 	jobs      *jobs.Client
 	registry  *statement.Registry
 	extractor statement.Extractor
+	ocr       statement.Extractor
 	redact    func(statement.Document) string
 	now       func() time.Time
 	q         *dbq.Queries
@@ -83,7 +87,7 @@ func New(c Config) *Service {
 	}
 	return &Service{
 		pool: c.Pool, settings: c.Settings, blobs: c.Blobs, jobs: c.Jobs,
-		registry: reg, extractor: c.Extractor, redact: c.Redact, now: now,
+		registry: reg, extractor: c.Extractor, ocr: c.OCR, redact: c.Redact, now: now,
 		q: dbq.New(c.Pool),
 	}
 }
