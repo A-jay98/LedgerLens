@@ -787,7 +787,8 @@ export interface paths {
         /**
          * Correct a transaction
          * @description Sets the given fields as the user's choice, which nothing automatic overrides, and
-         *     clears its Review reason. `rule` also remembers it for the merchant.
+         *     clears its Review reason. A note alone leaves Review as it is. `rule` also remembers
+         *     it for the merchant.
          */
         patch: operations["updateTransaction"];
         trace?: never;
