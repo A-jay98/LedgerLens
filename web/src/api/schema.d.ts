@@ -1654,6 +1654,11 @@ export interface components {
             /** @description Line numbers that alone explain the difference (amount equals it, or half of it with the wrong sign). */
             suspects: number[];
             csv?: components["schemas"]["CsvPreview"];
+            /**
+             * Format: uuid
+             * @description For a CSV waiting for its account: the only account whose saved mapping reads the file. A pre-selection, never applied by itself.
+             */
+            suggestedAccountId?: string;
         };
         /** @description Present for a CSV import that waits for input or does not balance: what the mapping form shows. */
         CsvPreview: {

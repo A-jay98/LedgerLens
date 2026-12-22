@@ -92,6 +92,9 @@ func (s *Service) Get(ctx context.Context, hh, id uuid.UUID) (Detail, error) {
 	if d.CSV, err = s.csvPreview(ctx, hh, im); err != nil {
 		return Detail{}, err
 	}
+	if d.SuggestedAccount, err = s.csvSuggestion(ctx, hh, im); err != nil {
+		return Detail{}, err
+	}
 	return d, nil
 }
 
