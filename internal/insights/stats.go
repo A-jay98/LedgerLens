@@ -33,7 +33,7 @@ const (
 	OneOffMedianFactor = 2
 	// SalaryCategoryKey is the seeded key of the category whose income is never
 	// a one-off.
-	SalaryCategoryKey = "salary"
+	SalaryCategoryKey = "income.salary"
 	// LowestMinMonths is how many months (this one included) a category must be
 	// the lowest of for the "lowest in N months" win; LowestMaxMonths caps the look back.
 	LowestMinMonths = 3
