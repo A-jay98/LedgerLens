@@ -49,7 +49,8 @@ export function lockedShare(b: Bills): number | undefined {
 }
 
 /** What one series costs over a year (yearly ones at face value). */
-export const perYear = (s: Recurring) => s.monthlyCents * 12
+export const perYear = (s: Recurring) =>
+  s.cadence === 'yearly' ? s.amountCents : s.monthlyCents * 12
 
 export const CADENCE: Record<Recurring['cadence'], string> = {
   weekly: 'Weekly',
