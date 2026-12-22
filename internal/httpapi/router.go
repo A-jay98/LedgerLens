@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-jay98/ledgerlens/internal/apperr"
+
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
@@ -78,6 +80,13 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 			writeProblem(w, r, http.StatusBadRequest, CodeBadRequest, "")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if ae, ok := apperr.As(err); ok {
+				if ae.Status >= http.StatusInternalServerError && ae != apperr.ErrNotImplemented {
+					slog.WarnContext(r.Context(), "request failed", "code", ae.Code, "err", err)
+				}
+				writeProblem(w, r, ae.Status, ae.Code, ae.Detail)
+				return
+			}
 			if status, code, detail, ok := identityProblem(err); ok {
 				if status >= http.StatusInternalServerError {
 					slog.WarnContext(r.Context(), "request failed", "code", code, "err", err)

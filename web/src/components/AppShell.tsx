@@ -14,6 +14,7 @@ const MAIN: Item[] = [
   { to: '/goals', label: 'Goals', icon: 'trophy' },
 ]
 const WORK: Item[] = [
+  { to: '/transactions', label: 'Transactions', icon: 'list' },
   { to: '/statements', label: 'Statements', icon: 'upload' },
   { to: '/review', label: 'Review', icon: 'inbox' },
 ]
@@ -59,6 +60,7 @@ export function AppShell() {
           {WORK.map(link)}
         </nav>
         <nav aria-label="Account" className="mt-auto flex flex-col gap-0.5">
+          {link({ to: '/household', label: 'Household', icon: 'users' })}
           {link({ to: '/profile', label: 'Profile', icon: 'user' })}
           {me?.isAdmin && link({ to: '/admin', label: 'Admin', icon: 'cog' })}
         </nav>
@@ -70,6 +72,7 @@ export function AppShell() {
           <nav aria-label="Secondary" className="flex gap-1">
             {[
               ...WORK,
+              { to: '/household', label: 'Household', icon: 'users' as const },
               { to: '/profile', label: 'Profile', icon: 'user' as const },
               ...(me?.isAdmin ? [{ to: '/admin', label: 'Admin', icon: 'cog' as const }] : []),
             ].map((i) => (
