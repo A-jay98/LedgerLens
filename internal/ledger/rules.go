@@ -294,6 +294,12 @@ func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uu
 	switch in.MatchType {
 	case MatchMerchant:
 		pattern, _ = NormaliseMerchant(pattern)
+		// A descriptor folded into another place matches through that place.
+		if key, err := q.PlaceAliasTarget(ctx, dbq.PlaceAliasTargetParams{HouseholdID: household, Key: pattern}); err == nil {
+			pattern = key
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return in, err
+		}
 	case MatchPrefix, MatchContains:
 		pattern = collapse(pattern)
 	case MatchRegex:

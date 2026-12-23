@@ -843,6 +843,23 @@ func (q *Queries) MarkTxnReviewedByOrder(ctx context.Context, arg MarkTxnReviewe
 	return err
 }
 
+const matchTxn = `-- name: MatchTxn :one
+SELECT txn_id FROM order_match WHERE id = $1 AND household_id = $2
+`
+
+type MatchTxnParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// The charge of a match, read without a lock: Decide takes the charge's lock before the match's.
+func (q *Queries) MatchTxn(ctx context.Context, arg MatchTxnParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, matchTxn, arg.ID, arg.HouseholdID)
+	var txn_id uuid.UUID
+	err := row.Scan(&txn_id)
+	return txn_id, err
+}
+
 const proposeMatch = `-- name: ProposeMatch :one
 INSERT INTO order_match (id, household_id, txn_id, order_id, shipment, source, status)
 VALUES ($1, $2, $3, $4, $5, $6, 'suggested')

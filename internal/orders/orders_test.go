@@ -203,3 +203,35 @@ func TestParseMoney(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderShopCutsOnlyDomains(t *testing.T) {
+	for in, want := range map[string]string{
+		"Amazon.ca": "amazon", "Amazon": "amazon", "amazon.com": "amazon",
+		"St. Lawrence Market": "stlawrencemarket", "St. X": "stx",
+	} {
+		if got := orderShop(in); got != want {
+			t.Errorf("orderShop(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAmazonExportCleansControlCharacters(t *testing.T) {
+	csv := "Order ID,Order Date,Product Name,Total Owed\n1,2026-01-01,\"Pen\x07 \n set\",1.00\n"
+	p, err := AmazonExport{}.Parse(strings.NewReader(csv))
+	if err != nil || len(p.Orders) != 1 || p.Orders[0].Items[0].Name != "Pen set" {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+func TestInScopeListsOnlyTheShipmentsItems(t *testing.T) {
+	o := Order{Items: []Item{{Name: "a", Shipment: "s1"}, {Name: "b", Shipment: "s2"}}}
+	if got := inScope(o, "s1").Items; len(got) != 1 || got[0].Name != "a" {
+		t.Fatalf("%+v", got)
+	}
+	if got := inScope(o, "").Items; len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if len(o.Items) != 2 {
+		t.Fatal("input changed")
+	}
+}

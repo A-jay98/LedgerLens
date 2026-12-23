@@ -113,6 +113,10 @@ RETURNING id;
 -- name: DeleteSuggestedMatches :execrows
 DELETE FROM order_match WHERE household_id = @household_id AND status = 'suggested' AND id = ANY(@ids::uuid[]);
 
+-- name: MatchTxn :one
+-- The charge of a match, read without a lock: Decide takes the charge's lock before the match's.
+SELECT txn_id FROM order_match WHERE id = $1 AND household_id = $2;
+
 -- name: LockMatch :one
 SELECT id, txn_id, order_id, shipment, source, status FROM order_match WHERE id = $1 AND household_id = $2 FOR UPDATE;
 

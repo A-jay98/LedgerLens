@@ -29,7 +29,12 @@ func shopKey(s string) string {
 // orderShop is the part of an order's merchant that a card descriptor carries:
 // "Amazon.ca" is "amazon".
 func orderShop(merchant string) string {
-	name, _, _ := strings.Cut(strings.TrimSpace(merchant), ".")
+	merchant = strings.TrimSpace(merchant)
+	name := merchant
+	// Only a domain-like name ("Amazon.ca") is cut at the dot; "St. Lawrence Market" is not.
+	if !strings.ContainsAny(merchant, " \t") {
+		name, _, _ = strings.Cut(merchant, ".")
+	}
 	if k := shopKey(name); k != "" {
 		return k
 	}

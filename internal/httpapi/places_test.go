@@ -90,6 +90,7 @@ func TestNamePlaceValidationAndScoping(t *testing.T) {
 	for _, body := range []string{
 		`{"name":""}`, `{"name":"   "}`, fmt.Sprintf(`{"name":"%s"}`, strings.Repeat("x", 81)),
 		fmt.Sprintf(`{"name":"Ok","categoryId":"%s"}`, uuid.New()), `{"name":"Ok","extra":1}`,
+		`{"name":"Bad\u0007name"}`,
 	} {
 		e.name(t, m, body, 400)
 	}
@@ -279,5 +280,24 @@ func TestMergingPlacesKeepsWhatTheUserDecidedAboutASeries(t *testing.T) {
 	}
 	if err := e.a.pool.QueryRow(t.Context(), `SELECT status FROM recurring_series WHERE household_id = $1 AND merchant_id = $2`, e.hh, b).Scan(&status); err != nil || status != "dismissed" {
 		t.Fatalf("the next pipeline run must keep it dismissed: %q %v", status, err)
+	}
+}
+
+func TestRuleOnAFoldedDescriptorFollowsTheKeptPlace(t *testing.T) {
+	e := newTxnEnv(t)
+	coffee := e.cat("food.coffee")
+	a := e.txn(t, e.hh, e.card, "2026-03-03", -1000, "JOES COFFEE #12 TORONTO ON")
+	b := e.txn(t, e.hh, e.card, "2026-03-09", -1500, "SQ *JOES DOWNTOWN")
+	ma, mb := e.merchantOf(t, a), e.merchantOf(t, b)
+	e.name(t, ma, `{"name":"Joe's Coffee"}`, 200)
+	e.name(t, mb, `{"name":"Joe's Coffee"}`, 200)
+	var folded string
+	if err := e.a.pool.QueryRow(t.Context(), `SELECT key FROM merchant_alias WHERE merchant_id = $1`, ma).Scan(&folded); err != nil {
+		t.Fatal(err)
+	}
+	e.do(t, "POST", "/api/rules", fmt.Sprintf(`{"matchType":"merchant","pattern":%q,"categoryId":"%s"}`, folded, coffee), 201, nil)
+	var pat string
+	if err := e.a.pool.QueryRow(t.Context(), `SELECT r.pattern FROM rule r WHERE r.household_id = $1 AND r.match_type = 'merchant' AND r.pattern = (SELECT key FROM merchant WHERE id = $2)`, e.hh, ma).Scan(&pat); err != nil {
+		t.Fatalf("rule not on the kept key: %v", err)
 	}
 }
