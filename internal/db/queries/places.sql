@@ -100,6 +100,11 @@ DELETE FROM rule WHERE household_id = @household_id AND match_type = 'merchant' 
 -- name: PlaceAliases :many
 SELECT key, merchant_id FROM merchant_alias WHERE household_id = $1 AND key = ANY(@keys::text[]);
 
+-- name: PlaceAliasTarget :one
+-- The key of the merchant a folded descriptor now belongs to.
+SELECT m.key FROM merchant_alias a JOIN merchant m ON m.id = a.merchant_id
+WHERE a.household_id = $1 AND a.key = $2;
+
 -- name: PlaceHouseholdLock :exec
 -- Serialises naming and merging with an import's merchant upsert (same key as inSetupTx "place").
 SELECT pg_advisory_xact_lock(hashtextextended('place:' || sqlc.arg(household_id)::uuid::text, 0));

@@ -63,6 +63,19 @@ func (s *Service) Decide(ctx context.Context, id uuid.UUID, status string, apply
 			return err
 		}
 		q := dbq.New(tx)
+		// Lock order is charge, then match, as in the ledger's paths that
+		// release matches; the other way round can deadlock with them.
+		t, err := q.MatchTxn(ctx, dbq.MatchTxnParams{ID: id, HouseholdID: household})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound()
+		} else if err != nil {
+			return err
+		}
+		if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound() // the charge went (an import was discarded) since the read
+		} else if err != nil {
+			return err
+		}
 		m, err := q.LockMatch(ctx, dbq.LockMatchParams{ID: id, HouseholdID: household})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.NotFound()
