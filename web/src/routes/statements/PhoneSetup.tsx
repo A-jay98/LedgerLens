@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import {
   type DeviceToken,
+  isMcpToken,
   useCreateDeviceToken,
   useDeviceTokens,
   useRevokeDeviceToken,
@@ -16,7 +17,8 @@ const sentence = (iso: string) =>
 
 /** "Upload from your phone": the phones that may upload, and how to add one. */
 export function PhoneSetup() {
-  const tokens = useDeviceTokens()
+  const all = useDeviceTokens()
+  const tokens = { ...all, data: all.data?.filter((t) => !isMcpToken(t)) }
   const revoke = useRevokeDeviceToken()
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)

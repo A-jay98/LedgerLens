@@ -107,6 +107,28 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/mcp/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the MCP endpoint (Claude Desktop and Claude Code access) is switched on
+         * @description The endpoint itself, `/api/mcp`, speaks MCP over streamable HTTP and is not
+         *     described here. It takes device tokens with the `mcp:read` or `mcp:write`
+         *     scope only, and answers 404 while the `flag.mcp` setting is off.
+         */
+        get: operations["getMcpStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/device-tokens": {
         parameters: {
             query?: never;
@@ -1339,7 +1361,7 @@ export interface components {
             activeSessions: number;
         };
         /** @enum {string} */
-        DeviceTokenScope: "capture";
+        DeviceTokenScope: "capture" | "mcp:read" | "mcp:write";
         DeviceToken: {
             /** Format: uuid */
             id: string;
@@ -2553,6 +2575,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMcpStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                    };
                 };
             };
             default: components["responses"]["Problem"];

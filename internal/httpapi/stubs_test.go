@@ -28,6 +28,14 @@ func TestDeviceTokenOnlyReachesTokenRoutes(t *testing.T) {
 	device := &identity.Principal{Status: identity.StatusActive, HouseholdID: hh, Scopes: []string{identity.ScopeCapture}, IsAdmin: true, AdminFresh: true}
 	emptyDevice := &identity.Principal{Status: identity.StatusActive, HouseholdID: hh, Scopes: []string{}}
 	admin := &identity.Principal{Status: identity.StatusActive, HouseholdID: hh, IsAdmin: true, AdminFresh: true}
+	for _, scope := range []string{identity.ScopeMCPRead, identity.ScopeMCPWrite} {
+		mcpDevice := &identity.Principal{Status: identity.StatusActive, HouseholdID: hh, Scopes: []string{scope}, IsAdmin: true, AdminFresh: true}
+		for id, rs := range roles {
+			if !slices.Contains(rs, RolePublic) && identity.Allow(mcpDevice, rs) == nil {
+				t.Errorf("%s %v: a device token with %s reached a REST route", id, rs, scope)
+			}
+		}
+	}
 	tokenOps := 0
 	for id, rs := range roles {
 		wantDevice := slices.Contains(rs, RolePublic) || slices.Contains(rs, identity.RoleTokenCapture)

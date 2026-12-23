@@ -39,6 +39,8 @@ type Deps struct {
 	Links      *links.Service
 	Orders     *orders.Service
 	Categorise *categorise.Service
+	// MCP reports whether the MCP endpoint is switched on.
+	MCP interface{ Enabled() bool }
 	// Checks are probed by /api/health, keyed by the name reported to the client.
 	Checks map[string]Pinger
 }
@@ -56,6 +58,7 @@ type Server struct {
 	links      *links.Service
 	orders     *orders.Service
 	categorise *categorise.Service
+	mcp        interface{ Enabled() bool }
 	checks     map[string]Pinger
 	now        func() time.Time
 
@@ -71,7 +74,7 @@ func NewServer(d Deps) *Server {
 	return &Server{
 		identity: d.Identity, admin: d.Admin, checks: d.Checks, now: time.Now,
 		ledger: d.Ledger, imports: d.Imports, llm: d.LLM, insights: d.Insights,
-		recurring: d.Recurring, links: d.Links, orders: d.Orders, categorise: d.Categorise,
+		recurring: d.Recurring, links: d.Links, orders: d.Orders, categorise: d.Categorise, mcp: d.MCP,
 	}
 }
 

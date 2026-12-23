@@ -31,3 +31,29 @@ export function useRevokeDeviceToken() {
     onSuccess: () => invalidate(qc, K.deviceTokens),
   })
 }
+
+/** Tokens for Claude Desktop and Claude Code carry an MCP scope. */
+export const isMcpToken = (t: DeviceToken) => t.scopes.some((s) => s.startsWith('mcp:'))
+
+/** Mints a token for Claude: read only, or read plus proposing changes. */
+export function useCreateMcpToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ name, write }: { name: string; write: boolean }) =>
+      must(
+        await api.POST('/me/device-tokens', {
+          body: { name, scopes: write ? ['mcp:read', 'mcp:write'] : ['mcp:read'] },
+        }),
+      ),
+    onSuccess: () => invalidate(qc, K.deviceTokens),
+  })
+}
+
+/** Whether an admin has switched the MCP endpoint on. */
+export function useMcpStatus() {
+  return useQuery({
+    queryKey: ['mcp-status'],
+    queryFn: async () => must(await api.GET('/mcp/status')),
+    staleTime: 30_000,
+  })
+}

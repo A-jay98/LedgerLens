@@ -3,6 +3,7 @@
 //	ledgerlens serve     run the HTTP API and web app
 //	ledgerlens migrate   apply pending database migrations
 //	ledgerlens settings  list or reset runtime settings without signing in
+//	ledgerlens mcp       bridge stdio to a server's MCP endpoint (Claude Desktop, Claude Code)
 //	ledgerlens version   print the build
 package main
 
@@ -30,6 +31,9 @@ commands:
   settings  break-glass: "settings list" shows changed settings,
             "settings reset <key>" restores a default
             (docker compose exec ledgerlens ledgerlens settings …)
+  mcp       connect an MCP client that speaks stdio (Claude Desktop, Claude Code)
+            to a LedgerLens server: ledgerlens mcp --url https://<host>/api/mcp
+            --token-file <file>  (or the token in $LEDGERLENS_TOKEN)
   version   print the build
 `
 
@@ -74,6 +78,8 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		fmt.Fprint(os.Stderr, usage)
 		return errors.New("usage: ledgerlens settings list | reset <key>")
+	case "mcp":
+		return runMCP(ctx, args[1:])
 	case "version":
 		bi := buildinfo.Get()
 		_, err := fmt.Fprintf(stdout, "ledgerlens %s (%s, built %s)\n", bi.Version, bi.Commit, bi.BuiltAt)

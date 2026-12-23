@@ -43,6 +43,10 @@ type Options struct {
 	Session func(http.Handler) http.Handler
 	// Authorizer enforces x-roles. Default: PublicOnly.
 	Authorizer Authorizer
+	// MCP serves the MCP endpoint at /api/mcp. It is outside the OpenAPI
+	// contract (MCP is its own protocol) and does its own authorization: device
+	// tokens with an MCP scope only. Nil: not served.
+	MCP http.Handler
 	// SPA is the built web app served for every non-API path; nil: API only.
 	SPA fs.FS
 }
@@ -126,6 +130,9 @@ func NewHandler(si StrictServerInterface, opts Options) (http.Handler, error) {
 		sameOrigin(opts.PublicURL),
 		limitBody,
 	)
+	if opts.MCP != nil {
+		r.Handle(ServerUrlApi+"/mcp", opts.MCP)
+	}
 	r.Group(func(api chi.Router) {
 		// Authorization runs before body validation, so an anonymous caller
 		// learns nothing about request shapes.

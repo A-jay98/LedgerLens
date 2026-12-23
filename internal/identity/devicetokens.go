@@ -20,10 +20,15 @@ import (
 const (
 	// ScopeCapture lets the iOS Shortcut post a captured transaction (M2).
 	ScopeCapture = "capture"
+	// ScopeMCPRead lets an MCP client (Claude Desktop, Claude Code) read the
+	// household's spending through the MCP server.
+	ScopeMCPRead = "mcp:read"
+	// ScopeMCPWrite lets an MCP client categorise, make rules and propose order matches.
+	ScopeMCPWrite = "mcp:write"
 )
 
 // TokenScopes lists every scope a token may carry.
-var TokenScopes = []string{ScopeCapture}
+var TokenScopes = []string{ScopeCapture, ScopeMCPRead, ScopeMCPWrite}
 
 // DeviceTokenPrefix marks device tokens, so a leaked one is recognisable.
 const DeviceTokenPrefix = "llt_"
