@@ -52,6 +52,60 @@ func (q *Queries) CreateDetachedPerson(ctx context.Context, arg CreateDetachedPe
 	return i, err
 }
 
+const deleteHouseholdPerson = `-- name: DeleteHouseholdPerson :execrows
+DELETE FROM person WHERE id = $1::uuid AND household_id = $2::uuid AND user_id IS NULL
+`
+
+type DeleteHouseholdPersonParams struct {
+	ID        uuid.UUID
+	Household uuid.UUID
+}
+
+func (q *Queries) DeleteHouseholdPerson(ctx context.Context, arg DeleteHouseholdPersonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteHouseholdPerson, arg.ID, arg.Household)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dropCollidingHolders = `-- name: DropCollidingHolders :many
+DELETE FROM account_holder s
+WHERE s.person_id = $1::uuid
+  AND EXISTS (SELECT 1 FROM account_holder t WHERE t.account_id = s.account_id AND t.person_id = $2::uuid)
+RETURNING s.account_id, s.role
+`
+
+type DropCollidingHoldersParams struct {
+	Source uuid.UUID
+	Target uuid.UUID
+}
+
+type DropCollidingHoldersRow struct {
+	AccountID uuid.UUID
+	Role      string
+}
+
+func (q *Queries) DropCollidingHolders(ctx context.Context, arg DropCollidingHoldersParams) ([]DropCollidingHoldersRow, error) {
+	rows, err := q.db.Query(ctx, dropCollidingHolders, arg.Source, arg.Target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DropCollidingHoldersRow
+	for rows.Next() {
+		var i DropCollidingHoldersRow
+		if err := rows.Scan(&i.AccountID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const householdPersonNameTaken = `-- name: HouseholdPersonNameTaken :one
 SELECT EXISTS (
     SELECT 1 FROM person
@@ -73,16 +127,23 @@ func (q *Queries) HouseholdPersonNameTaken(ctx context.Context, arg HouseholdPer
 }
 
 const listHouseholdPersons = `-- name: ListHouseholdPersons :many
-SELECT id, display_name, (user_id IS NOT NULL)::boolean AS has_login
-FROM person
-WHERE household_id = $1
-ORDER BY created_at, id
+SELECT p.id, p.display_name, (p.user_id IS NOT NULL)::boolean AS has_login,
+       (SELECT count(*) FROM account_holder h WHERE h.person_id = p.id)::int AS accounts,
+       ((SELECT count(*) FROM txn t WHERE t.person_id = p.id)
+        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions,
+       (SELECT count(*) FROM rule r WHERE r.set_person_id = p.id)::int AS rules
+FROM person p
+WHERE p.household_id = $1
+ORDER BY p.created_at, p.id
 `
 
 type ListHouseholdPersonsRow struct {
-	ID          uuid.UUID
-	DisplayName string
-	HasLogin    bool
+	ID           uuid.UUID
+	DisplayName  string
+	HasLogin     bool
+	Accounts     int32
+	Transactions int32
+	Rules        int32
 }
 
 func (q *Queries) ListHouseholdPersons(ctx context.Context, householdID uuid.UUID) ([]ListHouseholdPersonsRow, error) {
@@ -94,7 +155,14 @@ func (q *Queries) ListHouseholdPersons(ctx context.Context, householdID uuid.UUI
 	var items []ListHouseholdPersonsRow
 	for rows.Next() {
 		var i ListHouseholdPersonsRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.HasLogin); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.HasLogin,
+			&i.Accounts,
+			&i.Transactions,
+			&i.Rules,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -103,6 +171,132 @@ func (q *Queries) ListHouseholdPersons(ctx context.Context, householdID uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockHouseholdPerson = `-- name: LockHouseholdPerson :one
+SELECT id, user_id FROM person WHERE id = $1::uuid AND household_id = $2::uuid FOR UPDATE
+`
+
+type LockHouseholdPersonParams struct {
+	ID        uuid.UUID
+	Household uuid.UUID
+}
+
+type LockHouseholdPersonRow struct {
+	ID     uuid.UUID
+	UserID *uuid.UUID
+}
+
+func (q *Queries) LockHouseholdPerson(ctx context.Context, arg LockHouseholdPersonParams) (LockHouseholdPersonRow, error) {
+	row := q.db.QueryRow(ctx, lockHouseholdPerson, arg.ID, arg.Household)
+	var i LockHouseholdPersonRow
+	err := row.Scan(&i.ID, &i.UserID)
+	return i, err
+}
+
+const mergeCollidingHolders = `-- name: MergeCollidingHolders :exec
+UPDATE account_holder t
+SET card_last4 = CASE WHEN t.card_last4 = '' THEN s.card_last4 ELSE t.card_last4 END,
+    statement_name = CASE WHEN t.statement_name = '' THEN s.statement_name ELSE t.statement_name END
+FROM account_holder s
+WHERE s.person_id = $1::uuid AND t.person_id = $2::uuid AND s.account_id = t.account_id
+`
+
+type MergeCollidingHoldersParams struct {
+	Source uuid.UUID
+	Target uuid.UUID
+}
+
+// Reassigning a person's holdings. Where the target already holds an account the
+// source's row goes (promoting the target when the source was primary), the rest move.
+func (q *Queries) MergeCollidingHolders(ctx context.Context, arg MergeCollidingHoldersParams) error {
+	_, err := q.db.Exec(ctx, mergeCollidingHolders, arg.Source, arg.Target)
+	return err
+}
+
+const moveHolders = `-- name: MoveHolders :exec
+UPDATE account_holder SET person_id = $1::uuid WHERE person_id = $2::uuid
+`
+
+type MoveHoldersParams struct {
+	Target uuid.UUID
+	Source uuid.UUID
+}
+
+func (q *Queries) MoveHolders(ctx context.Context, arg MoveHoldersParams) error {
+	_, err := q.db.Exec(ctx, moveHolders, arg.Target, arg.Source)
+	return err
+}
+
+const moveRulePerson = `-- name: MoveRulePerson :exec
+UPDATE rule SET set_person_id = $1::uuid WHERE set_person_id = $2::uuid
+`
+
+type MoveRulePersonParams struct {
+	Target uuid.UUID
+	Source uuid.UUID
+}
+
+func (q *Queries) MoveRulePerson(ctx context.Context, arg MoveRulePersonParams) error {
+	_, err := q.db.Exec(ctx, moveRulePerson, arg.Target, arg.Source)
+	return err
+}
+
+const moveSplitPerson = `-- name: MoveSplitPerson :exec
+UPDATE txn_split SET person_id = $1::uuid WHERE person_id = $2::uuid
+`
+
+type MoveSplitPersonParams struct {
+	Target uuid.UUID
+	Source uuid.UUID
+}
+
+func (q *Queries) MoveSplitPerson(ctx context.Context, arg MoveSplitPersonParams) error {
+	_, err := q.db.Exec(ctx, moveSplitPerson, arg.Target, arg.Source)
+	return err
+}
+
+const moveTxnPerson = `-- name: MoveTxnPerson :exec
+UPDATE txn SET person_id = $1::uuid, updated_at = now() WHERE person_id = $2::uuid
+`
+
+type MoveTxnPersonParams struct {
+	Target uuid.UUID
+	Source uuid.UUID
+}
+
+func (q *Queries) MoveTxnPerson(ctx context.Context, arg MoveTxnPersonParams) error {
+	_, err := q.db.Exec(ctx, moveTxnPerson, arg.Target, arg.Source)
+	return err
+}
+
+const personInUse = `-- name: PersonInUse :one
+SELECT (EXISTS (SELECT 1 FROM account_holder h WHERE h.person_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM txn t WHERE t.person_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM txn_split sp WHERE sp.person_id = $1::uuid)
+    OR EXISTS (SELECT 1 FROM rule r WHERE r.set_person_id = $1::uuid))::boolean AS in_use
+`
+
+func (q *Queries) PersonInUse(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, personInUse, id)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
+const promoteHolderToPrimary = `-- name: PromoteHolderToPrimary :exec
+UPDATE account_holder SET role = 'primary'
+WHERE person_id = $1::uuid AND account_id = ANY($2::uuid[])
+`
+
+type PromoteHolderToPrimaryParams struct {
+	Target   uuid.UUID
+	Accounts []uuid.UUID
+}
+
+func (q *Queries) PromoteHolderToPrimary(ctx context.Context, arg PromoteHolderToPrimaryParams) error {
+	_, err := q.db.Exec(ctx, promoteHolderToPrimary, arg.Target, arg.Accounts)
+	return err
 }
 
 const renameHouseholdPerson = `-- name: RenameHouseholdPerson :one

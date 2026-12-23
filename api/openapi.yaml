@@ -332,9 +332,32 @@ paths:
               properties:
                 role:
                   $ref: "#/components/schemas/HouseholdRole"
+                personId:
+                  type: string
+                  format: uuid
+                  description: Link the login to this existing person of the household (one with no login yet). Omit to create a new person.
       responses:
         "200":
           description: The household with its new member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: adminRemoveMember
+      tags: [admin]
+      x-roles: [admin]
+      summary: Remove a user from the household
+      description: |
+        The person stays with its accounts and spending but loses the login, and the user's sessions and
+        device tokens are revoked. Answers 409 `last_owner` for the only owner and `cannot_remove_self`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The household without the member.
           content:
             application/json:
               schema:
@@ -614,6 +637,22 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /persons/{id}:
+    delete:
+      operationId: deletePerson
+      tags: [household]
+      x-roles: [user]
+      summary: "Delete a person without a login"
+      description: |
+        A person who holds accounts or has spending needs `reassignTo`; it all moves to that person in one
+        transaction. Answers 409 `person_has_login` (remove the login first) and `person_in_use`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: reassignTo, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Deleted."
+        default:
+          $ref: "#/components/responses/Problem"
     patch:
       operationId: updatePerson
       tags: [household]
@@ -1917,11 +1956,14 @@ components:
           example: not_found
     Person:
       type: object
-      required: [id, displayName, hasLogin]
+      required: [id, displayName, hasLogin, accounts, transactions, rules]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
         hasLogin: { type: boolean }
+        accounts: { type: integer, description: Accounts the person holds. }
+        transactions: { type: integer, description: Transactions and split parts attributed to the person. }
+        rules: { type: integer, description: Rules that set this person. }
     PersonWrite:
       type: object
       additionalProperties: false

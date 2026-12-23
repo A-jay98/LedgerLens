@@ -406,3 +406,44 @@ func TestMCPHardening(t *testing.T) {
 		t.Fatalf("%d %v", total, err)
 	}
 }
+
+// A member removed from the household loses their MCP token at once, and a
+// token minted for one household never works in another.
+func TestMCPTokenStopsWhenTheMemberIsRemoved(t *testing.T) {
+	e := newMCPEnv(t)
+	e.flag(t, true)
+	adminJar := e.a.jar
+
+	// The partner signs in elsewhere, is added by the admin, and mints an MCP token.
+	e.a.jar = map[string]string{}
+	e.a.idp.id = partnerID
+	e.a.signIn(t, "/")
+	var partnerUser string
+	e.a.jar = adminJar
+	var users struct{ Users []AdminUser }
+	e.do(t, "GET", "/api/admin/users", "", 200, &users)
+	for _, u := range users.Users {
+		if u.DisplayName == "Partner" {
+			partnerUser = u.Id.String()
+		}
+	}
+	if partnerUser == "" {
+		t.Fatalf("partner not found: %+v", users)
+	}
+	e.do(t, "POST", "/api/admin/users/"+partnerUser+"/household", `{"role":"member"}`, 200, nil)
+	partnerJar := map[string]string{}
+	e.a.jar = partnerJar
+	e.a.idp.id = partnerID
+	e.a.signIn(t, "/")
+	secret, _ := e.token(t, "mcp:read", "mcp:write")
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	if rec := e.rpc(t, secret, list); rec.Code != 200 {
+		t.Fatalf("member's token before removal: %d %s", rec.Code, rec.Body)
+	}
+
+	e.a.jar = adminJar
+	e.do(t, "DELETE", "/api/admin/users/"+partnerUser+"/household", "", 200, nil)
+	if rec := e.rpc(t, secret, list); rec.Code != 401 {
+		t.Fatalf("removed member's token still works: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -41,6 +41,17 @@ func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countHouseholdOwners = `-- name: CountHouseholdOwners :one
+SELECT count(*) FROM membership WHERE household_id = $1 AND role = 'owner'
+`
+
+func (q *Queries) CountHouseholdOwners(ctx context.Context, householdID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countHouseholdOwners, householdID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countHouseholds = `-- name: CountHouseholds :one
 SELECT count(*) FROM household
 `
@@ -282,6 +293,23 @@ func (q *Queries) DeleteCeremoniesBefore(ctx context.Context, expiresAt time.Tim
 	return err
 }
 
+const deleteMembership = `-- name: DeleteMembership :execrows
+DELETE FROM membership WHERE user_id = $1 AND household_id = $2
+`
+
+type DeleteMembershipParams struct {
+	UserID      uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+func (q *Queries) DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMembership, arg.UserID, arg.HouseholdID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSessionsBefore = `-- name: DeleteSessionsBefore :execrows
 DELETE FROM session
 WHERE id IN (
@@ -304,6 +332,15 @@ func (q *Queries) DeleteSessionsBefore(ctx context.Context, arg DeleteSessionsBe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const detachPersonOfUser = `-- name: DetachPersonOfUser :exec
+UPDATE person SET user_id = NULL WHERE user_id = $1
+`
+
+func (q *Queries) DetachPersonOfUser(ctx context.Context, userID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, detachPersonOfUser, userID)
+	return err
 }
 
 const firstHousehold = `-- name: FirstHousehold :one
@@ -505,6 +542,20 @@ func (q *Queries) GetUserByLink(ctx context.Context, arg GetUserByLinkParams) (A
 	return i, err
 }
 
+const linkPersonToUser = `-- name: LinkPersonToUser :exec
+UPDATE person SET user_id = $2 WHERE id = $1 AND user_id IS NULL
+`
+
+type LinkPersonToUserParams struct {
+	ID     uuid.UUID
+	UserID *uuid.UUID
+}
+
+func (q *Queries) LinkPersonToUser(ctx context.Context, arg LinkPersonToUserParams) error {
+	_, err := q.db.Exec(ctx, linkPersonToUser, arg.ID, arg.UserID)
+	return err
+}
+
 const listDeviceTokens = `-- name: ListDeviceTokens :many
 SELECT id, user_id, household_id, name, token_hash, scopes, created_at, last_used_at, revoked_at FROM device_token WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at, id
 `
@@ -644,6 +695,15 @@ func (q *Queries) ListUsers(ctx context.Context) ([]AppUser, error) {
 	return items, nil
 }
 
+const lockHouseholdForMembers = `-- name: LockHouseholdForMembers :exec
+SELECT id FROM household WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockHouseholdForMembers(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockHouseholdForMembers, id)
+	return err
+}
+
 const lockHouseholds = `-- name: LockHouseholds :exec
 SELECT pg_advisory_xact_lock(hashtext('ledgerlens.household'))
 `
@@ -651,6 +711,23 @@ SELECT pg_advisory_xact_lock(hashtext('ledgerlens.household'))
 func (q *Queries) LockHouseholds(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockHouseholds)
 	return err
+}
+
+const lockPersonForLink = `-- name: LockPersonForLink :one
+SELECT id, household_id, user_id FROM person WHERE id = $1 FOR UPDATE
+`
+
+type LockPersonForLinkRow struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	UserID      *uuid.UUID
+}
+
+func (q *Queries) LockPersonForLink(ctx context.Context, id uuid.UUID) (LockPersonForLinkRow, error) {
+	row := q.db.QueryRow(ctx, lockPersonForLink, id)
+	var i LockPersonForLinkRow
+	err := row.Scan(&i.ID, &i.HouseholdID, &i.UserID)
+	return i, err
 }
 
 const recordLogin = `-- name: RecordLogin :exec

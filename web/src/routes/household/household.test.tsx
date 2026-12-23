@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Rule } from '../../api/hooks/rules'
-import { ids } from '../../test/fixtures'
+import { ids, PERSONS } from '../../test/fixtures'
 import { type MockRequest, mockApi, renderWithProviders } from '../../test/mockApi'
 import { Household } from '../Household'
 
@@ -121,6 +121,32 @@ it('People: adds a person; a server error stays in the sheet', async () => {
   expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
     'Someone with that name exists',
   )
+})
+
+it('People: deleting someone in use asks who takes over', async () => {
+  const shiva = {
+    id: ids.rent,
+    displayName: 'Shiva',
+    hasLogin: false,
+    accounts: 1,
+    transactions: 4,
+  }
+  const calls = mockApi({
+    'GET /api/persons': { persons: [...PERSONS, shiva] },
+    [`DELETE /api/persons/${shiva.id}`]: new Response(null, { status: 204 }),
+  })
+  open('people')
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete Shiva' }))
+  expect(screen.queryByRole('button', { name: 'Delete Sam Rivera' })).toBeNull() // has a login
+  const submit = within(dialog()).getByRole('button', { name: 'Delete Shiva' })
+  expect(submit).toBeDisabled()
+  await userEvent.selectOptions(within(dialog()).getByLabelText('Move everything to'), ids.personA)
+  await userEvent.click(submit)
+  await waitFor(() => {
+    const del = calls.find((c) => c.method === 'DELETE')
+    expect(del?.path).toBe(`/api/persons/${shiva.id}`)
+    expect(del?.query.get('reassignTo')).toBe(ids.personA)
+  })
 })
 
 it('Categories: a sub-category sends no kind of its own or colour', async () => {
