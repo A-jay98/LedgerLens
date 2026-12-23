@@ -1,17 +1,24 @@
 import { useState } from 'react'
-import { useCreatePerson, usePersons, useUpdatePerson } from '../../api/hooks/household'
+import {
+  type Person,
+  useCreatePerson,
+  useDeletePerson,
+  usePersons,
+  useUpdatePerson,
+} from '../../api/hooks/household'
 import { Chip } from '../../components/Chip'
 import { Icon } from '../../components/Icon'
 import { PersonAvatar } from '../../components/PersonAvatar'
 import { Sheet } from '../../components/Sheet'
 import { btn, btnPrimary, ErrorLine, Loading } from '../../components/ui'
-import { control, Field } from './fields'
+import { control, Field, Select } from './fields'
 
 type Editing = { id?: string; name: string } | null
 
 export function People() {
   const persons = usePersons()
   const [editing, setEditing] = useState<Editing>(null)
+  const [deleting, setDeleting] = useState<Person | null>(null)
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
@@ -44,6 +51,16 @@ export function People() {
             >
               Rename
             </button>
+            {!p.hasLogin && (
+              <button
+                type="button"
+                className={btn}
+                aria-label={`Delete ${p.displayName}`}
+                onClick={() => setDeleting(p)}
+              >
+                Delete
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -56,7 +73,84 @@ export function People() {
           <PersonForm key={editing.id ?? 'new'} initial={editing} onDone={() => setEditing(null)} />
         )}
       </Sheet>
+      <Sheet
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={deleting ? `Delete ${deleting.displayName}` : ''}
+      >
+        {deleting && (
+          <DeleteForm
+            key={deleting.id}
+            person={deleting}
+            others={persons.data?.filter((p) => p.id !== deleting.id) ?? []}
+            onDone={() => setDeleting(null)}
+          />
+        )}
+      </Sheet>
     </section>
+  )
+}
+
+/** Delete a person without a login; whatever they hold moves to the person chosen here. */
+function DeleteForm({
+  person,
+  others,
+  onDone,
+}: {
+  person: Person
+  others: Person[]
+  onDone: () => void
+}) {
+  const del = useDeletePerson()
+  const inUse = person.accounts > 0 || person.transactions > 0 || person.rules > 0
+  const [target, setTarget] = useState('')
+  const ready = !inUse || target !== ''
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        del.mutate({ id: person.id, reassignTo: inUse ? target : undefined }, { onSuccess: onDone })
+      }}
+    >
+      {inUse ? (
+        <>
+          <p className="text-sm text-ink-muted">
+            {person.displayName} holds {person.accounts}{' '}
+            {person.accounts === 1 ? 'account' : 'accounts'} and has {person.transactions}{' '}
+            {person.transactions === 1 ? 'transaction' : 'transactions'}, and is named by{' '}
+            {person.rules} {person.rules === 1 ? 'rule' : 'rules'}. Choose who takes them over. This
+            can't be undone.
+          </p>
+          <Field label="Move everything to">
+            {(id) => (
+              <Select
+                id={id}
+                value={target}
+                onChange={setTarget}
+                options={[
+                  { value: '', label: 'Choose a person' },
+                  ...others.map((o) => ({ value: o.id, label: o.displayName })),
+                ]}
+              />
+            )}
+          </Field>
+        </>
+      ) : (
+        <p className="text-sm text-ink-muted">
+          {person.displayName} has no accounts or spending. This can't be undone.
+        </p>
+      )}
+      <ErrorLine error={del.error} />
+      <div className="flex gap-2">
+        <button type="submit" className={btnPrimary} disabled={!ready || del.isPending}>
+          Delete {person.displayName}
+        </button>
+        <button type="button" className={btn} onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
   )
 }
 

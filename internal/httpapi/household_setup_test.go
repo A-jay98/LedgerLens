@@ -247,6 +247,84 @@ func TestPersons(t *testing.T) {
 	e.do(t, "POST", "/api/persons", `{"displayName":"Stranger"}`, 201, nil)
 }
 
+func TestDeletePerson(t *testing.T) {
+	e := newSetupEnv(t)
+	ctx := t.Context()
+	var shiva, sam Person
+	e.do(t, "POST", "/api/persons", `{"displayName":"Shiva"}`, 201, &shiva)
+	e.do(t, "POST", "/api/persons", `{"displayName":"Sam"}`, 201, &sam)
+
+	// Someone with nothing attached just goes.
+	e.do(t, "DELETE", "/api/persons/"+sam.Id.String(), "", 204, nil)
+	e.problem(t, "DELETE", "/api/persons/"+sam.Id.String(), "", 404, "not_found")
+	e.problem(t, "DELETE", "/api/persons/"+e.other.person.String(), "", 404, "not_found")
+	// A person with a login can't be deleted.
+	e.problem(t, "DELETE", "/api/persons/"+e.me.String(), "", 409, "person_has_login")
+
+	// Shiva is primary of one account and joint on another that Alex also holds; she has spending, a split and a rule.
+	var solo, joint Account
+	e.do(t, "POST", "/api/accounts", accountBody("Solo", "chequing", holder(shiva.Id, "primary")), 201, &solo)
+	e.do(t, "POST", "/api/accounts", accountBody("Joint", "credit", holder(e.me, "primary"), holder(shiva.Id, "joint")), 201, &joint)
+	var both Account
+	e.do(t, "POST", "/api/accounts", accountBody("Both", "credit", holder(shiva.Id, "primary"), holder(e.me, "joint")), 201, &both)
+	if _, err := e.a.pool.Exec(ctx, `UPDATE account_holder SET card_last4 = '4242', statement_name = 'SHIVA' WHERE account_id = $1 AND person_id = $2`, joint.Id, shiva.Id); err != nil {
+		t.Fatal(err)
+	}
+	tx := insertTxn(t, e, solo.Id, "COFFEE", -500, nil)
+	if _, err := e.a.pool.Exec(ctx, `UPDATE txn SET person_id = $2 WHERE id = $1`, tx, shiva.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.a.pool.Exec(ctx, `INSERT INTO txn_split (id, txn_id, amount_cents, person_id, source) VALUES ($1, $2, -500, $3, 'user')`, uuid.New(), tx, shiva.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.a.pool.Exec(ctx, `INSERT INTO rule (id, household_id, source, priority, match_type, pattern, set_person_id)
+		VALUES ($1, $2, 'user', 100, 'contains', 'SHIVA', $3)`, uuid.New(), e.hh, shiva.Id); err != nil {
+		t.Fatal(err)
+	}
+	var list struct{ Persons []Person }
+	e.do(t, "GET", "/api/persons", "", 200, &list)
+	for _, p := range list.Persons {
+		if p.Id == shiva.Id && (p.Accounts != 3 || p.Transactions != 2 || p.Rules != 1) {
+			t.Fatalf("usage = %+v", p)
+		}
+	}
+
+	// In use: needs a successor, who must be in the household and someone else.
+	e.problem(t, "DELETE", "/api/persons/"+shiva.Id.String(), "", 409, "person_in_use")
+	e.problem(t, "DELETE", "/api/persons/"+shiva.Id.String()+"?reassignTo="+shiva.Id.String(), "", 400, "invalid_value")
+	e.problem(t, "DELETE", "/api/persons/"+shiva.Id.String()+"?reassignTo="+e.other.person.String(), "", 400, "invalid_value")
+	var n int
+	_ = e.a.pool.QueryRow(ctx, `SELECT count(*) FROM person WHERE id = $1`, shiva.Id).Scan(&n)
+	if n != 1 {
+		t.Fatal("a refused delete removed the person")
+	}
+
+	e.do(t, "DELETE", "/api/persons/"+shiva.Id.String()+"?reassignTo="+e.me.String(), "", 204, nil)
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := e.a.pool.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if count(`SELECT count(*) FROM person WHERE id = $1`, shiva.Id) != 0 {
+		t.Fatal("person still exists")
+	}
+	if count(`SELECT count(*) FROM txn WHERE person_id = $1`, e.me) != 1 || count(`SELECT count(*) FROM txn_split WHERE person_id = $1`, e.me) != 1 || count(`SELECT count(*) FROM rule WHERE set_person_id = $1`, e.me) != 1 {
+		t.Fatal("spending or rule not reassigned")
+	}
+	if count(`SELECT count(*) FROM account_holder WHERE account_id = $1 AND card_last4 = '4242' AND statement_name = 'SHIVA'`, joint.Id) != 1 {
+		t.Fatal("the dropped holder's statement details were lost")
+	}
+	// Every account keeps exactly one primary; Alex is a single holder row on each.
+	for id, wantPrimary := range map[uuid.UUID]uuid.UUID{solo.Id: e.me, joint.Id: e.me, both.Id: e.me} {
+		if count(`SELECT count(*) FROM account_holder WHERE account_id = $1 AND person_id = $2 AND role = 'primary'`, id, wantPrimary) != 1 ||
+			count(`SELECT count(*) FROM account_holder WHERE account_id = $1`, id) != 1 {
+			t.Fatalf("holders of %s are wrong", id)
+		}
+	}
+}
+
 func accountBody(name, kind string, holders ...string) string {
 	return fmt.Sprintf(`{"name":%q,"kind":%q,"institution":"Test Bank","last4":"1234","holders":[%s]}`, name, kind, strings.Join(holders, ","))
 }

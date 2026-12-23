@@ -7,7 +7,7 @@ import (
 )
 
 func personOut(p ledger.Person) Person {
-	return Person{Id: p.ID, DisplayName: p.DisplayName, HasLogin: p.HasLogin}
+	return Person{Id: p.ID, DisplayName: p.DisplayName, HasLogin: p.HasLogin, Accounts: p.Accounts, Transactions: p.Transactions, Rules: p.Rules}
 }
 
 // ListPersons lists the household's people.
@@ -39,4 +39,12 @@ func (s *Server) UpdatePerson(ctx context.Context, r UpdatePersonRequestObject) 
 		return nil, err
 	}
 	return UpdatePerson200JSONResponse(personOut(p)), nil
+}
+
+// DeletePerson removes a person without a login, handing their accounts and spending to another.
+func (s *Server) DeletePerson(ctx context.Context, r DeletePersonRequestObject) (DeletePersonResponseObject, error) {
+	if err := s.ledger.DeletePerson(ctx, r.Id, r.Params.ReassignTo); err != nil {
+		return nil, err
+	}
+	return DeletePerson204Response{}, nil
 }

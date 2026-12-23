@@ -353,6 +353,7 @@ const main = async () => {
   ok(denied.status() === 403, `a pending user is refused the ledger (${denied.status()})`);
   await p.goto(BASE + '/admin/users');
   await p.getByRole('button', { name: 'Add to household' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Add to household' }).click();
   await p.getByText('member', { exact: true }).waitFor();
   await partner.page.goto(BASE + '/');
   await partner.page.getByText('November 2026').waitFor();

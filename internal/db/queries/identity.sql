@@ -150,3 +150,21 @@ UPDATE session SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NU
 
 -- name: RevokeUserDeviceTokens :exec
 UPDATE device_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: LockHouseholdForMembers :exec
+SELECT id FROM household WHERE id = $1 FOR UPDATE;
+
+-- name: CountHouseholdOwners :one
+SELECT count(*) FROM membership WHERE household_id = $1 AND role = 'owner';
+
+-- name: DeleteMembership :execrows
+DELETE FROM membership WHERE user_id = $1 AND household_id = $2;
+
+-- name: DetachPersonOfUser :exec
+UPDATE person SET user_id = NULL WHERE user_id = $1;
+
+-- name: LockPersonForLink :one
+SELECT id, household_id, user_id FROM person WHERE id = $1 FOR UPDATE;
+
+-- name: LinkPersonToUser :exec
+UPDATE person SET user_id = $2 WHERE id = $1 AND user_id IS NULL;

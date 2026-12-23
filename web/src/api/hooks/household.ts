@@ -34,6 +34,20 @@ export function useUpdatePerson() {
   })
 }
 
+export function useDeletePerson() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, reassignTo }: { id: string; reassignTo?: string }) =>
+      mustOk(
+        await api.DELETE('/persons/{id}', {
+          params: { path: { id }, query: { reassignTo } },
+        }),
+      ),
+    // Spending and accounts may have moved to someone else.
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
 export function useDeviceTokens() {
   return useQuery({
     queryKey: [K.deviceTokens],

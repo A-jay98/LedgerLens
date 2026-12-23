@@ -22,6 +22,10 @@ var (
 	ErrNoHousehold      = &Error{"no_household", "You aren't in a household yet."}
 	ErrHouseholdExists  = &Error{"household_exists", "A household already exists."}
 	ErrAlreadyMember    = &Error{"already_member", "This user is already in a household."}
+	ErrPersonTaken      = &Error{"person_has_login", "That person already has a login."}
+	ErrLastOwner        = &Error{"last_owner", "The household needs at least one owner."}
+	ErrSelfRemoval      = &Error{"cannot_remove_self", "You can't remove yourself from the household."}
+	ErrNotMember        = &Error{"not_member", "That user isn't in your household."}
 	ErrTooManyTokens    = &Error{"too_many_tokens", "Revoke an unused device token first."}
 	ErrUpstreamIdentity = &Error{"identity_provider_error", "The identity provider didn't accept the sign-in."}
 )
