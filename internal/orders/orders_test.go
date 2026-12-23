@@ -207,7 +207,7 @@ func TestParseMoney(t *testing.T) {
 func TestOrderShopCutsOnlyDomains(t *testing.T) {
 	for in, want := range map[string]string{
 		"Amazon.ca": "amazon", "Amazon": "amazon", "amazon.com": "amazon",
-		"St. Lawrence Market": "stlawrencemarket", "St. X": "stx",
+		"St. Lawrence Market": "stlawrencemarket", "Amazon.ca Marketplace": "amazon", "St. X": "stx",
 	} {
 		if got := orderShop(in); got != want {
 			t.Errorf("orderShop(%q) = %q, want %q", in, got, want)

@@ -31,9 +31,10 @@ func shopKey(s string) string {
 func orderShop(merchant string) string {
 	merchant = strings.TrimSpace(merchant)
 	name := merchant
-	// Only a domain-like name ("Amazon.ca") is cut at the dot; "St. Lawrence Market" is not.
-	if !strings.ContainsAny(merchant, " \t") {
-		name, _, _ = strings.Cut(merchant, ".")
+	// Only a domain-like first word ("Amazon.ca Marketplace") is cut at the dot;
+	// "St. Lawrence Market" has a space right after it, so it is not.
+	if first, _, _ := strings.Cut(merchant, " "); strings.Contains(first, ".") && !strings.HasSuffix(first, ".") {
+		name, _, _ = strings.Cut(first, ".")
 	}
 	if k := shopKey(name); k != "" {
 		return k

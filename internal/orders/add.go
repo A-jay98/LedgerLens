@@ -333,7 +333,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		// Charge locks first (in a fixed order), as everywhere that touches matches.
 		slices.SortFunc(txns, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 		for _, t := range txns {
-			if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil {
+			if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 		}

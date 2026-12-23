@@ -71,7 +71,9 @@ func (s *Service) Decide(ctx context.Context, id uuid.UUID, status string, apply
 		} else if err != nil {
 			return err
 		}
-		if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil {
+		if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound() // the charge went (an import was discarded) since the read
+		} else if err != nil {
 			return err
 		}
 		m, err := q.LockMatch(ctx, dbq.LockMatchParams{ID: id, HouseholdID: household})
