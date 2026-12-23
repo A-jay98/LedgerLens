@@ -30,10 +30,7 @@ function AddForm({ user, onDone }: { user: AdminUser; onDone: () => void }) {
         add.mutate({ id: user.id, role, personId: personId || undefined }, { onSuccess: onDone })
       }}
     >
-      <Field
-        label="This login is"
-        hint="Linking keeps the person's accounts and spending. Pick New person if they aren't listed."
-      >
+      <Field label="This login is" hint="Linking keeps that person's accounts and spending.">
         {(id) => (
           <Select
             id={id}
