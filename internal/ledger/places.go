@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -91,8 +92,8 @@ func (s *Service) NamePlace(ctx context.Context, id uuid.UUID, name string, cate
 		return Place{}, err
 	}
 	name = strings.Join(strings.Fields(name), " ")
-	if name == "" || utf8.RuneCountInString(name) > maxPlaceName {
-		return Place{}, apperr.Invalid("the name must be 1 to 80 characters")
+	if name == "" || utf8.RuneCountInString(name) > maxPlaceName || strings.ContainsFunc(name, unicode.IsControl) {
+		return Place{}, apperr.Invalid("the name must be 1 to 80 characters, without control characters")
 	}
 	kept := id
 	err = s.inSetupTx(ctx, sc.household, "place", func(q *dbq.Queries, tx pgx.Tx) error {

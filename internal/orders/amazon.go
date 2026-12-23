@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // AmazonExport reads the order history of Amazon's "Request My Data" export
@@ -60,7 +61,7 @@ func (AmazonExport) Parse(r io.Reader) (Parsed, error) {
 		if !ok || i >= len(rec) {
 			return ""
 		}
-		return strings.TrimSpace(rec[i])
+		return clean(rec[i])
 	}
 
 	var out Parsed
@@ -177,4 +178,15 @@ func parseDay(s string) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// clean trims a field and turns control characters (newlines and tabs
+// included) into spaces, so file text is safe to store and show.
+func clean(s string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)), " ")
 }

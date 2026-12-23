@@ -28,6 +28,24 @@ func (q *Queries) PlaceAddAlias(ctx context.Context, arg PlaceAddAliasParams) er
 	return err
 }
 
+const placeAliasTarget = `-- name: PlaceAliasTarget :one
+SELECT m.key FROM merchant_alias a JOIN merchant m ON m.id = a.merchant_id
+WHERE a.household_id = $1 AND a.key = $2
+`
+
+type PlaceAliasTargetParams struct {
+	HouseholdID uuid.UUID
+	Key         string
+}
+
+// The key of the merchant a folded descriptor now belongs to.
+func (q *Queries) PlaceAliasTarget(ctx context.Context, arg PlaceAliasTargetParams) (string, error) {
+	row := q.db.QueryRow(ctx, placeAliasTarget, arg.HouseholdID, arg.Key)
+	var key string
+	err := row.Scan(&key)
+	return key, err
+}
+
 const placeAliases = `-- name: PlaceAliases :many
 SELECT key, merchant_id FROM merchant_alias WHERE household_id = $1 AND key = ANY($2::text[])
 `
