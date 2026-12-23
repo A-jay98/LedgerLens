@@ -1,9 +1,11 @@
 package orders
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -327,6 +329,13 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		txns, err := q.ConfirmedMatchTxns(ctx, dbq.ConfirmedMatchTxnsParams{OrderID: id, HouseholdID: household})
 		if err != nil {
 			return err
+		}
+		// Charge locks first (in a fixed order), as everywhere that touches matches.
+		slices.SortFunc(txns, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+		for _, t := range txns {
+			if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
 		for _, t := range txns {
 			if err := undoOrderSplits(ctx, q, household, t); err != nil {

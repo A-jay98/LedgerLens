@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -512,4 +514,63 @@ func TestChangingPartsByHandReleasesTheOrder(t *testing.T) {
 	if confirmed() != 0 {
 		t.Fatal("a transfer is explained by no order")
 	}
+}
+
+// Confirming a match must take the charge's lock before the match's, as the
+// ledger's split edits do. With the charge locked by someone else, Decide
+// waits on it without holding the match row; holding the match row while
+// waiting is what deadlocked against SetSplits.
+func TestDecideLocksTheChargeBeforeTheMatch(t *testing.T) {
+	e := newOrderEnv(t)
+	e.importCSV(t, ordersCSV, 200, nil)
+	big := e.txn(t, e.hh, e.card, "2026-03-03", -6780, "AMAZON.CA*1A2B3C4D")
+	e.run(t)
+	c := e.chargeOf(t, "open", big)
+	if c == nil || len(c.Matches) != 1 {
+		t.Fatalf("%+v", c)
+	}
+	match := c.Matches[0].Id
+
+	ctx := t.Context()
+	holder, err := e.a.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM txn WHERE id = $1 FOR UPDATE`, big); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.do(t, "PUT", "/api/order-matches/"+match.String(), `{"status":"rejected"}`, 200, nil)
+	}()
+	// Wait until the request is blocked on a lock.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var n int
+		if err := e.a.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the request never waited on the charge")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	probe, err := e.a.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = probe.Exec(ctx, `SELECT 1 FROM order_match WHERE id = $1 FOR UPDATE NOWAIT`, match)
+	_ = probe.Rollback(ctx)
+	if err != nil {
+		t.Fatalf("the waiting request holds the match row: %v", err)
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	<-done
 }

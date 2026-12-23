@@ -308,7 +308,7 @@ func (s *Service) chargesFor(ctx context.Context, q *dbq.Queries, household uuid
 		}
 		out[idx[m.TxnID]].Matches = append(out[idx[m.TxnID]].Matches, Match{
 			ID: m.ID, OrderID: m.OrderID, Shipment: m.Shipment, Source: m.Source, Status: m.Status,
-			ScopeCents: scopeTotal(o, m.Shipment), Order: o,
+			ScopeCents: scopeTotal(o, m.Shipment), Order: inScope(o, m.Shipment),
 		})
 	}
 	return out, nil
@@ -326,4 +326,20 @@ func scopeTotal(o Order, shipment string) int64 {
 		}
 	}
 	return t
+}
+
+// inScope is the order as a match sees it: a match of one shipment lists only
+// that shipment's items, the ones the charge is split by.
+func inScope(o Order, shipment string) Order {
+	if shipment == "" {
+		return o
+	}
+	items := make([]Item, 0, len(o.Items))
+	for _, i := range o.Items {
+		if i.Shipment == shipment {
+			items = append(items, i)
+		}
+	}
+	o.Items = items
+	return o
 }
