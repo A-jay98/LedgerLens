@@ -1,8 +1,11 @@
 -- name: ListHouseholdPersons :many
-SELECT id, display_name, (user_id IS NOT NULL)::boolean AS has_login
-FROM person
-WHERE household_id = $1
-ORDER BY created_at, id;
+SELECT p.id, p.display_name, (p.user_id IS NOT NULL)::boolean AS has_login,
+       (SELECT count(*) FROM account_holder h WHERE h.person_id = p.id)::int AS accounts,
+       ((SELECT count(*) FROM txn t WHERE t.person_id = p.id)
+        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions
+FROM person p
+WHERE p.household_id = $1
+ORDER BY p.created_at, p.id;
 
 -- name: CreateDetachedPerson :one
 INSERT INTO person (id, household_id, display_name)
@@ -22,3 +25,39 @@ SELECT EXISTS (
 
 -- name: CountHouseholdPersonsIn :one
 SELECT count(*) FROM person WHERE household_id = @household::uuid AND id = ANY(@ids::uuid[]);
+
+-- name: LockHouseholdPerson :one
+SELECT id, user_id FROM person WHERE id = @id::uuid AND household_id = @household::uuid FOR UPDATE;
+
+-- name: DeleteHouseholdPerson :execrows
+DELETE FROM person WHERE id = @id::uuid AND household_id = @household::uuid AND user_id IS NULL;
+
+-- Reassigning a person's holdings. Where the target already holds an account the
+-- source's row goes (promoting the target when the source was primary), the rest move.
+-- name: DropCollidingHolders :many
+DELETE FROM account_holder s
+WHERE s.person_id = @source::uuid
+  AND EXISTS (SELECT 1 FROM account_holder t WHERE t.account_id = s.account_id AND t.person_id = @target::uuid)
+RETURNING s.account_id, s.role;
+
+-- name: PromoteHolderToPrimary :exec
+UPDATE account_holder SET role = 'primary'
+WHERE person_id = @target::uuid AND account_id = ANY(@accounts::uuid[]);
+
+-- name: MoveHolders :exec
+UPDATE account_holder SET person_id = @target::uuid WHERE person_id = @source::uuid;
+
+-- name: MoveRulePerson :exec
+UPDATE rule SET set_person_id = @target::uuid WHERE set_person_id = @source::uuid;
+
+-- name: MoveTxnPerson :exec
+UPDATE txn SET person_id = @target::uuid, updated_at = now() WHERE person_id = @source::uuid;
+
+-- name: MoveSplitPerson :exec
+UPDATE txn_split SET person_id = @target::uuid WHERE person_id = @source::uuid;
+
+-- name: PersonInUse :one
+SELECT (EXISTS (SELECT 1 FROM account_holder h WHERE h.person_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM txn t WHERE t.person_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM txn_split sp WHERE sp.person_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM rule r WHERE r.set_person_id = @id::uuid))::boolean AS in_use;

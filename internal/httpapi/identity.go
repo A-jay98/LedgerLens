@@ -190,6 +190,10 @@ var identityStatus = map[*identity.Error]int{
 	identity.ErrHouseholdExists:  http.StatusConflict,
 	identity.ErrAlreadyMember:    http.StatusConflict,
 	identity.ErrTooManyTokens:    http.StatusConflict,
+	identity.ErrPersonTaken:      http.StatusConflict,
+	identity.ErrLastOwner:        http.StatusConflict,
+	identity.ErrSelfRemoval:      http.StatusConflict,
+	identity.ErrNotMember:        http.StatusConflict,
 	identity.ErrUpstreamIdentity: http.StatusBadGateway,
 }
 
@@ -432,11 +436,20 @@ func (s *Server) AdminListUsers(ctx context.Context, _ AdminListUsersRequestObje
 
 // AdminAddMember implements StrictServerInterface.
 func (s *Server) AdminAddMember(ctx context.Context, req AdminAddMemberRequestObject) (AdminAddMemberResponseObject, error) {
-	hh, err := s.identity.AdminAddMember(ctx, req.Id, string(req.Body.Role))
+	hh, err := s.identity.AdminAddMember(ctx, req.Id, string(req.Body.Role), req.Body.PersonId)
 	if err != nil {
 		return nil, err
 	}
 	return AdminAddMember200JSONResponse(toHousehold(hh)), nil
+}
+
+// AdminRemoveMember implements StrictServerInterface.
+func (s *Server) AdminRemoveMember(ctx context.Context, req AdminRemoveMemberRequestObject) (AdminRemoveMemberResponseObject, error) {
+	hh, err := s.identity.AdminRemoveMember(ctx, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	return AdminRemoveMember200JSONResponse(toHousehold(hh)), nil
 }
 
 func toHousehold(hh identity.Household) Household {

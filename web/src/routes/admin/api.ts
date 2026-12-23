@@ -109,11 +109,31 @@ export function useAdminUsers() {
 export function useAddMember() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, role }: { id: string; role: 'owner' | 'member' }) =>
+    mutationFn: async ({
+      id,
+      role,
+      personId,
+    }: {
+      id: string
+      role: 'owner' | 'member'
+      personId?: string
+    }) =>
       must(
-        await api.POST('/admin/users/{id}/household', { params: { path: { id } }, body: { role } }),
+        await api.POST('/admin/users/{id}/household', {
+          params: { path: { id } },
+          body: { role, personId },
+        }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+export function useRemoveMember() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      must(await api.DELETE('/admin/users/{id}/household', { params: { path: { id } } })),
+    onSuccess: () => qc.invalidateQueries(),
   })
 }
 

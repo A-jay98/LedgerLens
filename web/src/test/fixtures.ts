@@ -41,8 +41,8 @@ export const ME: S['Me'] = {
 }
 
 export const PERSONS: S['Person'][] = [
-  { id: ids.personA, displayName: 'Sam Rivera', hasLogin: true },
-  { id: ids.personB, displayName: 'Jo Kim', hasLogin: true },
+  { id: ids.personA, displayName: 'Sam Rivera', hasLogin: true, accounts: 2, transactions: 14 },
+  { id: ids.personB, displayName: 'Jo Kim', hasLogin: true, accounts: 1, transactions: 6 },
 ]
 
 export const ACCOUNTS: S['Account'][] = [

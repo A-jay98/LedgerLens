@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -147,6 +147,59 @@ it('lists users and offers to add a pending one', async () => {
     [`POST /api/admin/users/${pending.id}/household`]: { id: 'h', name: 'Home', members: [] },
   })
   await userEvent.click(await screen.findByRole('button', { name: 'Add to household' }))
-  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ role: 'member' })
-  expect(screen.getByRole('button', { name: 'Sign out everywhere' })).toBeDisabled()
+  await userEvent.click(
+    await within(await screen.findByRole('dialog')).findByRole('button', {
+      name: 'Add to household',
+    }),
+  )
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ role: 'member' }),
+  )
+})
+
+it('links a waiting login to a person without one, and removes members', async () => {
+  const pending = {
+    id: '018f0000-0000-7000-8000-000000000002',
+    displayName: 'Partner',
+    email: 'p@x',
+    isAdmin: false,
+    status: 'active',
+    pending: true,
+    createdAt: new Date().toISOString(),
+    activeSessions: 0,
+  }
+  const member = {
+    ...pending,
+    id: '018f0000-0000-7000-8000-000000000003',
+    pending: false,
+    householdRole: 'member',
+  }
+  const shiva = {
+    id: '018f0000-0000-7000-8000-0000000000a1',
+    displayName: 'Shiva',
+    hasLogin: false,
+    accounts: 1,
+    transactions: 3,
+  }
+  const calls = mount('/admin/users', {
+    'GET /api/me': ME,
+    'GET /api/admin/users': { users: [pending, member] },
+    'GET /api/persons': { persons: [shiva] },
+    [`POST /api/admin/users/${pending.id}/household`]: { id: 'h', name: 'Home', members: [] },
+    [`DELETE /api/admin/users/${member.id}/household`]: { id: 'h', name: 'Home', members: [] },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Add to household' }))
+  const dialog = await screen.findByRole('dialog')
+  await userEvent.selectOptions(await within(dialog).findByLabelText('This login is'), shiva.id)
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Add to household' }))
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      role: 'member',
+      personId: shiva.id,
+    }),
+  )
+
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove from household' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
 })

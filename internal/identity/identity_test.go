@@ -164,14 +164,14 @@ func TestFirstAdminCreatesHouseholdAndAddsPartner(t *testing.T) {
 	if err != nil || len(users) != 2 || users[0].Pending() || !users[1].Pending() {
 		t.Fatalf("users = %+v, %v", users, err)
 	}
-	hh, err = e.svc.AdminAddMember(actx, users[1].User.ID, identity.HouseholdMember)
+	hh, err = e.svc.AdminAddMember(actx, users[1].User.ID, identity.HouseholdMember, nil)
 	if err != nil || len(hh.Members) != 2 || hh.Members[1].DisplayName != "Pat" {
 		t.Fatalf("add member: %+v, %v", hh, err)
 	}
-	if _, err := e.svc.AdminAddMember(actx, users[1].User.ID, identity.HouseholdMember); !errors.Is(err, identity.ErrAlreadyMember) {
+	if _, err := e.svc.AdminAddMember(actx, users[1].User.ID, identity.HouseholdMember, nil); !errors.Is(err, identity.ErrAlreadyMember) {
 		t.Fatalf("add twice: %v", err)
 	}
-	if _, err := e.svc.AdminAddMember(actx, uuid.New(), identity.HouseholdMember); !errors.Is(err, identity.ErrNotFound) {
+	if _, err := e.svc.AdminAddMember(actx, uuid.New(), identity.HouseholdMember, nil); !errors.Is(err, identity.ErrNotFound) {
 		t.Fatalf("add unknown: %v", err)
 	}
 
@@ -182,6 +182,103 @@ func TestFirstAdminCreatesHouseholdAndAddsPartner(t *testing.T) {
 	}
 	if got, err := e.svc.GetHousehold(pctx); err != nil || len(got.Members) != 2 {
 		t.Fatalf("partner household: %+v, %v", got, err)
+	}
+}
+
+func TestLinkAndRemoveMember(t *testing.T) {
+	e := newEnv(t)
+	res := e.signIn(t, alex, "")
+	_, actx := e.principal(t, res)
+	hh, err := e.svc.CreateHousehold(actx, "Home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A person added by hand, and a login that waits.
+	person, other := uuid.New(), uuid.New()
+	for _, q := range []string{
+		`INSERT INTO person (id, household_id, display_name) VALUES ('` + person.String() + `', '` + hh.ID.String() + `', 'Pat Hand')`,
+		`INSERT INTO household (id, name) VALUES ('` + uuid.NewString() + `', 'Other')`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO person (id, household_id, display_name) SELECT $1, id, 'Stranger' FROM household WHERE name = 'Other'`, other); err != nil {
+		t.Fatal(err)
+	}
+	pres := e.signIn(t, partner, "")
+	_, actx = e.principal(t, res)
+	users, err := e.svc.AdminListUsers(actx)
+	if err != nil || len(users) != 2 {
+		t.Fatalf("users = %+v, %v", users, err)
+	}
+	pat := users[1].User.ID
+
+	// Not another household's person, not a person who already has a login.
+	if _, err := e.svc.AdminAddMember(actx, pat, identity.HouseholdMember, &other); !errors.Is(err, identity.ErrNotFound) {
+		t.Fatalf("link foreign person: %v", err)
+	}
+	if _, err := e.svc.AdminAddMember(actx, pat, identity.HouseholdMember, &hh.Members[0].PersonID); !errors.Is(err, identity.ErrPersonTaken) {
+		t.Fatalf("link person with login: %v", err)
+	}
+	// Linking keeps the person (and its name) and adds no new one.
+	got, err := e.svc.AdminAddMember(actx, pat, identity.HouseholdMember, &person)
+	if err != nil || len(got.Members) != 2 || got.Members[1].PersonID != person || got.Members[1].DisplayName != "Pat Hand" {
+		t.Fatalf("link: %+v, %v", got, err)
+	}
+	var persons int
+	_ = e.pool.QueryRow(t.Context(), `SELECT count(*) FROM person WHERE household_id = $1`, hh.ID).Scan(&persons)
+	if persons != 2 {
+		t.Fatalf("persons = %d", persons)
+	}
+
+	// Removing: not yourself, not the last owner, not a stranger.
+	if _, err := e.svc.AdminRemoveMember(actx, hh.Members[0].UserID); !errors.Is(err, identity.ErrSelfRemoval) {
+		t.Fatalf("remove self: %v", err)
+	}
+	if _, err := e.svc.AdminRemoveMember(actx, uuid.New()); !errors.Is(err, identity.ErrNotMember) {
+		t.Fatalf("remove stranger: %v", err)
+	}
+	pp, pctx := e.principal(t, pres)
+	if pp.HouseholdID != hh.ID {
+		t.Fatalf("partner = %+v", pp)
+	}
+	// The last owner is protected: demote the admin, make Pat the only owner.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE membership SET role = 'owner' WHERE user_id = $1`, pat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE membership SET role = 'member' WHERE user_id = $1`, hh.Members[0].UserID); err != nil {
+		t.Fatal(err)
+	}
+	_, actx = e.principal(t, res)
+	if _, err := e.svc.AdminRemoveMember(actx, pat); !errors.Is(err, identity.ErrLastOwner) {
+		t.Fatalf("remove last owner: %v", err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE membership SET role = 'member' WHERE user_id = $1`, pat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE membership SET role = 'owner' WHERE user_id = $1`, hh.Members[0].UserID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Removal keeps the person, drops the login, signs the user out.
+	got, err = e.svc.AdminRemoveMember(actx, pat)
+	if err != nil || len(got.Members) != 1 {
+		t.Fatalf("remove: %+v, %v", got, err)
+	}
+	var userID *uuid.UUID
+	if err := e.pool.QueryRow(t.Context(), `SELECT user_id FROM person WHERE id = $1`, person).Scan(&userID); err != nil || userID != nil {
+		t.Fatalf("person after removal: %v, %v", userID, err)
+	}
+	var live int
+	_ = e.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM membership WHERE user_id = $1) + (SELECT count(*) FROM session WHERE user_id = $1 AND revoked_at IS NULL)`, pat).Scan(&live)
+	if live != 0 {
+		t.Fatalf("removed member keeps a membership or live session (%d)", live)
+	}
+	_ = pctx
+	// They can be linked again, to the same person.
+	if _, err := e.svc.AdminAddMember(actx, pat, identity.HouseholdMember, &person); err != nil {
+		t.Fatalf("relink: %v", err)
 	}
 }
 
@@ -462,7 +559,7 @@ func TestDeviceTokens(t *testing.T) {
 	pres := e.signIn(t, partner, "")
 	_, aadmin := e.principal(t, res)
 	users, _ := e.svc.AdminListUsers(aadmin)
-	if _, err := e.svc.AdminAddMember(aadmin, users[1].User.ID, identity.HouseholdMember); err != nil {
+	if _, err := e.svc.AdminAddMember(aadmin, users[1].User.ID, identity.HouseholdMember, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, pctx := e.principal(t, pres)

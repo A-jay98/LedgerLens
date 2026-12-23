@@ -194,7 +194,12 @@ export interface paths {
         put?: never;
         /** Add a pending user to the household */
         post: operations["adminAddMember"];
-        delete?: never;
+        /**
+         * Remove a user from the household
+         * @description The person stays with its accounts and spending but loses the login, and the user's sessions and
+         *     device tokens are revoked. Answers 409 `last_owner` for the only owner and `cannot_remove_self`.
+         */
+        delete: operations["adminRemoveMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -427,7 +432,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a person without a login
+         * @description A person who holds accounts or has spending needs `reassignTo`; it all moves to that person in one
+         *     transaction. Answers 409 `person_has_login` (remove the login first) and `person_in_use`.
+         */
+        delete: operations["deletePerson"];
         options?: never;
         head?: never;
         /** Rename a person */
@@ -1524,6 +1534,10 @@ export interface components {
             id: string;
             displayName: string;
             hasLogin: boolean;
+            /** @description Accounts the person holds. */
+            accounts: number;
+            /** @description Transactions and split parts attributed to the person. */
+            transactions: number;
         };
         PersonWrite: {
             displayName: string;
@@ -2695,11 +2709,39 @@ export interface operations {
             content: {
                 "application/json": {
                     role: components["schemas"]["HouseholdRole"];
+                    /**
+                     * Format: uuid
+                     * @description Link the login to this existing person of the household (one with no login yet). Omit to create a new person.
+                     */
+                    personId?: string;
                 };
             };
         };
         responses: {
             /** @description The household with its new member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminRemoveMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household without the member. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3038,6 +3080,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Person"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deletePerson: {
+        parameters: {
+            query?: {
+                reassignTo?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

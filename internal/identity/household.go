@@ -88,6 +88,82 @@ func (s *Service) addMember(ctx context.Context, q *dbq.Queries, household, user
 	return err
 }
 
+// linkMember adds a user to a household as an existing person of that
+// household who has no login yet.
+func (s *Service) linkMember(ctx context.Context, q *dbq.Queries, household, user uuid.UUID, role string, person uuid.UUID) error {
+	pr, err := q.LockPersonForLink(ctx, person)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && pr.HouseholdID != household) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if pr.UserID != nil {
+		return ErrPersonTaken
+	}
+	if err := q.CreateMembership(ctx, dbq.CreateMembershipParams{UserID: user, HouseholdID: household, Role: role}); err != nil {
+		return err
+	}
+	return q.LinkPersonToUser(ctx, dbq.LinkPersonToUserParams{ID: person, UserID: &user})
+}
+
+// AdminRemoveMember takes a user out of the admin's household. Their person
+// stays, with its accounts and spending, but loses the login; every session
+// and device token of the user is revoked. The last owner can't be removed.
+func (s *Service) AdminRemoveMember(ctx context.Context, user uuid.UUID) (Household, error) {
+	p, err := requireAdmin(ctx)
+	if err != nil {
+		return Household{}, err
+	}
+	if p.HouseholdID == uuid.Nil {
+		return Household{}, ErrNoHousehold
+	}
+	if user == p.UserID {
+		return Household{}, ErrSelfRemoval
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.LockHouseholdForMembers(ctx, p.HouseholdID); err != nil {
+			return err
+		}
+		m, err := q.GetMembership(ctx, user)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && m.HouseholdID != p.HouseholdID) {
+			return ErrNotMember
+		}
+		if err != nil {
+			return err
+		}
+		if m.Role == HouseholdOwner {
+			if n, err := q.CountHouseholdOwners(ctx, p.HouseholdID); err != nil {
+				return err
+			} else if n <= 1 {
+				return ErrLastOwner
+			}
+		}
+		if _, err := q.DeleteMembership(ctx, dbq.DeleteMembershipParams{UserID: user, HouseholdID: p.HouseholdID}); err != nil {
+			return err
+		}
+		if err := q.DetachPersonOfUser(ctx, &user); err != nil {
+			return err
+		}
+		if err := q.RevokeUserSessions(ctx, user); err != nil {
+			return err
+		}
+		if err := q.RevokeUserDeviceTokens(ctx, user); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "household.member_remove", audit.UserTarget(user), nil, map[string]any{"role": m.Role})
+	})
+	if err != nil {
+		return Household{}, err
+	}
+	hh, err := s.q.GetHousehold(ctx, p.HouseholdID)
+	if err != nil {
+		return Household{}, err
+	}
+	return s.household(ctx, s.q, hh)
+}
+
 // GetHousehold returns the caller's household and its members.
 func (s *Service) GetHousehold(ctx context.Context) (Household, error) {
 	id, err := HouseholdID(ctx)
@@ -159,8 +235,10 @@ func (s *Service) AdminListUsers(ctx context.Context) ([]AdminUser, error) {
 	return out, nil
 }
 
-// AdminAddMember puts a pending user into the admin's household.
-func (s *Service) AdminAddMember(ctx context.Context, user uuid.UUID, role string) (Household, error) {
+// AdminAddMember puts a pending user into the admin's household. With a
+// person, the user is linked to that existing person (accounts and spending
+// stay with them); without, a new person is created.
+func (s *Service) AdminAddMember(ctx context.Context, user uuid.UUID, role string, person *uuid.UUID) (Household, error) {
 	p, err := requireAdmin(ctx)
 	if err != nil {
 		return Household{}, err
@@ -188,13 +266,20 @@ func (s *Service) AdminAddMember(ctx context.Context, user uuid.UUID, role strin
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err := s.addMember(ctx, q, p.HouseholdID, user, role); err != nil {
+		detail := map[string]any{"role": role}
+		if person == nil {
+			err = s.addMember(ctx, q, p.HouseholdID, user, role)
+		} else {
+			detail["person"] = person.String()
+			err = s.linkMember(ctx, q, p.HouseholdID, user, role, *person)
+		}
+		if err != nil {
 			if isUniqueViolation(err) {
 				return ErrAlreadyMember
 			}
 			return err
 		}
-		return audit.Record(ctx, tx, "household.member_add", audit.UserTarget(user), nil, map[string]any{"role": role})
+		return audit.Record(ctx, tx, "household.member_add", audit.UserTarget(user), nil, detail)
 	})
 	if err != nil {
 		return Household{}, err
