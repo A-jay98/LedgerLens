@@ -29,6 +29,12 @@ const (
 	RoleTokenCapture = "token_capture"
 )
 
+// HasScope reports a device-token caller holding scope. A browser session
+// never has one, so MCP tools cannot be reached with a cookie.
+func (p *Principal) HasScope(scope string) bool {
+	return p.Active() && p.IsDevice() && p.HouseholdID != uuid.Nil && slices.Contains(p.Scopes, scope)
+}
+
 // RouteRoles lists every role x-roles may name.
 var RouteRoles = []string{RolePublic, RoleSignedIn, RoleUser, RoleAdmin, RoleTokenCapture}
 

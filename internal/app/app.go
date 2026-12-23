@@ -32,6 +32,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/links"
 	"github.com/a-jay98/ledgerlens/internal/llm"
 	"github.com/a-jay98/ledgerlens/internal/logging"
+	"github.com/a-jay98/ledgerlens/internal/mcpserver"
 	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
@@ -158,6 +159,10 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Orders:     orders.New(orders.Config{Pool: pool, Settings: store}),
 		Categorise: categoriser,
 	}
+	mcpSvc := mcpserver.New(mcpserver.Config{
+		Pool: pool, Settings: store, PublicURL: cfg.PublicURL,
+		Ledger: svc.Ledger, Insights: svc.Insights, Recurring: svc.Recurring, Orders: svc.Orders, Links: svc.Links,
+	})
 	importRunner.Bind(svc.Imports)
 	// Order matters: categorise, then links, then orders, then recurring.
 	if err := runner.Register(
@@ -203,7 +208,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 			Admin:    admin.New(admin.Config{Pool: pool, Settings: store, Jobs: jobClient, DataDir: cfg.DataDir}),
 
 			Ledger: svc.Ledger, Imports: svc.Imports, LLM: svc.LLM, Insights: svc.Insights,
-			Recurring: svc.Recurring, Links: svc.Links, Orders: svc.Orders, Categorise: svc.Categorise,
+			Recurring: svc.Recurring, Links: svc.Links, Orders: svc.Orders, Categorise: svc.Categorise, MCP: mcpSvc,
 
 			Checks: map[string]httpapi.Pinger{"database": pool, "schema": schema, "data": blobs},
 		}),
@@ -213,6 +218,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 			AccessLog:      accessLogger{access},
 			Session:        httpapi.SessionLoader(ids),
 			Authorizer:     httpapi.IdentityAuthorizer{},
+			MCP:            mcpSvc.Handler(),
 			SPA:            web.FS(),
 		},
 	)

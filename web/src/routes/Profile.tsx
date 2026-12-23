@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PageHeader } from '../components/EmptyState'
 import { useLogout, useMe, useUpdateMe } from '../session'
 import { type ThemePref, useTheme } from '../theme'
+import { ConnectClaude } from './profile/ConnectClaude'
 
 const OPTIONS: { value: ThemePref; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -73,6 +74,7 @@ export function Profile() {
           </>
         )}
       </section>
+      {me?.household && <ConnectClaude />}
       <section className="rounded-lg border border-border bg-surface p-5">
         <h2 className="mb-3 text-[17px] font-semibold">Theme</h2>
         <fieldset className="m-0 inline-flex min-w-0 rounded-md border border-border-strong p-0.5">

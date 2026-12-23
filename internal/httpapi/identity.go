@@ -453,3 +453,8 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+// GetMcpStatus implements StrictServerInterface.
+func (s *Server) GetMcpStatus(_ context.Context, _ GetMcpStatusRequestObject) (GetMcpStatusResponseObject, error) {
+	return GetMcpStatus200JSONResponse{Enabled: s.mcp != nil && s.mcp.Enabled()}, nil
+}

@@ -27,6 +27,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 	"github.com/a-jay98/ledgerlens/internal/links"
 	"github.com/a-jay98/ledgerlens/internal/llm"
+	"github.com/a-jay98/ledgerlens/internal/mcpserver"
 	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/pipeline"
 	"github.com/a-jay98/ledgerlens/internal/recurring"
@@ -65,6 +66,7 @@ type testOpts struct {
 }
 
 type app struct {
+	st      *settings.Store
 	pool    *pgxpool.Pool
 	jobs    *jobs.Client
 	blobs   blob.Store
@@ -109,8 +111,15 @@ func newApp(t *testing.T, opts ...func(*testOpts)) *app {
 		t.Fatal(err)
 	}
 	adm := admin.New(admin.Config{Pool: pool, Settings: st, Jobs: a.jobs, DataDir: t.TempDir(), Now: func() time.Time { return a.now }})
-	a.h, err = NewHandler(NewServer(testDeps(pool, st, a.jobs, a.blobs, ids, adm, o, a)), Options{
-		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{},
+	deps := testDeps(pool, st, a.jobs, a.blobs, ids, adm, o, a)
+	mcpSvc := mcpserver.New(mcpserver.Config{
+		Pool: pool, Settings: st, PublicURL: pub,
+		Ledger: deps.Ledger, Insights: deps.Insights, Recurring: deps.Recurring, Orders: deps.Orders, Links: deps.Links,
+	})
+	deps.MCP = mcpSvc
+	a.st = st
+	a.h, err = NewHandler(NewServer(deps), Options{
+		PublicURL: pub, Session: SessionLoader(ids), Authorizer: IdentityAuthorizer{}, MCP: mcpSvc.Handler(),
 	})
 	if err != nil {
 		t.Fatal(err)
