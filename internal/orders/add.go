@@ -123,6 +123,20 @@ func (s *Service) Add(ctx context.Context, source string, in OrderInput) (Order,
 		if err := checkCategories(ctx, q, household, cats); err != nil {
 			return err
 		}
+		if source == OrderSourceEmail {
+			// An order read from an email may refresh another email-read order, but never
+			// overwrite one a person typed in, or one they have already confirmed against a charge.
+			var locked bool
+			err := tx.QueryRow(ctx, `SELECT o.source <> 'email' OR EXISTS (SELECT 1 FROM order_match m WHERE m.order_id = o.id AND m.status = 'confirmed')
+				FROM online_order o WHERE o.household_id = $1 AND o.merchant = $2 AND o.order_ref = $3`,
+				household, in.Merchant, in.OrderRef).Scan(&locked)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if locked {
+				return apperr.Conflict("this order was entered or confirmed by a person; change it in the web app")
+			}
+		}
 		id, inserted, err = upsertOrder(ctx, q, household, source, in.Merchant, in.OrderRef, in.OrderedOn, in.TotalCents, in.PaymentHint, items)
 		if err != nil {
 			return err

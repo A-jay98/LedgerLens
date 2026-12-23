@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -33,6 +34,9 @@ func ReadToken(path, envName string) (string, error) {
 			return "", fmt.Errorf("read token file: %w", err)
 		}
 		defer func() { _ = f.Close() }()
+		if st, err := f.Stat(); err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
+			return "", fmt.Errorf("token file %s is readable by other users: run chmod 600 on it", path)
+		}
 		b, err := io.ReadAll(io.LimitReader(f, maxTokenFile+1))
 		if err != nil {
 			return "", fmt.Errorf("read token file: %w", err)

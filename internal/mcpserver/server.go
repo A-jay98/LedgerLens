@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,11 +65,12 @@ type Config struct {
 type Service struct {
 	cfg  Config
 	http *mcp.StreamableHTTPHandler
+	lim  *limiter
 }
 
 // New returns the service.
 func New(cfg Config) *Service {
-	s := &Service{cfg: cfg}
+	s := &Service{cfg: cfg, lim: newLimiter(time.Now)}
 	s.http = mcp.NewStreamableHTTPHandler(s.serverFor, &mcp.StreamableHTTPOptions{
 		// Each request stands alone: the caller is taken from the request's
 		// token every time, so there is no session to hijack or outlive a revoke.
@@ -103,6 +105,11 @@ func (s *Service) Handler() http.Handler {
 			deny(w, http.StatusForbidden, "forbidden", "This token has no MCP scope.")
 			return
 		}
+		if !s.lim.allow(p.TokenID, false) {
+			w.Header().Set("Retry-After", "60")
+			deny(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again in a minute.")
+			return
+		}
 		s.http.ServeHTTP(w, r)
 	})
 }
@@ -111,7 +118,7 @@ func (s *Service) sameOrigin(origin string) bool {
 	if s.cfg.PublicURL == nil {
 		return false
 	}
-	return origin == s.cfg.PublicURL.Scheme+"://"+s.cfg.PublicURL.Host
+	return strings.EqualFold(origin, s.cfg.PublicURL.Scheme+"://"+s.cfg.PublicURL.Host)
 }
 
 func deny(w http.ResponseWriter, status int, code, detail string) {

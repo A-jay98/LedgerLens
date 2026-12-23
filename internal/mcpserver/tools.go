@@ -51,6 +51,10 @@ func register[In, Out any](s *Service, srv *mcp.Server, c caller, name, desc str
 	mcp.AddTool(srv, &mcp.Tool{Name: name, Description: desc, Annotations: ann},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 			ctx = c.ctx(ctx)
+			if write && !s.lim.allow(c.p.TokenID, true) {
+				var zero Out
+				return nil, zero, toolError("rate_limited: too many changes in a minute; wait and continue")
+			}
 			out, err := h(ctx, in)
 			if write {
 				s.auditCall(ctx, c, name, err == nil)

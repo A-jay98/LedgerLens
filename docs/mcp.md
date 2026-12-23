@@ -30,7 +30,14 @@ A token acts as the user who made it, in that user's household, with the scopes 
 - Everything that came from statements or emails (descriptors, merchants, item names, notes) is untrusted text; tool descriptions and the server's instructions say so.
 - Money is integer cents in the household's sign (out is negative). Reads are capped at 100 rows per call.
 
+## Guard rails
+
+- `create_rule` makes rules for future imports only (no re-categorising of existing transactions) and refuses catch-all patterns.
+- `add_orders` refreshes orders it read from email, but refuses to overwrite an order a person entered or one already confirmed against a charge.
+- Per token: 120 requests and 20 write calls a minute.
+- The bridge refuses a token file that other users can read.
+
 ## Limits
 
 - Anything the model reads is sent to Anthropic by Claude Desktop / Claude Code as part of the conversation. Read-only tokens are the safer default for people who only want summaries.
-- There is no per-token rate limit yet; revoke a token to stop it at once.
+- Tokens do not expire and reads are not audited (only `last used`); revoke a token to stop it at once.

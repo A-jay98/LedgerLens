@@ -368,3 +368,41 @@ func TestMCPOrdersAreOnlyProposals(t *testing.T) {
 		t.Fatal("a bad date was accepted")
 	}
 }
+
+func TestMCPHardening(t *testing.T) {
+	e := newMCPEnv(t)
+	e.flag(t, true)
+	secret, _ := e.token(t, "mcp:read", "mcp:write")
+	cat := e.cat("food.groceries").String()
+	// Rules made here don't reach back, and can't be catch-alls.
+	for _, args := range []map[string]any{
+		{"match_type": "regex", "pattern": ".*", "category_id": cat},
+		{"match_type": "regex", "pattern": "a*", "category_id": cat},
+		{"match_type": "contains", "pattern": "a", "category_id": cat},
+	} {
+		if r := e.call(t, secret, "create_rule", args); !r.Result.IsError {
+			t.Fatalf("%v accepted", args)
+		}
+	}
+	// An order a person typed in, or confirmed, is not overwritten by an email read.
+	order := map[string]any{
+		"merchant": "Amazon.ca", "order_ref": "701-1", "ordered_on": "2026-03-01", "total_cents": 1000,
+		"items": []map[string]any{{"name": "Thing", "total_cents": 1000}},
+	}
+	if r := e.call(t, secret, "add_orders", map[string]any{"orders": []any{order}}); r.Result.IsError {
+		t.Fatalf("%+v", r.Result.Content)
+	}
+	order["total_cents"] = 1100
+	if r := e.call(t, secret, "add_orders", map[string]any{"orders": []any{order}}); r.Result.IsError {
+		t.Fatalf("an email order should refresh an email order: %+v", r.Result.Content)
+	}
+	e.exec(t, `UPDATE online_order SET source = 'manual' WHERE order_ref = '701-1'`)
+	order["total_cents"] = 1200
+	if r := e.call(t, secret, "add_orders", map[string]any{"orders": []any{order}}); !r.Result.IsError {
+		t.Fatal("a manual order was overwritten")
+	}
+	var total int64
+	if err := e.a.pool.QueryRow(t.Context(), `SELECT total_cents FROM online_order WHERE order_ref = '701-1'`).Scan(&total); err != nil || total != 1100 {
+		t.Fatalf("%d %v", total, err)
+	}
+}
