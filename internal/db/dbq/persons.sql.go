@@ -86,8 +86,6 @@ type DropCollidingHoldersRow struct {
 	Role      string
 }
 
-// Reassigning a person's holdings. Where the target already holds an account the
-// source's row goes (promoting the target when the source was primary), the rest move.
 func (q *Queries) DropCollidingHolders(ctx context.Context, arg DropCollidingHoldersParams) ([]DropCollidingHoldersRow, error) {
 	rows, err := q.db.Query(ctx, dropCollidingHolders, arg.Source, arg.Target)
 	if err != nil {
@@ -132,7 +130,8 @@ const listHouseholdPersons = `-- name: ListHouseholdPersons :many
 SELECT p.id, p.display_name, (p.user_id IS NOT NULL)::boolean AS has_login,
        (SELECT count(*) FROM account_holder h WHERE h.person_id = p.id)::int AS accounts,
        ((SELECT count(*) FROM txn t WHERE t.person_id = p.id)
-        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions
+        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions,
+       (SELECT count(*) FROM rule r WHERE r.set_person_id = p.id)::int AS rules
 FROM person p
 WHERE p.household_id = $1
 ORDER BY p.created_at, p.id
@@ -144,6 +143,7 @@ type ListHouseholdPersonsRow struct {
 	HasLogin     bool
 	Accounts     int32
 	Transactions int32
+	Rules        int32
 }
 
 func (q *Queries) ListHouseholdPersons(ctx context.Context, householdID uuid.UUID) ([]ListHouseholdPersonsRow, error) {
@@ -161,6 +161,7 @@ func (q *Queries) ListHouseholdPersons(ctx context.Context, householdID uuid.UUI
 			&i.HasLogin,
 			&i.Accounts,
 			&i.Transactions,
+			&i.Rules,
 		); err != nil {
 			return nil, err
 		}
@@ -191,6 +192,26 @@ func (q *Queries) LockHouseholdPerson(ctx context.Context, arg LockHouseholdPers
 	var i LockHouseholdPersonRow
 	err := row.Scan(&i.ID, &i.UserID)
 	return i, err
+}
+
+const mergeCollidingHolders = `-- name: MergeCollidingHolders :exec
+UPDATE account_holder t
+SET card_last4 = CASE WHEN t.card_last4 = '' THEN s.card_last4 ELSE t.card_last4 END,
+    statement_name = CASE WHEN t.statement_name = '' THEN s.statement_name ELSE t.statement_name END
+FROM account_holder s
+WHERE s.person_id = $1::uuid AND t.person_id = $2::uuid AND s.account_id = t.account_id
+`
+
+type MergeCollidingHoldersParams struct {
+	Source uuid.UUID
+	Target uuid.UUID
+}
+
+// Reassigning a person's holdings. Where the target already holds an account the
+// source's row goes (promoting the target when the source was primary), the rest move.
+func (q *Queries) MergeCollidingHolders(ctx context.Context, arg MergeCollidingHoldersParams) error {
+	_, err := q.db.Exec(ctx, mergeCollidingHolders, arg.Source, arg.Target)
+	return err
 }
 
 const moveHolders = `-- name: MoveHolders :exec

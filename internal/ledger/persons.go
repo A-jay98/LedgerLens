@@ -20,7 +20,7 @@ type Person struct {
 	DisplayName string
 	HasLogin    bool
 	// Accounts held and transactions (or parts of them) attributed to the person.
-	Accounts, Transactions int
+	Accounts, Transactions, Rules int
 }
 
 const personNameMax = 80
@@ -37,7 +37,7 @@ func (s *Service) ListPersons(ctx context.Context) ([]Person, error) {
 	}
 	out := make([]Person, len(rows))
 	for i, r := range rows {
-		out[i] = Person{ID: r.ID, DisplayName: r.DisplayName, HasLogin: r.HasLogin, Accounts: int(r.Accounts), Transactions: int(r.Transactions)}
+		out[i] = Person{ID: r.ID, DisplayName: r.DisplayName, HasLogin: r.HasLogin, Accounts: int(r.Accounts), Transactions: int(r.Transactions), Rules: int(r.Rules)}
 	}
 	return out, nil
 }
@@ -175,6 +175,10 @@ func (s *Service) DeletePerson(ctx context.Context, id uuid.UUID, reassignTo *uu
 
 // reassignPerson moves everything attributed to source over to target.
 func reassignPerson(ctx context.Context, q *dbq.Queries, source, target uuid.UUID) error {
+	// Where the target already holds an account, keep the source's statement matching details.
+	if err := q.MergeCollidingHolders(ctx, dbq.MergeCollidingHoldersParams{Source: source, Target: target}); err != nil {
+		return err
+	}
 	dropped, err := q.DropCollidingHolders(ctx, dbq.DropCollidingHoldersParams{Source: source, Target: target})
 	if err != nil {
 		return err

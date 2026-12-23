@@ -1934,13 +1934,14 @@ components:
           example: not_found
     Person:
       type: object
-      required: [id, displayName, hasLogin, accounts, transactions]
+      required: [id, displayName, hasLogin, accounts, transactions, rules]
       properties:
         id: { type: string, format: uuid }
         displayName: { type: string }
         hasLogin: { type: boolean }
         accounts: { type: integer, description: Accounts the person holds. }
         transactions: { type: integer, description: Transactions and split parts attributed to the person. }
+        rules: { type: integer, description: Rules that set this person. }
     PersonWrite:
       type: object
       additionalProperties: false

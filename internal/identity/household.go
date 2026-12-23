@@ -143,6 +143,10 @@ func (s *Service) AdminRemoveMember(ctx context.Context, user uuid.UUID) (Househ
 		if _, err := q.DeleteMembership(ctx, dbq.DeleteMembershipParams{UserID: user, HouseholdID: p.HouseholdID}); err != nil {
 			return err
 		}
+		person, err := q.GetPersonByUser(ctx, &user)
+		if err != nil {
+			return err
+		}
 		if err := q.DetachPersonOfUser(ctx, &user); err != nil {
 			return err
 		}
@@ -152,7 +156,7 @@ func (s *Service) AdminRemoveMember(ctx context.Context, user uuid.UUID) (Househ
 		if err := q.RevokeUserDeviceTokens(ctx, user); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, "household.member_remove", audit.UserTarget(user), nil, map[string]any{"role": m.Role})
+		return audit.Record(ctx, tx, "household.member_remove", audit.UserTarget(user), nil, map[string]any{"role": m.Role, "person": person.ID.String()})
 	})
 	if err != nil {
 		return Household{}, err

@@ -1538,6 +1538,8 @@ export interface components {
             accounts: number;
             /** @description Transactions and split parts attributed to the person. */
             transactions: number;
+            /** @description Rules that set this person. */
+            rules: number;
         };
         PersonWrite: {
             displayName: string;

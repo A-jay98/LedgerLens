@@ -2,7 +2,8 @@
 SELECT p.id, p.display_name, (p.user_id IS NOT NULL)::boolean AS has_login,
        (SELECT count(*) FROM account_holder h WHERE h.person_id = p.id)::int AS accounts,
        ((SELECT count(*) FROM txn t WHERE t.person_id = p.id)
-        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions
+        + (SELECT count(*) FROM txn_split sp WHERE sp.person_id = p.id))::int AS transactions,
+       (SELECT count(*) FROM rule r WHERE r.set_person_id = p.id)::int AS rules
 FROM person p
 WHERE p.household_id = $1
 ORDER BY p.created_at, p.id;
@@ -34,6 +35,13 @@ DELETE FROM person WHERE id = @id::uuid AND household_id = @household::uuid AND 
 
 -- Reassigning a person's holdings. Where the target already holds an account the
 -- source's row goes (promoting the target when the source was primary), the rest move.
+-- name: MergeCollidingHolders :exec
+UPDATE account_holder t
+SET card_last4 = CASE WHEN t.card_last4 = '' THEN s.card_last4 ELSE t.card_last4 END,
+    statement_name = CASE WHEN t.statement_name = '' THEN s.statement_name ELSE t.statement_name END
+FROM account_holder s
+WHERE s.person_id = @source::uuid AND t.person_id = @target::uuid AND s.account_id = t.account_id;
+
 -- name: DropCollidingHolders :many
 DELETE FROM account_holder s
 WHERE s.person_id = @source::uuid

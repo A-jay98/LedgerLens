@@ -102,7 +102,7 @@ function DeleteForm({
   onDone: () => void
 }) {
   const del = useDeletePerson()
-  const inUse = person.accounts > 0 || person.transactions > 0
+  const inUse = person.accounts > 0 || person.transactions > 0 || person.rules > 0
   const [target, setTarget] = useState('')
   const ready = !inUse || target !== ''
   return (
@@ -118,8 +118,9 @@ function DeleteForm({
           <p className="text-sm text-ink-muted">
             {person.displayName} holds {person.accounts}{' '}
             {person.accounts === 1 ? 'account' : 'accounts'} and has {person.transactions}{' '}
-            {person.transactions === 1 ? 'transaction' : 'transactions'}. Choose who takes them
-            over. This can't be undone.
+            {person.transactions === 1 ? 'transaction' : 'transactions'}, and is named by{' '}
+            {person.rules} {person.rules === 1 ? 'rule' : 'rules'}. Choose who takes them over. This
+            can't be undone.
           </p>
           <Field label="Move everything to">
             {(id) => (

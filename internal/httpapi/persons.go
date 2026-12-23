@@ -7,7 +7,7 @@ import (
 )
 
 func personOut(p ledger.Person) Person {
-	return Person{Id: p.ID, DisplayName: p.DisplayName, HasLogin: p.HasLogin, Accounts: p.Accounts, Transactions: p.Transactions}
+	return Person{Id: p.ID, DisplayName: p.DisplayName, HasLogin: p.HasLogin, Accounts: p.Accounts, Transactions: p.Transactions, Rules: p.Rules}
 }
 
 // ListPersons lists the household's people.
