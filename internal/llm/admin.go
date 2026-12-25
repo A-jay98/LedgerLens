@@ -124,7 +124,7 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 			code = errCode(err)
 		}
 		ms := int(s.now().Sub(start).Milliseconds())
-		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "test", Items: 1, Usage: u, DurationMs: ms, Error: code}, body, ex)
+		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "test", Usage: u, DurationMs: ms, Error: code}, body, ex)
 		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
 			Time: start, Provider: p.ID, Model: p.Model, Purpose: "test", Items: 1,
 			InputTokens: int32(u.In), OutputTokens: int32(u.Out), DurationMs: int32(ms), Error: code, //nolint:gosec // bounded

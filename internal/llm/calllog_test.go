@@ -85,3 +85,25 @@ func TestCallLogNeedsAnAdmin(t *testing.T) {
 		t.Fatal("read without admin")
 	}
 }
+
+func TestCallLogClipsBeforeKeepingAndScrubsAcrossTheCut(t *testing.T) {
+	e := newEnv(t)
+	const key = "gsk_super-secret-key-1234"
+	big := newFake(t, func(int, map[string]any) (int, string) {
+		return 400, strings.Repeat("x", 1020) + key + strings.Repeat("y", 5000)
+	})
+	e.set(t, "llm.groq_api_key", key)
+	e.set(t, "llm.capture_max_body_kb", 1)
+	s := e.svc(map[string]string{"groq": strings.Replace(big.URL, "http://", "http://user:pw@", 1)})
+	if _, err := s.Test(adminCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	calls, _, _ := s.RecentCalls(adminCtx(t))
+	c, err := s.Call(adminCtx(t), calls[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Response) > 1024 || !c.ResponseCut || strings.Contains(c.Response, "gsk_") || strings.Contains(c.URL, "pw@") {
+		t.Fatalf("resp len=%d cut=%v url=%q", len(c.Response), c.ResponseCut, c.URL)
+	}
+}

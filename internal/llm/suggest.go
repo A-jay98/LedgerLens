@@ -150,7 +150,7 @@ func (s *Service) ask(ctx context.Context, provs []Provider, names, paths []stri
 			last = fmt.Errorf("%s: %s", p.ID, code)
 		}
 		ms := int(s.now().Sub(start).Milliseconds())
-		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "suggest", Items: len(names), Usage: u, DurationMs: ms, Error: code}, body, ex)
+		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "suggest", Usage: u, DurationMs: ms, Error: code}, body, ex)
 		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
 			Time: start, Provider: p.ID, Model: p.Model, Purpose: "suggest", Items: int32(len(names)), //nolint:gosec // ≤200
 			InputTokens: int32(u.In), OutputTokens: int32(u.Out), //nolint:gosec // token counts
