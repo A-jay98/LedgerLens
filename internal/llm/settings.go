@@ -56,7 +56,7 @@ var (
 		Description: "Most requests to language models per day (UTC), all providers together, including failed ones.",
 	})
 	BatchSize = settings.Define(settings.Def[int]{
-		Key: "llm.batch_size", Default: 40, Validate: settings.Between(1, 200),
+		Key: "llm.batch_size", Default: 25, Validate: settings.Between(1, 200),
 		Description: "Merchants per request.",
 	})
 	CaptureCalls = settings.Define(settings.Def[bool]{
@@ -77,16 +77,33 @@ var (
 	})
 )
 
-// Defaults checked against the providers' documentation on 2026-12-22. Both
-// are small, cheap models; change them in settings when a provider retires one.
+// Defaults checked against the providers' documentation on 2026-12-25; see
+// docs/llm.md for the free-tier limits behind them. Both are small models with
+// a usable free tier. Change them in settings when a provider retires one.
 const (
-	// DefaultGeminiModel is Google's recommended small model for new projects
+	// DefaultGeminiModel is a stable Flash-Lite model
 	// (ai.google.dev/gemini-api/docs/models).
 	DefaultGeminiModel = "gemini-3.5-flash-lite"
 	// DefaultGroqModel supports strict JSON-schema output on Groq
-	// (console.groq.com/docs/structured-outputs).
+	// (console.groq.com/docs/structured-outputs) and is not scheduled for
+	// retirement (console.groq.com/docs/deprecations).
 	DefaultGroqModel = "openai/gpt-oss-20b"
 
 	geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 	groqBaseURL   = "https://api.groq.com/openai/v1"
 )
+
+// retiredModels are ids that were defaults or common choices and have been
+// shut down (or are about to be) or lost their free tier. A saved setting that
+// names one is replaced by the provider's default at run time.
+var retiredModels = map[string]struct{}{
+	"llama-3.1-8b-instant":                      {},
+	"llama-3.3-70b-versatile":                   {},
+	"qwen/qwen3-32b":                            {},
+	"qwen/qwen3.6-27b":                          {},
+	"meta-llama/llama-4-scout-17b-16e-instruct": {},
+	"gemini-2.0-flash":                          {},
+	"gemini-2.0-flash-lite":                     {},
+	"gemini-2.5-flash-lite":                     {},
+	"gemini-3.1-flash-lite-preview":             {},
+}

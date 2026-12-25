@@ -2,6 +2,8 @@ package llm
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +53,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		cfg[p.ID] = p
 	}
 	for _, d := range []struct{ id, model string }{
-		{"gemini", GeminiModel.Get(s.settings)}, {"groq", GroqModel.Get(s.settings)}, {"custom", CustomModel.Get(s.settings)},
+		{"gemini", s.model("gemini")}, {"groq", s.model("groq")}, {"custom", CustomModel.Get(s.settings)},
 	} {
 		_, ok := cfg[d.id]
 		st.Providers = append(st.Providers, ProviderInfo{ID: d.id, Configured: ok, Model: d.model})
@@ -98,8 +100,11 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 		return nil, err
 	}
 	q := dbq.New(s.pool)
-	paths := []string{"Food > Coffee", "Transport > Gas"}
-	valid := map[string]struct{}{paths[0]: {}, paths[1]: {}}
+	paths, names := testShape()
+	valid := make(map[string]struct{}, len(paths))
+	for _, p := range paths {
+		valid[p] = struct{}{}
+	}
 	var out []TestResult
 	for _, p := range s.configured() {
 		used, err := q.LlmCallsSince(ctx, s.dayStart())
@@ -110,27 +115,17 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 			out = append(out, TestResult{Provider: p.ID, Error: "daily_cap"})
 			continue
 		}
-		body, err := BuildSuggestRequest(p.Model, []string{"BLUE DOOR COFFEE ROASTERS"}, paths)
-		if err != nil {
-			return nil, err
-		}
 		start := s.now()
-		content, u, ex, err := chat(ctx, s.hc, p, body)
-		if err == nil {
-			_, err = parseAnswer(content, 1, valid)
+		_, err = s.attempt(ctx, q, p, "test", names, paths, valid)
+		var db *dbError
+		if errors.As(err, &db) {
+			return nil, db.err
 		}
 		code := ""
 		if err != nil {
 			code = errCode(err)
 		}
 		ms := int(s.now().Sub(start).Milliseconds())
-		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "test", Usage: u, DurationMs: ms, Error: code}, body, ex)
-		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
-			Time: start, Provider: p.ID, Model: p.Model, Purpose: "test", Items: 1,
-			InputTokens: int32(u.In), OutputTokens: int32(u.Out), DurationMs: int32(ms), Error: code, //nolint:gosec // bounded
-		}); rerr != nil {
-			return nil, rerr
-		}
 		out = append(out, TestResult{Provider: p.ID, OK: code == "", Error: code, DurationMs: ms})
 	}
 	return out, nil
@@ -174,4 +169,18 @@ func Sweepers(pool dbq.DBTX) []jobs.Sweeper {
 			})
 		},
 	}}
+}
+
+// testShape is a made-up request about as big as a real one: a household's
+// worth of category paths and a few merchants, so Test hits the same limits
+// (schema size, tokens) that a real run does.
+func testShape() (paths, names []string) {
+	groups := []string{"Food", "Transport", "Home", "Health", "Fun", "Shopping", "Bills", "Travel"}
+	for _, g := range groups {
+		for i := 1; i <= 8; i++ {
+			paths = append(paths, fmt.Sprintf("%s > Sub %d", g, i))
+		}
+	}
+	names = []string{"BLUE DOOR COFFEE ROASTERS", "NORTHSIDE GAS BAR", "MAPLE LANE PHARMACY", "CORNER BAKERY", "RIVERSIDE CINEMA"}
+	return paths, names
 }

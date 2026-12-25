@@ -20,14 +20,15 @@ func TestCallLogKeepsTextOfFailedCallsWithoutTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls, capturing, err := s.RecentCalls(adminCtx(t))
-	if err != nil || !capturing || len(calls) != 1 {
+	// A 400 to the strict-schema request is retried once in JSON mode: two calls.
+	if err != nil || !capturing || len(calls) != 2 {
 		t.Fatalf("calls=%v capturing=%v err=%v", calls, capturing, err)
 	}
-	c, err := s.Call(adminCtx(t), calls[0].ID)
+	c, err := s.Call(adminCtx(t), calls[1].ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Status != 400 || c.Error != "http_400" || c.Provider != "groq" || c.Purpose != "test" {
+	if c.Status != 400 || !strings.HasPrefix(c.Error, "http_400") || c.Provider != "groq" || c.Purpose != "test" {
 		t.Fatalf("call = %+v", c)
 	}
 	if !strings.Contains(c.Request, "BLUE DOOR COFFEE ROASTERS") || !strings.Contains(c.Response, "bad request") {

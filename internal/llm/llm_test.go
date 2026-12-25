@@ -546,7 +546,7 @@ func TestDisabledSendsNothing(t *testing.T) {
 
 func TestAdminTestRecordsAndReports(t *testing.T) {
 	e := newEnv(t)
-	good := newFake(t, answerAll("Food > Coffee"))
+	good := newFake(t, answerAll("Food > Sub 1"))
 	bad := newFake(t, func(int, map[string]any) (int, string) { return 503, "" })
 	e.set(t, "llm.gemini_api_key", "g")
 	e.set(t, "llm.groq_api_key", "q")
@@ -660,5 +660,44 @@ func TestTimeoutFallsBack(t *testing.T) {
 	}
 	if _, errs := e.calls(t); strings.Join(errs, ",") != "gemini:timeout,groq:" {
 		t.Fatalf("calls = %v", errs)
+	}
+}
+
+func TestHTTP400FallsBackToJSONModeAndSurfacesMessage(t *testing.T) {
+	e := newEnv(t)
+	e.set(t, "llm.groq_api_key", "sekret-key")
+	// Schema request refused with an error echoing the key; JSON mode works.
+	f := newFake(t, func(n int, req map[string]any) (int, string) {
+		rf, _ := req["response_format"].(map[string]any)
+		if rf["type"] == "json_schema" {
+			return 400, `{"error":{"message":"bad schema   for sekret-key\nplease fix","type":"invalid_request_error","code":"invalid_json_schema"}}`
+		}
+		return answerAll("Food > Sub 1")(n, req)
+	})
+	s := e.svc(map[string]string{"groq": f.URL})
+	rs, err := s.Test(adminCtx(t))
+	if err != nil || len(rs) != 1 || !rs[0].OK || f.count() != 2 {
+		t.Fatalf("results = %+v err=%v calls=%d", rs, err, f.count())
+	}
+	st, err := s.Status(adminCtx(t))
+	if err != nil || len(st.RecentErrors) != 1 {
+		t.Fatalf("status = %+v err=%v", st, err)
+	}
+	if got, want := st.RecentErrors[0].Error, "http_400: invalid_json_schema: bad schema for [redacted] please fix"; got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+func TestRetiredSavedModelIsReplaced(t *testing.T) {
+	e := newEnv(t)
+	e.set(t, "llm.groq_api_key", "q")
+	e.set(t, "llm.groq_model", "llama-3.1-8b-instant")
+	f := newFake(t, answerAll("Food > Sub 1"))
+	s := e.svc(map[string]string{"groq": f.URL})
+	if _, err := s.Test(adminCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(f.bodies[0]), `"model":"`+llm.DefaultGroqModel+`"`) {
+		t.Fatalf("body = %s", f.bodies[0])
 	}
 }

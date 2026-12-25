@@ -152,7 +152,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	}{
 		Ledger:     ledger.New(ledger.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Imports:    importsSvc,
-		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Worker: llmWorker, Categorise: categoriser.Run}),
+		LLM:        llm.New(llm.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Worker: llmWorker, Categorise: categoriser.Run, BatchPause: 6 * time.Second}),
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, DueStatements: importsSvc.DueStatements}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Categorise: categoriser.Run}),

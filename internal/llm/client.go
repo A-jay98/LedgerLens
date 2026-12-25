@@ -23,11 +23,45 @@ type Provider struct {
 
 type usage struct{ In, Out int }
 
-// callError carries a short code, never the provider's text: error bodies can
-// echo the request. The text itself goes to the call log (admin only).
-type callError struct{ code string }
+// callError carries a short code and, for an HTTP failure, the provider's own
+// error message after a clean-up (see providerMessage).
+type callError struct{ code, detail string }
 
-func (e *callError) Error() string { return e.code }
+func (e *callError) Error() string {
+	if e.detail == "" {
+		return e.code
+	}
+	return e.code + ": " + e.detail
+}
+
+const maxDetailRunes = 240
+
+// providerMessage extracts error.message from an OpenAI-style error body,
+// flattens whitespace, removes the API key if the provider echoed it and cuts
+// the result short. Anything that is not such a body gives "".
+func providerMessage(body []byte, key string) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+			Type    string `json:"type"`
+			Code    any    `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &e) != nil || e.Error.Message == "" {
+		return ""
+	}
+	msg := strings.Join(strings.Fields(e.Error.Message), " ")
+	if c, ok := e.Error.Code.(string); ok && c != "" {
+		msg = c + ": " + msg
+	}
+	if key != "" {
+		msg = strings.ReplaceAll(msg, key, "[redacted]")
+	}
+	if r := []rune(msg); len(r) > maxDetailRunes {
+		msg = string(r[:maxDetailRunes]) + "…"
+	}
+	return msg
+}
 
 const maxResponseBytes = 1 << 20
 
@@ -47,7 +81,7 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 	ex := exchange{URL: url}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return "", usage{}, ex, &callError{"bad_request"}
+		return "", usage{}, ex, &callError{code: "bad_request"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -59,9 +93,9 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 		ex.Failure = err.Error()
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-			return "", usage{}, ex, &callError{"timeout"}
+			return "", usage{}, ex, &callError{code: "timeout"}
 		}
-		return "", usage{}, ex, &callError{"network"}
+		return "", usage{}, ex, &callError{code: "network"}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	ex.Status = resp.StatusCode
@@ -69,10 +103,10 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 	ex.Response = data
 	if err != nil {
 		ex.Failure = err.Error()
-		return "", usage{}, ex, &callError{"network"}
+		return "", usage{}, ex, &callError{code: "network"}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", usage{}, ex, &callError{"http_" + strconv.Itoa(resp.StatusCode)}
+		return "", usage{}, ex, &callError{"http_" + strconv.Itoa(resp.StatusCode), providerMessage(data, p.APIKey)}
 	}
 	var out struct {
 		Choices []struct {
@@ -86,7 +120,7 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil || len(out.Choices) == 0 {
-		return "", usage{}, ex, &callError{"invalid_output"}
+		return "", usage{}, ex, &callError{code: "invalid_output"}
 	}
 	return out.Choices[0].Message.Content, usage{In: out.Usage.Prompt, Out: out.Usage.Completion}, ex, nil
 }
