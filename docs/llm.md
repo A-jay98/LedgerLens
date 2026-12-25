@@ -46,3 +46,7 @@ Providers and whether they are configured, requests today and this month, mercha
 ## Not proven without a key
 
 Only fake servers were used. Not verified against the real services: that Gemini's OpenAI-compatible endpoint accepts the strict schema (`additionalProperties: false`, an `enum` of paths) as sent, and the free-tier limits of the default models. **Admin → LLM → Test** shows this on the first real key.
+
+## Call log (debugging)
+
+Admin → LLM lists the most recent requests and opens the exact request and response body of each, including failed and timed-out calls. It is kept in memory only (bounded ring, lost on restart), admin-only, and controlled by the `llm.capture_calls`, `llm.capture_max_calls` and `llm.capture_max_body_kb` settings. The bodies contain merchant names from the household's transactions. The API key travels in the `Authorization` header, which is never recorded, and any copy of it echoed back in a body is replaced with `[redacted]`. The persistent `llm_call` table is unchanged and still holds no text.

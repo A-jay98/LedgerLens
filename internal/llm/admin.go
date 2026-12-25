@@ -115,7 +115,7 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 			return nil, err
 		}
 		start := s.now()
-		content, u, err := chat(ctx, s.hc, p, body)
+		content, u, ex, err := chat(ctx, s.hc, p, body)
 		if err == nil {
 			_, err = parseAnswer(content, 1, valid)
 		}
@@ -124,6 +124,7 @@ func (s *Service) Test(ctx context.Context) ([]TestResult, error) {
 			code = errCode(err)
 		}
 		ms := int(s.now().Sub(start).Milliseconds())
+		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: "test", Items: 1, Usage: u, DurationMs: ms, Error: code}, body, ex)
 		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
 			Time: start, Provider: p.ID, Model: p.Model, Purpose: "test", Items: 1,
 			InputTokens: int32(u.In), OutputTokens: int32(u.Out), DurationMs: int32(ms), Error: code, //nolint:gosec // bounded

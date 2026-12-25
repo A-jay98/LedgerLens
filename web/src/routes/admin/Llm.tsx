@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from '../../api/client'
 import type { components } from '../../api/schema'
 import { PageHeader } from '../../components/EmptyState'
+import { Sheet } from '../../components/Sheet'
 import { btn, card, ErrorLine, Loading, Pill, Table, td } from '../../components/ui'
 import { must, mustOk } from '../../lib/api'
 import { when } from '../../lib/format'
@@ -10,6 +12,7 @@ type Status = components['schemas']['AdminLlm']
 type Usage = components['schemas']['LlmUsage']
 
 const KEY = ['admin', 'llm'] as const
+const CALLS = ['admin', 'llm', 'calls'] as const
 
 function useLlmStatus() {
   return useQuery({
@@ -35,6 +38,115 @@ function useRun() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   })
+}
+
+function useCalls() {
+  return useQuery({
+    queryKey: CALLS,
+    queryFn: async () => must(await api.GET('/admin/llm/calls')),
+    refetchInterval: 15_000,
+  })
+}
+
+/** Pretty-prints JSON text; anything else is shown as received. */
+function pretty(text: string) {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    return text
+  }
+}
+
+function CallText({ title, text, cut }: { title: string; text: string; cut: boolean }) {
+  return (
+    <section className="mt-4">
+      <h4 className="text-sm font-semibold text-ink-muted">{title}</h4>
+      <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs">
+        {text === '' ? '(empty)' : pretty(text)}
+      </pre>
+      {cut && (
+        <p className="mt-1 text-xs text-ink-muted">
+          Cut to the size limit (llm.capture_max_body_kb).
+        </p>
+      )}
+    </section>
+  )
+}
+
+function CallDetail({ id }: { id: number }) {
+  const q = useQuery({
+    queryKey: [...CALLS, id],
+    queryFn: async () => must(await api.GET('/admin/llm/calls/{id}', { params: { path: { id } } })),
+  })
+  const c = q.data
+  return (
+    <div>
+      <Loading query={q} />
+      {c && (
+        <>
+          <p className="text-sm text-ink-muted">
+            <span className="capitalize">{c.provider}</span> ·{' '}
+            <span className="font-mono">{c.model}</span> ·{' '}
+            {c.status === 0 ? 'no response' : `HTTP ${c.status}`} · {c.durationMs} ms
+          </p>
+          <p className="mt-1 break-all font-mono text-xs text-ink-muted">POST {c.url}</p>
+          {c.failure && <p className="mt-1 break-all font-mono text-xs text-bad">{c.failure}</p>}
+          <CallText title="Request body" text={c.request} cut={c.requestCut} />
+          <CallText title="Response body" text={c.response} cut={c.responseCut} />
+          <p className="mt-3 text-xs text-ink-muted">
+            The API key is sent in a header and is never recorded.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Calls() {
+  const q = useCalls()
+  const [open, setOpen] = useState<number | null>(null)
+  const calls = q.data?.calls ?? []
+  return (
+    <section>
+      <h3 className="mb-2 text-sm font-semibold text-ink-muted">Recent requests</h3>
+      <Loading query={q} />
+      {q.data && !q.data.capturing && (
+        <p className="mb-2 text-sm text-ink-muted">
+          Recording is off (llm.capture_calls in Settings). Earlier requests are listed below.
+        </p>
+      )}
+      {q.data &&
+        (calls.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            None yet. Press Test or Run now; the exact request and response are kept here until the
+            app restarts.
+          </p>
+        ) : (
+          <Table head={['When', 'Provider', 'Kind', 'Result', 'Time', 'Tokens', '']}>
+            {calls.map((c) => (
+              <tr key={c.id}>
+                <td className={`${td} whitespace-nowrap`}>{when(c.time)}</td>
+                <td className={`${td} capitalize`}>{c.provider}</td>
+                <td className={td}>{c.purpose}</td>
+                <td className={td}>
+                  {c.error ? <Pill tone="bad">{c.error}</Pill> : <Pill tone="ok">{c.status}</Pill>}
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{c.durationMs} ms</td>
+                <td className={td}>{number.format(c.inputTokens + c.outputTokens)}</td>
+                <td className={td}>
+                  <button type="button" className={btn} onClick={() => setOpen(c.id)}>
+                    View
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </Table>
+        ))}
+      <Sheet open={open !== null} onClose={() => setOpen(null)} title="Request and response">
+        {open !== null && <CallDetail id={open} />}
+      </Sheet>
+    </section>
+  )
 }
 
 const number = new Intl.NumberFormat('en-CA')
@@ -129,6 +241,7 @@ function Body({ s }: { s: Status }) {
         <UsageCard title="Today (UTC)" u={s.today} />
         <UsageCard title="This month" u={s.month} />
       </div>
+      <Calls />
       <section>
         <h3 className="mb-2 text-sm font-semibold text-ink-muted">Recent errors</h3>
         {s.recentErrors.length === 0 ? (

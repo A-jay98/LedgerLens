@@ -1636,6 +1636,37 @@ paths:
           description: "Queued."
         default:
           $ref: "#/components/responses/Problem"
+  /admin/llm/calls:
+    get:
+      operationId: adminLlmCalls
+      tags: [admin]
+      x-roles: [admin]
+      summary: "Recent language model requests, newest first, without their text"
+      description: "Kept in memory while llm.capture_calls is on; lost on restart."
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmCallList" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/llm/calls/{id}:
+    get:
+      operationId: adminLlmCall
+      tags: [admin]
+      x-roles: [admin]
+      summary: "One recorded request with the exact request and response text"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmCallDetail" }
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/telemetry:
     get:
       operationId: adminTelemetry
@@ -2589,6 +2620,38 @@ components:
         merchants: { type: integer }
         inputTokens: { type: integer }
         outputTokens: { type: integer }
+    LlmCallList:
+      type: object
+      required: [capturing, calls]
+      properties:
+        capturing: { type: boolean, description: "False when llm.capture_calls is off." }
+        calls: { type: array, items: { $ref: "#/components/schemas/LlmCall" } }
+    LlmCall:
+      type: object
+      required: [id, time, provider, model, purpose, status, durationMs, inputTokens, outputTokens]
+      properties:
+        id: { type: integer, format: int64 }
+        time: { type: string, format: date-time }
+        provider: { type: string }
+        model: { type: string }
+        purpose: { type: string, description: "suggest or test." }
+        status: { type: integer, description: "HTTP status; 0 when no response arrived." }
+        durationMs: { type: integer }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        error: { type: string, description: "Short code; absent on success." }
+    LlmCallDetail:
+      allOf:
+        - $ref: "#/components/schemas/LlmCall"
+        - type: object
+          required: [url, request, response, requestCut, responseCut]
+          properties:
+            url: { type: string }
+            failure: { type: string, description: "Transport error text when no response arrived." }
+            request: { type: string }
+            response: { type: string }
+            requestCut: { type: boolean }
+            responseCut: { type: boolean }
     AdminTelemetry:
       type: object
       required: [days, parsers, coverage]

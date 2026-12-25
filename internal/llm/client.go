@@ -24,20 +24,30 @@ type Provider struct {
 type usage struct{ In, Out int }
 
 // callError carries a short code, never the provider's text: error bodies can
-// echo the request.
+// echo the request. The text itself goes to the call log (admin only).
 type callError struct{ code string }
 
 func (e *callError) Error() string { return e.code }
 
 const maxResponseBytes = 1 << 20
 
+// exchange is what went over the wire, kept for the call log. The request
+// body is the caller's; the API key is only ever in a header and is not here.
+type exchange struct {
+	URL      string
+	Status   int    // 0 when no response arrived
+	Response []byte // raw body, whatever the status
+	Failure  string // transport error text when there was no response
+}
+
 // chat posts body to the provider and returns the first choice's text. Any
 // failure is a callError so the caller falls through to the next provider.
-func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string, usage, error) {
+func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string, usage, exchange, error) {
 	url := strings.TrimRight(p.BaseURL, "/") + "/chat/completions"
+	ex := exchange{URL: url}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return "", usage{}, &callError{"bad_request"}
+		return "", usage{}, ex, &callError{"bad_request"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -46,19 +56,23 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
+		ex.Failure = err.Error()
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-			return "", usage{}, &callError{"timeout"}
+			return "", usage{}, ex, &callError{"timeout"}
 		}
-		return "", usage{}, &callError{"network"}
+		return "", usage{}, ex, &callError{"network"}
 	}
 	defer func() { _ = resp.Body.Close() }()
+	ex.Status = resp.StatusCode
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	ex.Response = data
 	if err != nil {
-		return "", usage{}, &callError{"network"}
+		ex.Failure = err.Error()
+		return "", usage{}, ex, &callError{"network"}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", usage{}, &callError{"http_" + strconv.Itoa(resp.StatusCode)}
+		return "", usage{}, ex, &callError{"http_" + strconv.Itoa(resp.StatusCode)}
 	}
 	var out struct {
 		Choices []struct {
@@ -72,9 +86,9 @@ func chat(ctx context.Context, hc *http.Client, p Provider, body []byte) (string
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil || len(out.Choices) == 0 {
-		return "", usage{}, &callError{"invalid_output"}
+		return "", usage{}, ex, &callError{"invalid_output"}
 	}
-	return out.Choices[0].Message.Content, usage{In: out.Usage.Prompt, Out: out.Usage.Completion}, nil
+	return out.Choices[0].Message.Content, usage{In: out.Usage.Prompt, Out: out.Usage.Completion}, ex, nil
 }
 
 // defaultHTTPClient never follows redirects: a 307 would re-send the body

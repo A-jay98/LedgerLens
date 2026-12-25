@@ -47,6 +47,7 @@ type Service struct {
 	categorise func(ctx context.Context, household uuid.UUID) error
 	hc         *http.Client
 	endpoints  map[string]string
+	calls      *callLog
 }
 
 // New returns the service.
@@ -61,7 +62,7 @@ func New(c Config) *Service {
 	}
 	s := &Service{
 		pool: c.Pool, settings: c.Settings, jobs: c.Jobs, now: now,
-		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints,
+		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints, calls: &callLog{},
 	}
 	if c.Worker != nil {
 		c.Worker.svc.Store(s)
