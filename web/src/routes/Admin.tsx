@@ -25,12 +25,12 @@ const TABS = [
   { to: '/admin', label: 'Overview', end: true },
   { to: '/admin/logs', label: 'Logs' },
   { to: '/admin/jobs', label: 'Jobs' },
-  { to: '/admin/settings', label: 'Settings' },
   { to: '/admin/users', label: 'Users' },
   { to: '/admin/audit', label: 'Audit' },
   { to: '/admin/access', label: 'Access' },
   { to: '/admin/llm', label: 'LLM' },
   { to: '/admin/telemetry', label: 'Telemetry' },
+  { to: '/admin/settings', label: 'General' },
 ]
 
 /** Admin area chrome: a tab bar over the page. Separate from the user's own Profile. */

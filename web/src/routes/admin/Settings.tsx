@@ -24,7 +24,7 @@ function fromText(s: Setting, text: string): unknown {
   }
 }
 
-function Editor({ s }: { s: Setting }) {
+export function Editor({ s }: { s: Setting }) {
   const set = useSetSetting()
   const reset = useResetSetting()
   const [draft, setDraft] = useState<string | null>(null)
@@ -49,6 +49,7 @@ function Editor({ s }: { s: Setting }) {
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
+          aria-label={s.key}
           checked={s.value === true}
           disabled={set.isPending}
           onChange={(e) => save(e.target.checked)}
@@ -136,17 +137,55 @@ function Editor({ s }: { s: Setting }) {
   )
 }
 
-const TITLES: Record<string, string> = {
-  flag: 'Feature flags',
-  log: 'Logging',
-  retention: 'Retention',
-  auth: 'Sign-in',
+/**
+ * Where each setting is edited. A setting is shown in exactly one admin tab: the first
+ * placement that matches its key, otherwise the General tab. A new setting only needs a
+ * line here to move next to the feature it controls. `retention.*` keys are placed by exact
+ * name, so a new one needs its own line or it lands in General.
+ */
+export type SettingsTab = 'general' | 'llm' | 'logs' | 'access' | 'audit' | 'users'
+
+const PLACEMENTS: { match: (key: string) => boolean; tab: SettingsTab }[] = [
+  { match: (k) => k.startsWith('llm.') || k === 'retention.llm_call_days', tab: 'llm' },
+  { match: (k) => k.startsWith('log.') || k === 'retention.app_log_days', tab: 'logs' },
+  { match: (k) => k === 'retention.access_log_days', tab: 'access' },
+  { match: (k) => k === 'retention.audit_days', tab: 'audit' },
+  { match: (k) => k.startsWith('auth.') || k === 'retention.expired_auth_days', tab: 'users' },
+]
+
+export function tabFor(key: string): SettingsTab {
+  return PLACEMENTS.find((p) => p.match(key))?.tab ?? 'general'
 }
 
+const TITLES: Record<string, string> = {
+  flag: 'Feature flags',
+  categorise: 'Categorisation',
+  reminders: 'Reminders',
+  orders: 'Orders',
+}
+
+/** The settings that belong to one admin tab, as editors, with no page chrome. */
+export function SettingsSection({ tab, title = 'Settings' }: { tab: SettingsTab; title?: string }) {
+  const q = useSettings()
+  const mine = (q.data ?? []).filter((s) => tabFor(s.key) === tab)
+  if (!q.data) return <Loading query={q} />
+  if (mine.length === 0) return null
+  return (
+    <section className={card} aria-label={title}>
+      <h2 className="mb-1 text-[17px] font-semibold">{title}</h2>
+      {mine.map((s) => (
+        <Editor key={s.key} s={s} />
+      ))}
+    </section>
+  )
+}
+
+/** General: settings that belong to no other tab, grouped by prefix. */
 export function Settings() {
   const q = useSettings()
   const groups = new Map<string, Setting[]>()
   for (const s of q.data ?? []) {
+    if (tabFor(s.key) !== 'general') continue
     const g = s.key.split('.')[0] ?? s.key
     groups.set(g, [...(groups.get(g) ?? []), s])
   }
@@ -155,8 +194,9 @@ export function Settings() {
   )
   return (
     <>
-      <PageHeader title="Settings">
-        Runtime configuration and feature flags. Changes apply immediately and are audited.
+      <PageHeader title="General">
+        Feature flags and settings that don't belong to another tab. Changes apply immediately and
+        are audited.
       </PageHeader>
       <Loading query={q} />
       <div className="flex flex-col gap-4">

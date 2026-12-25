@@ -7,6 +7,7 @@ import { Sheet } from '../../components/Sheet'
 import { btn, card, ErrorLine, Loading, Pill, Table, td } from '../../components/ui'
 import { must, mustOk } from '../../lib/api'
 import { when } from '../../lib/format'
+import { SettingsSection } from './Settings'
 
 type Status = components['schemas']['AdminLlm']
 type Usage = components['schemas']['LlmUsage']
@@ -183,8 +184,8 @@ function Body({ s }: { s: Status }) {
             {ready
               ? 'New merchants are sent to the first provider that answers. Only the merchant name (digits hidden) and your category names are sent: never amounts, dates, accounts or people.'
               : s.enabled
-                ? 'Nothing is sent anywhere until a key is added. New merchants wait in Review meanwhile. Add one under Settings (llm.gemini_api_key or llm.groq_api_key), then press Test.'
-                : 'Turn llm.enabled on in Settings to use it.'}
+                ? 'Nothing is sent anywhere until a key is added. New merchants wait in Review meanwhile. Add one under Provider, model and keys below (llm.gemini_api_key or llm.groq_api_key), then press Test.'
+                : 'Turn llm.enabled on under Provider, model and keys below to use it.'}
           </p>
         </div>
         <ul className="mt-4 divide-y divide-border text-sm">
@@ -237,6 +238,7 @@ function Body({ s }: { s: Status }) {
           </ul>
         )}
       </section>
+      <SettingsSection tab="llm" title="Provider, model and keys" />
       <div className="grid gap-4 sm:grid-cols-2">
         <UsageCard title="Today (UTC)" u={s.today} />
         <UsageCard title="This month" u={s.month} />

@@ -29,7 +29,7 @@ Plain `net/http` against OpenAI-compatible `chat/completions` with `response_for
 | Groq | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` | console.groq.com/docs/structured-outputs (strict schema output; not on the deprecation list at console.groq.com/docs/deprecations) |
 | Custom | `llm.custom_base_url` | `llm.custom_model` | any compatible server, e.g. Ollama |
 
-Models are settings; change them when a provider retires one. Keys are secret settings (`llm.gemini_api_key`, `llm.groq_api_key`, `llm.custom_api_key`), write-only in Admin → Settings.
+Models are settings; change them when a provider retires one. Keys are secret settings (`llm.gemini_api_key`, `llm.groq_api_key`, `llm.custom_api_key`), write-only in Admin → LLM.
 
 Other settings: `llm.enabled`, `llm.max_calls_per_day` (50, UTC day, every request counts including failures), `llm.batch_size` (25; Groq's free tier allows about 8K tokens a minute), a 6 s pause between requests of one run, `retention.llm_call_days` (180).
 

@@ -7,7 +7,7 @@ import (
 )
 
 // ShopNames lists the shops whose charges the Orders screen offers. It shows
-// up in Admin → Settings by itself. Shops of imported orders count too.
+// up in Admin → General by itself. Shops of imported orders count too.
 var ShopNames = settings.Define(settings.Def[string]{
 	Key:     "orders.shop_names",
 	Default: "amazon",

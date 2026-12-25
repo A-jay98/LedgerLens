@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
+import { tabFor } from './Settings'
 
 const ME = {
   id: '018f0000-0000-7000-8000-000000000001',
@@ -78,12 +79,13 @@ it('shows the overview with health, backups and problems', async () => {
   expect(screen.getByText('1 waiting to be added')).toBeInTheDocument()
   expect(screen.getByText(/2.0 GB free of 8.0 GB/)).toBeInTheDocument()
   expect(screen.getByText(/leaves backups to you/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/admin/settings')
+  expect(screen.getByRole('link', { name: 'General' })).toHaveAttribute('href', '/admin/settings')
 })
 
 it('saves a changed setting and can restore its default', async () => {
-  const calls = mount('/admin/settings', {
+  const calls = mount('/admin/logs', {
     'GET /api/me': ME,
+    'GET /api/admin/logs': { entries: [] },
     'GET /api/admin/settings': { settings: [SETTING] },
     'PUT /api/admin/settings/retention.app_log_days': { ...SETTING, isSet: true, value: 30 },
   })
@@ -121,11 +123,11 @@ it('never shows a secret value and lists users with actions', async () => {
     'GET /api/me': ME,
     'GET /api/admin/settings': {
       settings: [
-        { key: 'llm.api_key', kind: 'string', description: 'Key.', secret: true, isSet: true },
+        { key: 'orders.api_key', kind: 'string', description: 'Key.', secret: true, isSet: true },
       ],
     },
   })
-  const field = await screen.findByLabelText('llm.api_key')
+  const field = await screen.findByLabelText('orders.api_key')
   expect(field).toHaveValue('')
   expect(field).toHaveAttribute('type', 'password')
 })
@@ -202,4 +204,38 @@ it('links a waiting login to a person without one, and removes members', async (
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   await userEvent.click(await screen.findByRole('button', { name: 'Remove from household' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+})
+
+it('shows each setting only in the tab it belongs to', async () => {
+  const mk = (key: string) => ({
+    key,
+    kind: 'string',
+    description: key,
+    secret: false,
+    isSet: false,
+    default: '',
+    value: '',
+  })
+  mount('/admin/settings', {
+    'GET /api/me': ME,
+    'GET /api/admin/settings': { settings: [mk('flag.demo'), mk('llm.gemini_model')] },
+  })
+  expect(await screen.findByLabelText('flag.demo')).toBeInTheDocument()
+  expect(screen.queryByLabelText('llm.gemini_model')).not.toBeInTheDocument()
+})
+
+it.each([
+  ['llm.groq_api_key', 'llm'],
+  ['llm.capture_calls', 'llm'],
+  ['retention.llm_call_days', 'llm'],
+  ['log.level', 'logs'],
+  ['retention.app_log_days', 'logs'],
+  ['retention.access_log_days', 'access'],
+  ['retention.audit_days', 'audit'],
+  ['auth.session_days', 'users'],
+  ['retention.expired_auth_days', 'users'],
+  ['flag.mcp', 'general'],
+  ['categorise.auto_accept', 'general'],
+])('places %s in the %s tab', (key, tab) => {
+  expect(tabFor(key)).toBe(tab)
 })

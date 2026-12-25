@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/EmptyState'
 import { input, Loading, Pill, Table, td } from '../../components/ui'
 import { when } from '../../lib/format'
 import { useAccess, useAudit } from './api'
+import { SettingsSection } from './Settings'
 
 export function Audit() {
   const [action, setAction] = useState('')
@@ -42,6 +43,9 @@ export function Audit() {
             ))}
           </Table>
         ))}
+      <div className="mt-8">
+        <SettingsSection tab="audit" title="Retention" />
+      </div>
     </>
   )
 }
@@ -97,6 +101,9 @@ export function Access() {
             ))}
           </Table>
         ))}
+      <div className="mt-8">
+        <SettingsSection tab="access" title="Retention" />
+      </div>
     </>
   )
 }
