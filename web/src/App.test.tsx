@@ -106,9 +106,13 @@ it('switches theme and remembers it', async () => {
 
 it('cycles the theme from the nav toggle', async () => {
   mount('/', ME)
-  await userEvent.click((await screen.findAllByRole('button', { name: /^Theme: System/ })).at(0) as HTMLElement)
+  await userEvent.click(
+    (await screen.findAllByRole('button', { name: /^Theme: System/ })).at(0) as HTMLElement,
+  )
   expect(localStorage.getItem('ll-theme')).toBe('light')
-  await userEvent.click((await screen.findAllByRole('button', { name: /^Theme: Light/ })).at(0) as HTMLElement)
+  await userEvent.click(
+    (await screen.findAllByRole('button', { name: /^Theme: Light/ })).at(0) as HTMLElement,
+  )
   expect(document.documentElement.dataset.theme).toBe('dark')
 })
 
