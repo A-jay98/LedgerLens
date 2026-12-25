@@ -21,27 +21,33 @@ Merchant names are untrusted text. The prompt says so, and the answer is treated
 
 ## Providers
 
-Plain `net/http` against OpenAI-compatible `chat/completions` with `response_format: json_schema` (strict). Tried in order, falling through on any failure (429, 5xx, timeout, network, invalid output):
+Plain `net/http` against OpenAI-compatible `chat/completions` with `response_format: json_schema` (strict). Tried in order, falling through on any failure. A 400 to the strict-schema request is retried once in plain JSON mode (the answer is validated as data either way) (429, 5xx, timeout, network, invalid output):
 
 | Provider | Base URL | Default model | Source |
 |---|---|---|---|
-| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.5-flash-lite` | ai.google.dev/gemini-api/docs/models (checked 2026-12-22; free-tier availability of this model was not stated there) |
-| Groq | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` | console.groq.com/docs/structured-outputs (one of the models with strict schema output) |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.5-flash-lite` | ai.google.dev/gemini-api/docs/models (checked 2026-12-25) |
+| Groq | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` | console.groq.com/docs/structured-outputs (strict schema output; not on the deprecation list at console.groq.com/docs/deprecations) |
 | Custom | `llm.custom_base_url` | `llm.custom_model` | any compatible server, e.g. Ollama |
 
 Models are settings; change them when a provider retires one. Keys are secret settings (`llm.gemini_api_key`, `llm.groq_api_key`, `llm.custom_api_key`), write-only in Admin → Settings.
 
-Other settings: `llm.enabled`, `llm.max_calls_per_day` (50, UTC day, every request counts including failures), `llm.batch_size` (40), `retention.llm_call_days` (180).
+Other settings: `llm.enabled`, `llm.max_calls_per_day` (50, UTC day, every request counts including failures), `llm.batch_size` (25; Groq's free tier allows about 8K tokens a minute), a 6 s pause between requests of one run, `retention.llm_call_days` (180).
 
 ## Flow
 
 The after-import pipeline ends with an `llm` step that enqueues `llm.suggest{household_id}` (unique per household while pending) when a provider is configured. The job asks in batches until no merchant is waiting, the day's cap is spent or all providers fail, stores the answer on `merchant.suggested_*` (`suggested_at` is set even when the model gave no usable category, so a merchant is asked once), then runs the `categorise` step so suggestions reach transactions. Provider failures are not job errors (no retry storm); they are in `llm_call` and Admin → LLM, and the next import or **Run now** tries again.
 
-Every request is a row in `llm_call` (provider, model, purpose, counts, tokens, duration, a short error code such as `http_429`), never text.
+Every request is a row in `llm_call` (provider, model, purpose, counts, tokens, duration, an error such as `http_429` or `http_400: <the provider's own message, cleaned, max 240 chars, key removed>`), never the request or reply text.
 
 ## Admin → LLM
 
-Providers and whether they are configured, requests today and this month, merchants waiting, **Test** (one made-up merchant to each configured provider), **Run now**, recent errors.
+Providers and whether they are configured, requests today and this month, merchants waiting, **Test** (a made-up request of realistic size, 64 categories and 5 merchants, to each configured provider), **Run now**, recent errors.
+
+## Free-tier limits (read 2026-12-25)
+
+- Groq (console.groq.com/docs/rate-limits): `openai/gpt-oss-20b` and `-120b`, `qwen/qwen3.8-27b`: 10 requests/min, 100/day, 8K tokens/min, 200K tokens/day. The page labels the table as developer-plan base limits.
+- Gemini: Google no longer lists numbers in the docs (ai.google.dev/gemini-api/docs/rate-limits points to AI Studio). A third-party reading of AI Studio from 2026-10-21 (imisofts.com/blog/gemini-api-free-tier-limits) gives `gemini-3.5-flash-lite` 15/min, 500/day, 250K tokens/min; `gemini-3.8-flash` 5/min, 20/day; `gemini-2.5-flash-lite` 10/min, 20/day. Check your own project in AI Studio.
+- Saved settings naming a retired model (Groq llama-3.1/3.3, qwen3-32b, qwen3.6, llama-4-scout; Gemini 2.0, 2.5-flash-lite) fall back to the provider default at run time.
 
 ## Not proven without a key
 

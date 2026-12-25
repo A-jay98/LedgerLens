@@ -72,7 +72,14 @@ func (s *Service) Suggest(ctx context.Context, household uuid.UUID) error {
 		valid[p] = struct{}{}
 	}
 	stored := 0
-	for {
+	for batch := 0; ; batch++ {
+		if batch > 0 && s.pause > 0 {
+			select {
+			case <-time.After(s.pause):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		rows, err := q.LlmPendingMerchants(ctx, dbq.LlmPendingMerchantsParams{
 			HouseholdID: household, SkipPattern: personToPersonPattern, MaxRows: int32(BatchSize.Get(s.settings)), //nolint:gosec // validated 1..200
 		})
@@ -134,7 +141,34 @@ func (s *Service) ask(ctx context.Context, provs []Provider, names, paths []stri
 		if int(used) >= MaxCallsPerDay.Get(s.settings) {
 			return nil, errCap
 		}
-		body, err := BuildSuggestRequest(p.Model, names, paths)
+		ans, err := s.attempt(ctx, q, p, "suggest", names, paths, valid)
+		if err == nil {
+			return ans, nil
+		}
+		var db *dbError
+		if errors.As(err, &db) {
+			return nil, db.err
+		}
+		last = fmt.Errorf("%s: %s", p.ID, errCode(err))
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	return nil, last
+}
+
+// dbError marks a failure to record a call, which stops the run.
+type dbError struct{ err error }
+
+func (e *dbError) Error() string { return e.err.Error() }
+
+// attempt asks one provider, recording each request in llm_call. When the
+// provider answers 400 to the strict-schema request (a model or endpoint that
+// refuses the schema), it asks once more in plain JSON mode; the answer is
+// validated as data either way.
+func (s *Service) attempt(ctx context.Context, q *dbq.Queries, p Provider, purpose string, names, paths []string, valid map[string]struct{}) (map[int]answer, error) {
+	for schema := true; ; schema = false {
+		body, err := buildSuggestRequest(p.Model, names, paths, schema)
 		if err != nil {
 			return nil, err
 		}
@@ -147,30 +181,37 @@ func (s *Service) ask(ctx context.Context, provs []Provider, names, paths []stri
 		code := ""
 		if err != nil {
 			code = errCode(err)
-			last = fmt.Errorf("%s: %s", p.ID, code)
+			if !schema {
+				code += " (json mode)"
+			}
 		}
 		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
-			Time: start, Provider: p.ID, Model: p.Model, Purpose: "suggest", Items: int32(len(names)), //nolint:gosec // ≤200
+			Time: start, Provider: p.ID, Model: p.Model, Purpose: purpose, Items: int32(len(names)), //nolint:gosec // ≤200
 			InputTokens: int32(u.In), OutputTokens: int32(u.Out), //nolint:gosec // token counts
 			DurationMs: int32(s.now().Sub(start).Milliseconds()), Error: code, //nolint:gosec // bounded by the client timeout
 		}); rerr != nil {
-			return nil, rerr
+			return nil, &dbError{rerr}
 		}
 		if err == nil {
 			return ans, nil
 		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+		var ce *callError
+		if !schema || ctx.Err() != nil || !errors.As(err, &ce) || ce.code != "http_400" || s.capReached(ctx, q) {
+			return nil, err
 		}
 	}
-	return nil, last
+}
+
+func (s *Service) capReached(ctx context.Context, q *dbq.Queries) bool {
+	used, err := q.LlmCallsSince(ctx, s.dayStart())
+	return err != nil || int(used) >= MaxCallsPerDay.Get(s.settings)
 }
 
 func errCode(err error) string {
 	var ce *callError
 	switch {
 	case errors.As(err, &ce):
-		return ce.code
+		return ce.Error()
 	case errors.Is(err, errInvalidOutput):
 		return "invalid_output"
 	default:

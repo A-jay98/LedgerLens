@@ -36,6 +36,9 @@ type Config struct {
 	// Endpoints overrides a provider's base URL by id (tests point these at
 	// fake servers).
 	Endpoints map[string]string
+	// BatchPause is the wait between two requests of one run, to stay under
+	// the providers' free per-minute limits. Zero means none.
+	BatchPause time.Duration
 }
 
 // Service is the llm feature.
@@ -47,6 +50,7 @@ type Service struct {
 	categorise func(ctx context.Context, household uuid.UUID) error
 	hc         *http.Client
 	endpoints  map[string]string
+	pause      time.Duration
 }
 
 // New returns the service.
@@ -61,7 +65,7 @@ func New(c Config) *Service {
 	}
 	s := &Service{
 		pool: c.Pool, settings: c.Settings, jobs: c.Jobs, now: now,
-		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints,
+		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints, pause: c.BatchPause,
 	}
 	if c.Worker != nil {
 		c.Worker.svc.Store(s)
@@ -88,15 +92,36 @@ func (s *Service) Providers() []Provider {
 func (s *Service) configured() []Provider {
 	var out []Provider
 	if k := strings.TrimSpace(GeminiAPIKey.Get(s.settings)); k != "" {
-		out = append(out, Provider{ID: "gemini", BaseURL: s.baseURL("gemini", geminiBaseURL), APIKey: k, Model: GeminiModel.Get(s.settings)})
+		out = append(out, Provider{ID: "gemini", BaseURL: s.baseURL("gemini", geminiBaseURL), APIKey: k, Model: s.model("gemini")})
 	}
 	if k := strings.TrimSpace(GroqAPIKey.Get(s.settings)); k != "" {
-		out = append(out, Provider{ID: "groq", BaseURL: s.baseURL("groq", groqBaseURL), APIKey: k, Model: GroqModel.Get(s.settings)})
+		out = append(out, Provider{ID: "groq", BaseURL: s.baseURL("groq", groqBaseURL), APIKey: k, Model: s.model("groq")})
 	}
 	if u, m := strings.TrimSpace(CustomBaseURL.Get(s.settings)), strings.TrimSpace(CustomModel.Get(s.settings)); u != "" && m != "" {
 		out = append(out, Provider{ID: "custom", BaseURL: s.baseURL("custom", u), APIKey: CustomAPIKey.Get(s.settings), Model: m})
 	}
 	return out
+}
+
+// model is the model id to use for a provider: the saved setting, unless it
+// names a model the provider has retired or that has no usable free tier, in
+// which case the current default stands in so an old install keeps working.
+func (s *Service) model(id string) string {
+	switch id {
+	case "gemini":
+		m := strings.TrimSpace(GeminiModel.Get(s.settings))
+		if _, old := retiredModels[m]; old || m == "" {
+			return DefaultGeminiModel
+		}
+		return m
+	case "groq":
+		m := strings.TrimSpace(GroqModel.Get(s.settings))
+		if _, old := retiredModels[m]; old || m == "" {
+			return DefaultGroqModel
+		}
+		return m
+	}
+	return ""
 }
 
 func (s *Service) dayStart() time.Time {
