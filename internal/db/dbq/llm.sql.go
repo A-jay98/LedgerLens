@@ -176,6 +176,35 @@ func (q *Queries) LlmRecentErrors(ctx context.Context) ([]LlmRecentErrorsRow, er
 	return items, nil
 }
 
+const llmReopenUnmatched = `-- name: LlmReopenUnmatched :execrows
+UPDATE merchant AS m SET suggested_at = NULL, suggested_confidence = NULL
+WHERE m.household_id = $1
+  AND m.suggested_at IS NOT NULL AND m.suggested_category_id IS NULL AND NOT m.user_named
+  AND m.key !~* $2::text
+  AND EXISTS (
+      SELECT 1 FROM txn AS t
+      WHERE t.merchant_id = m.id AND t.household_id = m.household_id
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* $2::text)
+`
+
+type LlmReopenUnmatchedParams struct {
+	HouseholdID uuid.UUID
+	SkipPattern string
+}
+
+// Merchants the model was asked about and found no category for, that still
+// have uncategorised outgoing spending, become askable again (a fitting
+// category may exist now). The same filters as LlmPendingMerchants apply, so
+// nothing that was never sendable becomes sendable.
+func (q *Queries) LlmReopenUnmatched(ctx context.Context, arg LlmReopenUnmatchedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, llmReopenUnmatched, arg.HouseholdID, arg.SkipPattern)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const llmSetSuggestion = `-- name: LlmSetSuggestion :execrows
 UPDATE merchant SET
     suggested_category_id = $1,

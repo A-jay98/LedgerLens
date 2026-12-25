@@ -62,3 +62,12 @@ func (s *Server) ArchiveCategory(ctx context.Context, r ArchiveCategoryRequestOb
 	}
 	return ArchiveCategory204Response{}, nil
 }
+
+// SuggestCategoriesAgain reopens merchants the model found no category for and queues a run.
+func (s *Server) SuggestCategoriesAgain(ctx context.Context, _ SuggestCategoriesAgainRequestObject) (SuggestCategoriesAgainResponseObject, error) {
+	n, err := s.llm.AskAgain(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return SuggestCategoriesAgain202JSONResponse{Merchants: n}, nil
+}

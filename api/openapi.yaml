@@ -772,6 +772,24 @@ paths:
               schema: { $ref: "#/components/schemas/Category" }
         default:
           $ref: "#/components/responses/Problem"
+  /categories/suggest-again:
+    post:
+      operationId: suggestCategoriesAgain
+      tags: [categories]
+      x-roles: [user]
+      summary: "Ask the language model again about merchants it found no category for"
+      description: |
+        Use after adding a category. Reopens merchants that were asked about without an answer and
+        still have uncategorised spending, and queues a run (which obeys the daily request cap).
+        409 when no provider is configured.
+      responses:
+        "202":
+          description: "Queued. `merchants` is how many were reopened; 0 queues nothing."
+          content:
+            application/json:
+              schema: { type: object, required: [merchants], properties: { merchants: { type: integer } } }
+        default:
+          $ref: "#/components/responses/Problem"
   /categories/{id}:
     put:
       operationId: updateCategory

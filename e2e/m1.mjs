@@ -402,6 +402,26 @@ const main = async () => {
   await shot(p, 'edit-sheet-place-name', { full: false });
   await p.setViewportSize(SIZES[1280]);
 
+  console.log('categories: add one from the picker, then see what is in it');
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  const cs = p.getByRole('dialog');
+  await cs.getByRole('button', { name: '+ New category' }).click();
+  await cs.getByLabel('New category').fill('Gadgets');
+  await shot(p, 'picker-new-category', { full: false });
+  await cs.getByLabel('New category').press('Enter');
+  await cs.getByRole('button', { name: 'Gadgets', exact: false }).first().waitFor();
+  ok(!!(await api(p, '/categories')).categories.find((c) => c.name === 'Gadgets'), 'the category made in the picker exists');
+  await cs.getByRole('button', { name: 'Cancel' }).click();
+  ok((await api(p, '/categories')).categories.some((c) => c.key === 'personal_care.beauty_cosmetics'), 'Beauty & cosmetics is seeded');
+  await p.goto(BASE + '/household?tab=categories');
+  await p.getByRole('link', { name: 'See transactions in Personal care' }).waitFor();
+  await shot(p, 'categories-view-links');
+  await p.getByRole('link', { name: 'See transactions in Food' }).click();
+  await p.getByRole('status').first().waitFor();
+  await shot(p, 'category-transactions', { full: false });
+  ok(/category=/.test(p.url()) && /month=all/.test(p.url()), 'View opens the transactions of that category over all months');
+
   console.log('someone outside both groups is refused');
   const stranger = await browser.newContext();
   const sp = await stranger.newPage();

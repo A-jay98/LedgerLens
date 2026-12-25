@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import {
   useArchiveCategory,
   useCategories,
   useCategoryIndex,
   useCreateCategory,
+  useSuggestAgain,
   useUpdateCategory,
 } from '../../api/hooks/categories'
 import { Banner } from '../../components/Banner'
@@ -45,6 +47,7 @@ const depthOf = (index: CategoryIndex, id: string) => index.path(id).split(' ›
 export function Categories() {
   const { index, ...query } = useCategoryIndex()
   const [editing, setEditing] = useState<Editing>(null)
+  const again = useSuggestAgain()
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
@@ -59,6 +62,24 @@ export function Categories() {
           <Icon name="plus" className="mr-1 inline size-4" />
           Add category
         </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
+        <button
+          type="button"
+          className={btn}
+          disabled={again.isPending}
+          onClick={() => again.mutate()}
+        >
+          Suggest categories again
+        </button>
+        <span role="status">
+          {again.data
+            ? again.data.merchants === 0
+              ? 'Nothing to ask again: every merchant without a category was asked after your last change.'
+              : `Asking again about ${again.data.merchants} merchants. Results show up in Review shortly.`
+            : 'After adding a category, ask the language model about merchants it could not place.'}
+        </span>
+        <ErrorLine error={again.error} />
       </div>
       <Loading query={query} />
       <ul className={'rounded-lg border border-border bg-surface flex flex-col'}>
@@ -110,6 +131,13 @@ function Row({
         <Icon name={iconName(c.icon)} className="size-4 text-ink-muted" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
         {depth === 1 && c.kind === 'income' && <Chip tone="good">Money in</Chip>}
+        <Link
+          to={`/transactions?category=${c.id}&month=all`}
+          className="h-8 rounded-md px-2 text-sm leading-8 text-ink-muted hover:bg-surface-2"
+          aria-label={`See transactions in ${c.name}`}
+        >
+          View
+        </Link>
         {depth < MAX_DEPTH && (
           <button
             type="button"

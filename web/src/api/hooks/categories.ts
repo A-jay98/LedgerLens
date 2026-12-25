@@ -48,3 +48,13 @@ export function useArchiveCategory() {
     onSuccess: () => invalidate(qc, K.categories, ...LEDGER),
   })
 }
+
+/** Asks the language model again about merchants it found no category for. */
+export function useSuggestAgain() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      must(await api.POST('/categories/suggest-again')) as { merchants: number },
+    onSuccess: () => invalidate(qc, ...LEDGER),
+  })
+}
