@@ -80,3 +80,50 @@ func nonNil[T any](s []T) []T {
 	}
 	return s
 }
+
+func llmCall(c llm.CallRecord) LlmCall {
+	out := LlmCall{
+		Id: c.ID, Time: c.Time, Provider: c.Provider, Model: c.Model, Purpose: c.Purpose,
+		Status: c.Status, DurationMs: c.DurationMs, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
+	}
+	if c.Error != "" {
+		e := c.Error
+		out.Error = &e
+	}
+	return out
+}
+
+// AdminLlmCalls lists the recorded requests.
+func (s *Server) AdminLlmCalls(ctx context.Context, _ AdminLlmCallsRequestObject) (AdminLlmCallsResponseObject, error) {
+	cs, capturing, err := s.llm.RecentCalls(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := LlmCallList{Capturing: capturing, Calls: []LlmCall{}}
+	for _, c := range cs {
+		out.Calls = append(out.Calls, llmCall(c))
+	}
+	return AdminLlmCalls200JSONResponse(out), nil
+}
+
+// AdminLlmCall returns one recorded request with its text.
+func (s *Server) AdminLlmCall(ctx context.Context, r AdminLlmCallRequestObject) (AdminLlmCallResponseObject, error) {
+	c, err := s.llm.Call(ctx, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	d := LlmCallDetail{
+		Id: c.ID, Time: c.Time, Provider: c.Provider, Model: c.Model, Purpose: c.Purpose,
+		Status: c.Status, DurationMs: c.DurationMs, InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
+		Url: c.URL, Request: c.Request, Response: c.Response, RequestCut: c.RequestCut, ResponseCut: c.ResponseCut,
+	}
+	if c.Error != "" {
+		e := c.Error
+		d.Error = &e
+	}
+	if c.Failure != "" {
+		f := c.Failure
+		d.Failure = &f
+	}
+	return AdminLlmCall200JSONResponse(d), nil
+}

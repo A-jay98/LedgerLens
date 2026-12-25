@@ -175,7 +175,7 @@ func (s *Service) attempt(ctx context.Context, q *dbq.Queries, p Provider, purpo
 			return nil, err
 		}
 		start := s.now()
-		content, u, err := chat(ctx, s.hc, p, body)
+		content, u, ex, err := chat(ctx, s.hc, p, body)
 		var ans map[int]answer
 		if err == nil {
 			ans, err = parseAnswer(content, len(names), valid)
@@ -187,10 +187,12 @@ func (s *Service) attempt(ctx context.Context, q *dbq.Queries, p Provider, purpo
 				code += " (json mode)"
 			}
 		}
+		ms := int(s.now().Sub(start).Milliseconds())
+		s.calls.record(s.settings, p, callMeta{Time: start, Purpose: purpose, Usage: u, DurationMs: ms, Error: code}, body, ex)
 		if rerr := q.LlmInsertCall(ctx, dbq.LlmInsertCallParams{
 			Time: start, Provider: p.ID, Model: p.Model, Purpose: purpose, Items: int32(len(names)), //nolint:gosec // ≤200
 			InputTokens: int32(u.In), OutputTokens: int32(u.Out), //nolint:gosec // token counts
-			DurationMs: int32(s.now().Sub(start).Milliseconds()), Error: code, //nolint:gosec // bounded by the client timeout
+			DurationMs: int32(ms), Error: code, //nolint:gosec // bounded by the client timeout
 		}); rerr != nil {
 			return nil, &dbError{rerr}
 		}

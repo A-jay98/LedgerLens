@@ -27,6 +27,33 @@ const STATUS = {
   recentErrors: [{ time: '2026-12-20T10:00:00Z', provider: 'gemini', error: 'http_429' }],
 }
 
+const CALLS = {
+  capturing: true,
+  calls: [
+    {
+      id: 2,
+      time: '2026-12-20T10:01:00Z',
+      provider: 'groq',
+      model: 'groq-test',
+      purpose: 'test',
+      status: 400,
+      durationMs: 210,
+      inputTokens: 0,
+      outputTokens: 0,
+      error: 'http_400',
+    },
+  ],
+}
+const CALL = {
+  ...CALLS.calls[0],
+  url: 'https://example.test/chat/completions',
+  request:
+    '{"model":"groq-test","messages":[{"role":"user","content":"BLUE DOOR COFFEE ROASTERS"}]}',
+  response: '{"error":{"message":"bad schema"}}',
+  requestCut: false,
+  responseCut: false,
+}
+
 function mount(routes: Record<string, unknown>) {
   const calls: string[] = []
   vi.stubGlobal(
@@ -103,4 +130,18 @@ it('shows a server error from Run now', async () => {
   mount({ 'GET /api/me': ME, 'GET /api/admin/llm': STATUS, 'POST /api/admin/llm/run': 409 })
   await userEvent.click(await screen.findByRole('button', { name: 'Run now' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
+})
+
+it('lists recent requests and shows the exact request and response of one', async () => {
+  mount({
+    'GET /api/me': ME,
+    'GET /api/admin/llm': STATUS,
+    'GET /api/admin/llm/calls': CALLS,
+    'GET /api/admin/llm/calls/2': CALL,
+  })
+  expect(await screen.findByText('http_400', { selector: 'span' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'View' }))
+  expect(await screen.findByText(/bad schema/)).toBeInTheDocument()
+  expect(screen.getByText(/BLUE DOOR COFFEE ROASTERS/)).toBeInTheDocument()
+  expect(screen.getByText(/HTTP 400/)).toBeInTheDocument()
 })

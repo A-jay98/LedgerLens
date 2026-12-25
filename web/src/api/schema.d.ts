@@ -1265,6 +1265,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/llm/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent language model requests, newest first, without their text
+         * @description Kept in memory while llm.capture_calls is on; lost on restart.
+         */
+        get: operations["adminLlmCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/llm/calls/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One recorded request with the exact request and response text */
+        get: operations["adminLlmCall"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/telemetry": {
         parameters: {
             query?: never;
@@ -2387,6 +2424,37 @@ export interface components {
             merchants: number;
             inputTokens: number;
             outputTokens: number;
+        };
+        LlmCallList: {
+            /** @description False when llm.capture_calls is off. */
+            capturing: boolean;
+            calls: components["schemas"]["LlmCall"][];
+        };
+        LlmCall: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            time: string;
+            provider: string;
+            model: string;
+            /** @description suggest or test. */
+            purpose: string;
+            /** @description HTTP status; 0 when no response arrived. */
+            status: number;
+            durationMs: number;
+            inputTokens: number;
+            outputTokens: number;
+            /** @description Short code; absent on success. */
+            error?: string;
+        };
+        LlmCallDetail: components["schemas"]["LlmCall"] & {
+            url: string;
+            /** @description Transport error text when no response arrived. */
+            failure?: string;
+            request: string;
+            response: string;
+            requestCut: boolean;
+            responseCut: boolean;
         };
         AdminTelemetry: {
             days: {
@@ -4520,6 +4588,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminLlmCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmCallList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adminLlmCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmCallDetail"];
+                };
             };
             default: components["responses"]["Problem"];
         };

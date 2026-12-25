@@ -59,6 +59,18 @@ var (
 		Key: "llm.batch_size", Default: 25, Validate: settings.Between(1, 200),
 		Description: "Merchants per request.",
 	})
+	CaptureCalls = settings.Define(settings.Def[bool]{
+		Key: "llm.capture_calls", Default: true,
+		Description: "Keep the full text of recent language model requests and responses in memory, for debugging in Admin → LLM. Includes merchant names. Never includes API keys. Lost on restart.",
+	})
+	CaptureMaxCalls = settings.Define(settings.Def[int]{
+		Key: "llm.capture_max_calls", Default: 50, Validate: settings.Between(1, 500),
+		Description: "How many recent requests to keep the text of. Older ones are dropped.",
+	})
+	CaptureMaxBodyKB = settings.Define(settings.Def[int]{
+		Key: "llm.capture_max_body_kb", Default: 64, Validate: settings.Between(1, 1024),
+		Description: "Longest request or response text kept per call, in KB. Longer text is cut.",
+	})
 	RetentionLLMCallDays = settings.Define(settings.Def[int]{
 		Key: "retention.llm_call_days", Default: 180, Validate: settings.Between(1, 3650),
 		Description: "Days to keep the record of language model requests (never their text).",

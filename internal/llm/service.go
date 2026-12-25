@@ -51,6 +51,7 @@ type Service struct {
 	hc         *http.Client
 	endpoints  map[string]string
 	pause      time.Duration
+	calls      *callLog
 }
 
 // New returns the service.
@@ -65,7 +66,7 @@ func New(c Config) *Service {
 	}
 	s := &Service{
 		pool: c.Pool, settings: c.Settings, jobs: c.Jobs, now: now,
-		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints, pause: c.BatchPause,
+		categorise: c.Categorise, hc: hc, endpoints: c.Endpoints, pause: c.BatchPause, calls: &callLog{},
 	}
 	if c.Worker != nil {
 		c.Worker.svc.Store(s)
