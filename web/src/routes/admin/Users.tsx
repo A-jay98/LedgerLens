@@ -12,6 +12,7 @@ import {
   useRemoveMember,
   useRevokeSessions,
 } from './api'
+import { SettingsSection } from './Settings'
 
 const NEW_PERSON = ''
 
@@ -148,6 +149,9 @@ export function Users() {
           ))}
         </Table>
       )}
+      <div className="mt-8">
+        <SettingsSection tab="users" title="Sign-in and sessions" />
+      </div>
     </>
   )
 }

@@ -74,7 +74,7 @@ async function upload(page, name) {
   await page.getByText('Balanced to the cent and imported.').first().waitFor({ timeout: 30000 });
 }
 
-const ROUTES = ['', 'flow', 'trends', 'bills', 'goals', 'transactions', 'statements', 'review', 'orders', 'household', 'profile', 'admin', 'admin/llm', 'admin/telemetry'];
+const ROUTES = ['', 'flow', 'trends', 'bills', 'goals', 'transactions', 'statements', 'review', 'orders', 'household', 'profile', 'admin', 'admin/llm', 'admin/telemetry', 'admin/settings', 'admin/logs', 'admin/users'];
 
 // tour visits every screen in both colour schemes and both widths: a screenshot
 // each, and at phone width a check that nothing makes the page scroll sideways.

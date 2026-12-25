@@ -57,12 +57,12 @@ export function ConnectClaude() {
               <>
                 Turn on <code className="font-mono text-xs">flag.mcp</code> in{' '}
                 <Link to="/admin/settings" className="underline">
-                  Admin → Settings
+                  Admin → General
                 </Link>
                 .
               </>
             ) : (
-              'An admin can turn it on in Admin → Settings.'
+              'An admin can turn it on in Admin → General.'
             )}
           </p>
         )}

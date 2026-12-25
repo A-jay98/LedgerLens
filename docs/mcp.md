@@ -6,7 +6,7 @@ LedgerLens can be used from Claude Desktop or Claude Code on a computer that can
 
 - `POST /api/mcp` speaks MCP over streamable HTTP (stateless, JSON responses). It is not part of `api/openapi.yaml`.
 - Claude Desktop and Claude Code start `ledgerlens mcp --url https://<host>/api/mcp --token-file <file>`, which relays stdio to that URL and adds the token. The URL must be https (http only for localhost). The token is read from a file or `$LEDGERLENS_TOKEN`, never from an argument.
-- Off by default. An admin turns on **Admin → Settings → `flag.mcp`**; until then the endpoint answers 404 to everyone.
+- Off by default. An admin turns on **Admin → General → `flag.mcp`**; until then the endpoint answers 404 to everyone.
 
 ## Setup (all in the web app)
 

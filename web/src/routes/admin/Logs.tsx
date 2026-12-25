@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PageHeader } from '../../components/EmptyState'
 import { btn, input, Loading, Pill, Table, td } from '../../components/ui'
 import { type LogLevel, useLogs } from './api'
+import { SettingsSection } from './Settings'
 
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error']
 const TONE = { debug: 'idle', info: 'idle', warn: 'warn', error: 'bad' } as const
@@ -19,6 +20,9 @@ export function Logs() {
   return (
     <>
       <PageHeader title="Logs">Application log, newest first.</PageHeader>
+      <div className="mb-6">
+        <SettingsSection tab="logs" title="Logging settings" />
+      </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <select
           aria-label="Minimum level"

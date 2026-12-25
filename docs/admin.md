@@ -7,14 +7,14 @@
 | Overview | Version and commit, uptime, health checks, data-disk space, CPU temperature (when the host exposes thermal zones), job counts, errors and warnings of the last 24 h, users and sessions, backup status (placeholder: backups are the operator's own business) | `GET /api/admin/overview` |
 | Logs | Application log with level, text and request-id filters; live tail polls every 3 s | `GET /api/admin/logs` |
 | Jobs | River jobs by state; run a job again or cancel it | `GET /api/admin/jobs`, `POST …/{id}/retry`, `POST …/{id}/cancel` |
-| Settings | Every declared setting and `flag.*` feature flag, grouped by prefix; edit, or restore the default. Secrets are write-only | `GET /api/admin/settings`, `PUT`/`DELETE …/{key}` |
+| General | Settings that belong to no other tab (`flag.*` feature flags, categorisation, reminders, orders), grouped by prefix; edit, or restore the default. Secrets are write-only. Settings for a feature sit in its own tab: LLM, Logs, Access, Audit, Users | `GET /api/admin/settings`, `PUT`/`DELETE …/{key}` |
 | Users | Add pending users to the household, sign a user out everywhere | `GET /api/admin/users`, `POST …/{id}/household`, `DELETE …/{id}/sessions` |
 | Audit | Security events and changes | `GET /api/admin/audit` |
 | Access | Request log | `GET /api/admin/access` |
 
 ## Rules for extending it
 
-- A new setting is `settings.Define(...)` in Go; it shows up in Settings with the right editor (switch, select, number, text, JSON) and needs no panel code. Feature flags are keys under `flag.`.
+- A new setting is `settings.Define(...)` in Go; it shows up in General with the right editor (switch, select, number, text, JSON) and needs no panel code. To show it in another tab, add a line to `PLACEMENTS` in `web/src/routes/admin/Settings.tsx`; each setting appears in one tab only. Feature flags are keys under `flag.`.
 - Every change made here is written to the audit trail in the same transaction. The value of a secret setting is never stored in the audit event or returned by the API.
 - Admin routes carry `x-roles: [admin]`; the service methods call `identity.RequireAdmin` as a second line.
 - Pages that need new data add an operation to `api/openapi.yaml` and a query to `internal/db/queries/admin.sql`; the panel never reads tables directly from the handler.
