@@ -52,7 +52,7 @@ func (s *Service) AcceptSuggestions(ctx context.Context, ids []uuid.UUID) (int, 
 			accepted++
 			if !remembered[r.MerchantID] {
 				remembered[r.MerchantID] = true
-				if err := s.rememberMerchant(ctx, q, tx, sc.household, r.MerchantKey, r.SuggestedCategoryID, nil, ""); err != nil {
+				if err := s.rememberMerchant(ctx, q, tx, sc.household, r.MerchantKey, r.SuggestedCategoryID, nil, false, ""); err != nil {
 					return err
 				}
 			}

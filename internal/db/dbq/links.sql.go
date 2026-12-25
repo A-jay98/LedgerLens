@@ -55,13 +55,14 @@ UPDATE txn r SET
                            THEN p.category_id ELSE r.category_id END,
     category_source = CASE WHEN p.category_id IS NOT NULL AND NOT p.split AND ($1::boolean OR r.category_source IS DISTINCT FROM 'user')
                            THEN 'link' ELSE r.category_source END,
-    person_id       = CASE WHEN p.person_id IS NOT NULL AND r.person_source IS DISTINCT FROM 'user' THEN p.person_id ELSE r.person_id END,
-    person_source   = CASE WHEN p.person_id IS NOT NULL AND r.person_source IS DISTINCT FROM 'user'
+    person_id       = CASE WHEN (p.person_id IS NOT NULL OR p.shared) AND r.person_source IS DISTINCT FROM 'user' THEN p.person_id ELSE r.person_id END,
+    shared          = CASE WHEN (p.person_id IS NOT NULL OR p.shared) AND r.person_source IS DISTINCT FROM 'user' THEN p.shared ELSE r.shared END,
+    person_source   = CASE WHEN (p.person_id IS NOT NULL OR p.shared) AND r.person_source IS DISTINCT FROM 'user'
                            THEN CASE WHEN p.person_source = 'user' THEN 'rule' ELSE p.person_source END ELSE r.person_source END,
     review          = CASE WHEN p.category_id IS NOT NULL AND NOT p.split AND ($1::boolean OR r.category_source IS DISTINCT FROM 'user') THEN NULL ELSE r.review END,
     updated_at      = now()
 FROM (
-    SELECT t.id, t.category_id, t.person_id, t.person_source,
+    SELECT t.id, t.category_id, t.person_id, t.shared, t.person_source,
            EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id) AS split
     FROM txn t WHERE t.id = $4 AND t.household_id = $3
 ) p
@@ -70,7 +71,8 @@ WHERE r.id = $2 AND r.household_id = $3
        OR (r.kind_source IS DISTINCT FROM 'user' AND (r.kind <> 'refund' OR r.kind_source <> 'link'))
        OR (p.category_id IS NOT NULL AND NOT p.split AND r.category_source IS DISTINCT FROM 'user'
            AND (r.category_id IS DISTINCT FROM p.category_id OR r.category_source IS DISTINCT FROM 'link' OR r.review IS NOT NULL))
-       OR (p.person_id IS NOT NULL AND r.person_source IS DISTINCT FROM 'user' AND r.person_id IS DISTINCT FROM p.person_id))
+       OR ((p.person_id IS NOT NULL OR p.shared) AND r.person_source IS DISTINCT FROM 'user'
+           AND (r.person_id IS DISTINCT FROM p.person_id OR r.shared IS DISTINCT FROM p.shared)))
 `
 
 type ApplyRefundParams struct {

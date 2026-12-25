@@ -7,7 +7,7 @@ JOIN account a ON a.id = ah.account_id
 WHERE a.household_id = $1;
 
 -- name: ListCascadeAccounts :many
-SELECT id, kind FROM account WHERE household_id = $1;
+SELECT id, kind, default_shared FROM account WHERE household_id = $1;
 
 -- name: ListCascadePage :many
 -- The rows the cascade works on, in id order. Rows the user fully decided are
@@ -15,7 +15,7 @@ SELECT id, kind FROM account WHERE household_id = $1;
 -- transaction was committed from (same import, day, amount and descriptor).
 SELECT t.id, t.account_id, t.amount_cents, t.description, m.key AS merchant_key,
        m.suggested_category_id, m.suggested_confidence,
-       t.kind, t.kind_source, t.category_id, t.category_source, t.person_id, t.person_source,
+       t.kind, t.kind_source, t.category_id, t.category_source, t.person_id, t.person_source, t.shared,
        t.rule_id, t.category_hint, t.review, t.reviewed_at,
        COALESCE(l.cardholder, '')::text AS cardholder, COALESCE(l.holders, 0)::int AS holders,
        COALESCE(l.kind_hint, '')::text AS kind_hint
@@ -45,6 +45,7 @@ UPDATE txn t SET
                            WHEN (CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind ELSE u.kind END) IN ('transfer', 'card_payment') THEN NULL
                            ELSE u.category_source END,
     person_id       = CASE WHEN t.person_source = 'user' THEN t.person_id ELSE u.person_id END,
+    shared          = CASE WHEN t.person_source = 'user' THEN t.shared ELSE u.shared END,
     person_source   = CASE WHEN t.person_source = 'user' THEN t.person_source ELSE u.person_source END,
     rule_id         = u.rule_id,
     review          = CASE WHEN t.reviewed_at IS NOT NULL THEN NULL ELSE u.review END,
@@ -57,6 +58,7 @@ FROM (
            NULLIF(unnest(@category_sources::text[]), '') AS category_source,
            NULLIF(unnest(@person_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid) AS person_id,
            NULLIF(unnest(@person_sources::text[]), '') AS person_source,
+           unnest(@shareds::boolean[]) AS shared,
            NULLIF(unnest(@rule_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid) AS rule_id,
            NULLIF(unnest(@reviews::text[]), '') AS review
 ) u
@@ -67,8 +69,11 @@ WHERE t.id = u.id AND t.household_id = @household_id;
 -- Also serves single lookups (ids). Filters left NULL do not apply.
 SELECT t.id, t.account_id, t.import_id, t.posted_on, t.txn_on, t.amount_cents, t.description,
        t.merchant_id, m.display_name AS merchant, t.kind, t.category_id, t.category_source,
-       t.person_id, t.person_source, t.review, t.note,
-       m.suggested_category_id, m.suggested_confidence
+       t.person_id, t.person_source, t.shared, t.review, t.note,
+       m.suggested_category_id, m.suggested_confidence,
+       (sqlc.narg('person_id')::uuid IS NOT NULL)::boolean AS has_person_share,
+       (CASE WHEN sqlc.narg('person_id')::uuid IS NOT NULL
+             THEN (SELECT COALESCE(sum(p.amount_cents), 0) FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = sqlc.narg('person_id')::uuid) ELSE 0 END)::bigint AS person_share_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
 WHERE t.household_id = @household_id
@@ -87,9 +92,7 @@ WHERE t.household_id = @household_id
             THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY(sqlc.narg('category_ids')::uuid[]))
             ELSE t.category_id = ANY(sqlc.narg('category_ids')::uuid[]) END)
   AND (sqlc.narg('person_id')::uuid IS NULL OR
-       CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND COALESCE(s.person_id, t.person_id) = sqlc.narg('person_id')::uuid)
-            ELSE t.person_id = sqlc.narg('person_id')::uuid END)
+       EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = sqlc.narg('person_id')::uuid))
   AND (NOT sqlc.narg('uncategorised')::boolean OR sqlc.narg('uncategorised')::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
@@ -105,7 +108,8 @@ LIMIT @page_size;
 -- is not spending or income, so it stays out of the sum unless the kind filter
 -- asks for it. That keeps this number equal to what Home and Flow add up.
 SELECT count(*)::int AS matches,
-       COALESCE(sum(t.amount_cents) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR sqlc.narg('kind')::text IS NOT NULL), 0)::bigint AS sum_cents
+       COALESCE(sum(CASE WHEN sqlc.narg('person_id')::uuid IS NULL THEN t.amount_cents
+                     ELSE (SELECT COALESCE(sum(p.amount_cents), 0) FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = sqlc.narg('person_id')::uuid) END) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR sqlc.narg('kind')::text IS NOT NULL), 0)::bigint AS sum_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
 WHERE t.household_id = @household_id
@@ -123,9 +127,7 @@ WHERE t.household_id = @household_id
             THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY(sqlc.narg('category_ids')::uuid[]))
             ELSE t.category_id = ANY(sqlc.narg('category_ids')::uuid[]) END)
   AND (sqlc.narg('person_id')::uuid IS NULL OR
-       CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND COALESCE(s.person_id, t.person_id) = sqlc.narg('person_id')::uuid)
-            ELSE t.person_id = sqlc.narg('person_id')::uuid END)
+       EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = sqlc.narg('person_id')::uuid))
   AND (NOT sqlc.narg('uncategorised')::boolean OR sqlc.narg('uncategorised')::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
@@ -133,7 +135,7 @@ WHERE t.household_id = @household_id
              ELSE t.category_id IS NULL END));
 
 -- name: ListTxnSplits :many
-SELECT s.id, s.txn_id, s.amount_cents, s.category_id, s.person_id, s.label, s.source
+SELECT s.id, s.txn_id, s.amount_cents, s.category_id, s.person_id, s.shared, s.label, s.source
 FROM txn_split s
 JOIN txn t ON t.id = s.txn_id
 WHERE t.household_id = @household_id AND s.txn_id = ANY(@txn_ids::uuid[])
@@ -152,7 +154,7 @@ WHERE l.household_id = @household_id AND self.household_id = @household_id AND o
 ORDER BY self.id, l.created_at, l.id;
 
 -- name: LockTxn :one
-SELECT t.id, t.amount_cents, t.kind, t.category_id, t.person_id, t.merchant_id, m.key AS merchant_key,
+SELECT t.id, t.amount_cents, t.kind, t.category_id, t.person_id, t.shared, t.merchant_id, m.key AS merchant_key,
        m.suggested_category_id, m.suggested_confidence, t.category_source
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
@@ -167,18 +169,19 @@ UPDATE txn SET
     kind_source     = CASE WHEN sqlc.narg('kind')::text IS NULL THEN kind_source ELSE 'user' END,
     category_id     = COALESCE(sqlc.narg('category_id')::uuid, category_id),
     category_source = CASE WHEN sqlc.narg('category_id')::uuid IS NULL THEN category_source ELSE 'user' END,
-    person_id       = COALESCE(sqlc.narg('person_id')::uuid, person_id),
-    person_source   = CASE WHEN sqlc.narg('person_id')::uuid IS NULL THEN person_source ELSE 'user' END,
+    person_id       = CASE WHEN sqlc.narg('shared')::boolean IS TRUE THEN NULL ELSE COALESCE(sqlc.narg('person_id')::uuid, person_id) END,
+    shared          = CASE WHEN (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN false ELSE COALESCE(sqlc.narg('shared')::boolean, shared) END,
+    person_source   = CASE WHEN sqlc.narg('person_id')::uuid IS NULL AND sqlc.narg('shared')::boolean IS NOT TRUE THEN person_source ELSE 'user' END,
     note            = COALESCE(sqlc.narg('note')::text, note),
-    rule_id         = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN NULL ELSE rule_id END,
-    review          = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN NULL ELSE review END,
-    reviewed_at     = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR sqlc.narg('person_id')::uuid IS NOT NULL THEN now() ELSE reviewed_at END,
+    rule_id         = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN NULL ELSE rule_id END,
+    review          = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN NULL ELSE review END,
+    reviewed_at     = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN now() ELSE reviewed_at END,
     updated_at      = now()
 WHERE id = @id AND household_id = @household_id;
 
 -- name: FindMerchantUserRule :one
 -- The plain "this merchant" user rule: no account, direction or amount limits.
-SELECT id, set_category_id, set_person_id, set_kind
+SELECT id, set_category_id, set_person_id, set_shared, set_kind
 FROM rule
 WHERE household_id = $1 AND source = 'user' AND match_type = 'merchant' AND pattern = $2
   AND account_id IS NULL AND account_kind IS NULL AND direction IS NULL
@@ -188,16 +191,16 @@ LIMIT 1
 FOR UPDATE;
 
 -- name: SetMerchantRuleFields :exec
-UPDATE rule SET set_category_id = $3, set_person_id = $4, set_kind = $5
+UPDATE rule SET set_category_id = $3, set_person_id = $4, set_shared = $5, set_kind = $6
 WHERE id = $1 AND household_id = $2;
 
 -- name: DeleteTxnSplits :exec
 DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2;
 
 -- name: InsertTxnSplits :exec
-INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, label, source)
+INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, shared, label, source)
 SELECT unnest(@ids::uuid[]), @txn_id, unnest(@amounts::bigint[]), NULLIF(unnest(@category_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-       NULLIF(unnest(@person_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid), unnest(@labels::text[]), 'user';
+       NULLIF(unnest(@person_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid), unnest(@shareds::boolean[]), unnest(@labels::text[]), 'user';
 
 -- name: MarkTxnReviewed :exec
 UPDATE txn SET review = NULL, reviewed_at = now(), updated_at = now() WHERE id = $1 AND household_id = $2;

@@ -64,7 +64,7 @@ func (q *Queries) DeleteHouseholdRule(ctx context.Context, arg DeleteHouseholdRu
 
 const getHouseholdRule = `-- name: GetHouseholdRule :one
 SELECT id, source, priority, match_type, pattern, account_id, account_kind, direction,
-       min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_kind, created_at
+       min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_shared, set_kind, created_at
 FROM rule
 WHERE id = $1 AND household_id = $2
 FOR UPDATE
@@ -88,6 +88,7 @@ type GetHouseholdRuleRow struct {
 	MaxAbsCents   *int64
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 	CreatedAt     time.Time
 }
@@ -108,6 +109,7 @@ func (q *Queries) GetHouseholdRule(ctx context.Context, arg GetHouseholdRulePara
 		&i.MaxAbsCents,
 		&i.SetCategoryID,
 		&i.SetPersonID,
+		&i.SetShared,
 		&i.SetKind,
 		&i.CreatedAt,
 	)
@@ -116,8 +118,8 @@ func (q *Queries) GetHouseholdRule(ctx context.Context, arg GetHouseholdRulePara
 
 const insertHouseholdRule = `-- name: InsertHouseholdRule :exec
 INSERT INTO rule (id, household_id, source, priority, match_type, pattern, account_id, account_kind, direction,
-                  min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_kind, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                  min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_shared, set_kind, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertHouseholdRuleParams struct {
@@ -134,6 +136,7 @@ type InsertHouseholdRuleParams struct {
 	MaxAbsCents   *int64
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 	CreatedBy     *uuid.UUID
 }
@@ -153,6 +156,7 @@ func (q *Queries) InsertHouseholdRule(ctx context.Context, arg InsertHouseholdRu
 		arg.MaxAbsCents,
 		arg.SetCategoryID,
 		arg.SetPersonID,
+		arg.SetShared,
 		arg.SetKind,
 		arg.CreatedBy,
 	)
@@ -161,7 +165,7 @@ func (q *Queries) InsertHouseholdRule(ctx context.Context, arg InsertHouseholdRu
 
 const listHouseholdRules = `-- name: ListHouseholdRules :many
 SELECT id, source, priority, match_type, pattern, account_id, account_kind, direction,
-       min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_kind, created_at
+       min_abs_cents, max_abs_cents, set_category_id, set_person_id, set_shared, set_kind, created_at
 FROM rule
 WHERE household_id = $1
 `
@@ -179,6 +183,7 @@ type ListHouseholdRulesRow struct {
 	MaxAbsCents   *int64
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 	CreatedAt     time.Time
 }
@@ -205,6 +210,7 @@ func (q *Queries) ListHouseholdRules(ctx context.Context, householdID uuid.UUID)
 			&i.MaxAbsCents,
 			&i.SetCategoryID,
 			&i.SetPersonID,
+			&i.SetShared,
 			&i.SetKind,
 			&i.CreatedAt,
 		); err != nil {
@@ -221,7 +227,7 @@ func (q *Queries) ListHouseholdRules(ctx context.Context, householdID uuid.UUID)
 const listRulePreviewCandidates = `-- name: ListRulePreviewCandidates :many
 SELECT t.id, t.account_id, t.import_id, t.posted_on, t.txn_on, t.amount_cents, t.description,
        t.merchant_id, m.key AS merchant_key, m.display_name AS merchant_name, t.kind,
-       t.category_id, t.category_source, t.person_id, t.person_source, t.review, t.note,
+       t.category_id, t.category_source, t.person_id, t.person_source, t.shared, t.review, t.note,
        a.kind AS account_kind
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
@@ -252,6 +258,7 @@ type ListRulePreviewCandidatesRow struct {
 	CategorySource *string
 	PersonID       *uuid.UUID
 	PersonSource   *string
+	Shared         bool
 	Review         *string
 	Note           string
 	AccountKind    string
@@ -282,6 +289,7 @@ func (q *Queries) ListRulePreviewCandidates(ctx context.Context, arg ListRulePre
 			&i.CategorySource,
 			&i.PersonID,
 			&i.PersonSource,
+			&i.Shared,
 			&i.Review,
 			&i.Note,
 			&i.AccountKind,
@@ -299,8 +307,8 @@ func (q *Queries) ListRulePreviewCandidates(ctx context.Context, arg ListRulePre
 const updateHouseholdRule = `-- name: UpdateHouseholdRule :exec
 UPDATE rule
 SET source = 'user', account_kind = NULL, match_type = $3, pattern = $4, account_id = $5, direction = $6,
-    min_abs_cents = $7, max_abs_cents = $8, set_category_id = $9, set_person_id = $10, set_kind = $11,
-    created_by = COALESCE(created_by, $12)
+    min_abs_cents = $7, max_abs_cents = $8, set_category_id = $9, set_person_id = $10, set_shared = $11, set_kind = $12,
+    created_by = COALESCE(created_by, $13)
 WHERE id = $1 AND household_id = $2
 `
 
@@ -315,6 +323,7 @@ type UpdateHouseholdRuleParams struct {
 	MaxAbsCents   *int64
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 	CreatedBy     *uuid.UUID
 }
@@ -331,6 +340,7 @@ func (q *Queries) UpdateHouseholdRule(ctx context.Context, arg UpdateHouseholdRu
 		arg.MaxAbsCents,
 		arg.SetCategoryID,
 		arg.SetPersonID,
+		arg.SetShared,
 		arg.SetKind,
 		arg.CreatedBy,
 	)

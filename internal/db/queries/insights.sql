@@ -138,7 +138,7 @@ SELECT s.id AS series_id, m.display_name AS name, s.next_on, s.last_cents, lt.ca
 FROM recurring_series s
 JOIN merchant m ON m.id = s.merchant_id
 LEFT JOIN LATERAL (
-    SELECT t.category_id, t.person_id
+    SELECT t.category_id, t.person_id, t.shared
     FROM recurring_txn rt JOIN txn t ON t.id = rt.txn_id
     WHERE rt.series_id = s.id
     ORDER BY t.posted_on DESC, t.id DESC
@@ -146,7 +146,7 @@ LEFT JOIN LATERAL (
 ) lt ON true
 WHERE s.household_id = $1 AND s.status = 'active' AND s.kind IN ('bill', 'subscription')
   AND s.next_on BETWEEN sqlc.arg(from_on)::date AND sqlc.arg(to_on)::date
-  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid)
+  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid OR lt.shared)
 ORDER BY s.next_on, m.display_name, s.id
 LIMIT sqlc.arg(max_rows)::int;
 
@@ -157,7 +157,7 @@ LIMIT sqlc.arg(max_rows)::int;
 SELECT count(*)::int
 FROM recurring_series s
 LEFT JOIN LATERAL (
-    SELECT t.person_id
+    SELECT t.person_id, t.shared
     FROM recurring_txn rt JOIN txn t ON t.id = rt.txn_id
     WHERE rt.series_id = s.id
     ORDER BY t.posted_on DESC, t.id DESC
@@ -168,4 +168,4 @@ WHERE s.household_id = $1 AND s.status = 'active' AND s.kind IN ('bill', 'subscr
   AND EXISTS (SELECT 1 FROM import i
               WHERE i.household_id = s.household_id AND i.account_id = s.account_id AND i.status = 'committed'
                 AND i.period_start <= s.next_on + sqlc.arg(grace)::int AND i.period_end >= s.next_on + sqlc.arg(grace)::int)
-  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid);
+  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid OR lt.shared);

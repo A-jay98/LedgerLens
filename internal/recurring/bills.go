@@ -25,6 +25,7 @@ type Series struct {
 	AccountID  uuid.UUID
 	CategoryID *uuid.UUID
 	PersonID   *uuid.UUID
+	Shared     bool
 	Kind       string
 	Cadence    string
 	Status     string
@@ -64,7 +65,7 @@ type Bills struct {
 func seriesOf(r dbq.RecurringListRow, today time.Time, history []int64) Series {
 	amount := abs(r.LastCents)
 	s := Series{
-		ID: r.ID, Name: r.Name, MerchantID: r.MerchantID, AccountID: r.AccountID, CategoryID: r.CategoryID, PersonID: r.PersonID,
+		ID: r.ID, Name: r.Name, MerchantID: r.MerchantID, AccountID: r.AccountID, CategoryID: r.CategoryID, PersonID: r.PersonID, Shared: r.Shared,
 		Kind: r.Kind, Cadence: r.Cadence, Status: r.Status,
 		Amount: amount, Monthly: monthly(r.Cadence, amount),
 		Min: min(abs(r.MinCents), abs(r.MaxCents)), Max: max(abs(r.MinCents), abs(r.MaxCents)),

@@ -58,21 +58,7 @@ type CSVProfile struct {
 // committed import and are nil until one exists; a card that owes $100 has
 // balance -10000.
 type Account struct {
-	ID           uuid.UUID
-	Name         string
-	Institution  string
-	Kind         string
-	Last4        string
-	CycleDay     *int
-	CSV          *CSVProfile
-	Holders      []Holder
-	Archived     bool
-	BalanceCents *int64
-	BalanceOn    *time.Time
-}
-
-// AccountInput is what creating or replacing an account takes.
-type AccountInput struct {
+	ID          uuid.UUID
 	Name        string
 	Institution string
 	Kind        string
@@ -80,6 +66,24 @@ type AccountInput struct {
 	CycleDay    *int
 	CSV         *CSVProfile
 	Holders     []Holder
+	// DefaultShared: spending counts for the whole household unless a statement
+	// names the cardholder, a rule says otherwise or the user chose.
+	DefaultShared bool
+	Archived      bool
+	BalanceCents  *int64
+	BalanceOn     *time.Time
+}
+
+// AccountInput is what creating or replacing an account takes.
+type AccountInput struct {
+	Name          string
+	Institution   string
+	Kind          string
+	Last4         string
+	CycleDay      *int
+	CSV           *CSVProfile
+	Holders       []Holder
+	DefaultShared bool
 }
 
 var last4Pattern = regexp.MustCompile(`^([0-9]{4})?$`)
@@ -112,7 +116,7 @@ func (s *Service) loadAccounts(ctx context.Context, q *dbq.Queries, household uu
 	for i, r := range rows {
 		a := Account{
 			ID: r.ID, Name: r.Name, Institution: r.Institution, Kind: r.Kind, Last4: r.Last4,
-			Holders: byAccount[r.ID], Archived: r.ArchivedAt != nil, BalanceCents: r.BalanceCents,
+			Holders: byAccount[r.ID], Archived: r.ArchivedAt != nil, BalanceCents: r.BalanceCents, DefaultShared: r.DefaultShared,
 		}
 		if a.Holders == nil {
 			a.Holders = []Holder{}
@@ -168,7 +172,7 @@ func (s *Service) CreateAccount(ctx context.Context, in AccountInput) (Account, 
 		}
 		if err := q.InsertAccount(ctx, dbq.InsertAccountParams{
 			ID: id, HouseholdID: sc.household, Name: in.Name, Institution: in.Institution, Kind: in.Kind,
-			Last4: in.Last4, CycleDay: cycleDay(in.CycleDay), CsvProfile: profile,
+			Last4: in.Last4, CycleDay: cycleDay(in.CycleDay), CsvProfile: profile, DefaultShared: in.DefaultShared,
 		}); err != nil {
 			return err
 		}
@@ -211,7 +215,7 @@ func (s *Service) UpdateAccount(ctx context.Context, id uuid.UUID, in AccountInp
 		}
 		if err := q.UpdateHouseholdAccount(ctx, dbq.UpdateHouseholdAccountParams{
 			ID: id, HouseholdID: sc.household, Name: in.Name, Institution: in.Institution, Kind: in.Kind,
-			Last4: in.Last4, CycleDay: cycleDay(in.CycleDay), CsvProfile: profile,
+			Last4: in.Last4, CycleDay: cycleDay(in.CycleDay), CsvProfile: profile, DefaultShared: in.DefaultShared,
 		}); err != nil {
 			return err
 		}
@@ -222,8 +226,14 @@ func (s *Service) UpdateAccount(ctx context.Context, id uuid.UUID, in AccountInp
 			return err
 		}
 		if err := audit.Record(ctx, tx, "account.update", auditTarget("account", id),
-			accountAudit(AccountInput{Kind: before.Kind, Holders: before.Holders}), accountAudit(in)); err != nil {
+			accountAudit(AccountInput{Kind: before.Kind, Holders: before.Holders, DefaultShared: before.DefaultShared}), accountAudit(in)); err != nil {
 			return err
+		}
+		if before.DefaultShared != in.DefaultShared {
+			// Transactions the user has not decided follow the new default.
+			if err := s.applyToPast(ctx, tx, sc.household, true); err != nil {
+				return err
+			}
 		}
 		out, err = s.loadAccount(ctx, q, sc.household, id)
 		return err
@@ -265,7 +275,7 @@ func accountAudit(in AccountInput) map[string]any {
 	for i, h := range in.Holders {
 		roles[i] = h.Role
 	}
-	return map[string]any{"kind": in.Kind, "holderRoles": roles}
+	return map[string]any{"kind": in.Kind, "holderRoles": roles, "defaultShared": in.DefaultShared}
 }
 
 // validateAccount normalises and checks everything that needs no database,

@@ -29,19 +29,20 @@ type AccessLog struct {
 }
 
 type Account struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	Institution string
-	Kind        string
-	Last4       string
-	Currency    string
-	ParserID    string
-	CsvProfile  []byte
-	CycleDay    *int16
-	ArchivedAt  *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	Name          string
+	Institution   string
+	Kind          string
+	Last4         string
+	Currency      string
+	ParserID      string
+	CsvProfile    []byte
+	CycleDay      *int16
+	ArchivedAt    *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DefaultShared bool
 }
 
 type AccountHolder struct {
@@ -320,6 +321,7 @@ type Rule struct {
 	SetKind       *string
 	CreatedAt     time.Time
 	CreatedBy     *uuid.UUID
+	SetShared     bool
 }
 
 type Session struct {
@@ -383,6 +385,7 @@ type Txn struct {
 	Note           string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Shared         bool
 }
 
 type TxnLink struct {
@@ -404,10 +407,11 @@ type TxnPart struct {
 	PostedOn    pgtype.Date
 	Month       pgtype.Date
 	AmountCents int64
-	CategoryID  interface{}
+	CategoryID  *uuid.UUID
 	PersonID    *uuid.UUID
 	Kind        string
 	Flow        string
+	Shared      bool
 }
 
 type TxnSplit struct {
@@ -418,4 +422,5 @@ type TxnSplit struct {
 	PersonID    *uuid.UUID
 	Label       string
 	Source      string
+	Shared      bool
 }

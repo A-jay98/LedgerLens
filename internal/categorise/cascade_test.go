@@ -44,7 +44,7 @@ func (w *world) cascade(t *testing.T, rules []ledger.Rule, opt Options) *Cascade
 	if opt.ConfidentAt == 0 {
 		opt.ConfidentAt = 0.8
 	}
-	c, err := NewCascade(rules, w.cats, w.holders, opt)
+	c, err := NewCascade(rules, w.cats, w.holders, nil, opt)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,19 +61,20 @@ func (q *Queries) DeleteAccountHolders(ctx context.Context, arg DeleteAccountHol
 }
 
 const insertAccount = `-- name: InsertAccount :exec
-INSERT INTO account (id, household_id, name, institution, kind, last4, cycle_day, csv_profile)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO account (id, household_id, name, institution, kind, last4, cycle_day, csv_profile, default_shared)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertAccountParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	Institution string
-	Kind        string
-	Last4       string
-	CycleDay    *int16
-	CsvProfile  []byte
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	Name          string
+	Institution   string
+	Kind          string
+	Last4         string
+	CycleDay      *int16
+	CsvProfile    []byte
+	DefaultShared bool
 }
 
 func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) error {
@@ -86,6 +87,7 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 		arg.Last4,
 		arg.CycleDay,
 		arg.CsvProfile,
+		arg.DefaultShared,
 	)
 	return err
 }
@@ -154,7 +156,7 @@ func (q *Queries) ListHouseholdAccountHolders(ctx context.Context, householdID u
 }
 
 const listHouseholdAccounts = `-- name: ListHouseholdAccounts :many
-SELECT a.id, a.name, a.institution, a.kind, a.last4, a.cycle_day, a.csv_profile, a.archived_at,
+SELECT a.id, a.name, a.institution, a.kind, a.last4, a.cycle_day, a.csv_profile, a.archived_at, a.default_shared,
        b.closing_cents AS balance_cents, b.period_end AS balance_on
 FROM account a
 LEFT JOIN LATERAL (
@@ -169,16 +171,17 @@ ORDER BY (a.archived_at IS NOT NULL), a.created_at, a.id
 `
 
 type ListHouseholdAccountsRow struct {
-	ID           uuid.UUID
-	Name         string
-	Institution  string
-	Kind         string
-	Last4        string
-	CycleDay     *int16
-	CsvProfile   []byte
-	ArchivedAt   *time.Time
-	BalanceCents *int64
-	BalanceOn    pgtype.Date
+	ID            uuid.UUID
+	Name          string
+	Institution   string
+	Kind          string
+	Last4         string
+	CycleDay      *int16
+	CsvProfile    []byte
+	ArchivedAt    *time.Time
+	DefaultShared bool
+	BalanceCents  *int64
+	BalanceOn     pgtype.Date
 }
 
 func (q *Queries) ListHouseholdAccounts(ctx context.Context, householdID uuid.UUID) ([]ListHouseholdAccountsRow, error) {
@@ -199,6 +202,7 @@ func (q *Queries) ListHouseholdAccounts(ctx context.Context, householdID uuid.UU
 			&i.CycleDay,
 			&i.CsvProfile,
 			&i.ArchivedAt,
+			&i.DefaultShared,
 			&i.BalanceCents,
 			&i.BalanceOn,
 		); err != nil {
@@ -235,19 +239,20 @@ func (q *Queries) LockHouseholdAccount(ctx context.Context, arg LockHouseholdAcc
 
 const updateHouseholdAccount = `-- name: UpdateHouseholdAccount :exec
 UPDATE account
-SET name = $3, institution = $4, kind = $5, last4 = $6, cycle_day = $7, csv_profile = $8, updated_at = now()
+SET name = $3, institution = $4, kind = $5, last4 = $6, cycle_day = $7, csv_profile = $8, default_shared = $9, updated_at = now()
 WHERE id = $1 AND household_id = $2
 `
 
 type UpdateHouseholdAccountParams struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	Institution string
-	Kind        string
-	Last4       string
-	CycleDay    *int16
-	CsvProfile  []byte
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	Name          string
+	Institution   string
+	Kind          string
+	Last4         string
+	CycleDay      *int16
+	CsvProfile    []byte
+	DefaultShared bool
 }
 
 func (q *Queries) UpdateHouseholdAccount(ctx context.Context, arg UpdateHouseholdAccountParams) error {
@@ -260,6 +265,7 @@ func (q *Queries) UpdateHouseholdAccount(ctx context.Context, arg UpdateHousehol
 		arg.Last4,
 		arg.CycleDay,
 		arg.CsvProfile,
+		arg.DefaultShared,
 	)
 	return err
 }

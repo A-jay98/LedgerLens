@@ -49,6 +49,7 @@ func (s *Service) Run(ctx context.Context, household uuid.UUID) error {
 			w.CategorySources = append(w.CategorySources, d.CategorySource)
 			w.PersonIds = append(w.PersonIds, orNil(d.Person))
 			w.PersonSources = append(w.PersonSources, d.PersonSource)
+			w.Shareds = append(w.Shareds, d.Shared)
 			w.RuleIds = append(w.RuleIds, orNil(d.Rule))
 			w.Reviews = append(w.Reviews, d.Review)
 		}
@@ -75,7 +76,7 @@ func (s *Service) load(ctx context.Context, q *dbq.Queries, household uuid.UUID)
 			ID: r.ID, Source: r.Source, Priority: int(r.Priority), MatchType: r.MatchType, Pattern: r.Pattern,
 			AccountID: r.AccountID, AccountKind: str(r.AccountKind), Direction: str(r.Direction),
 			MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents,
-			SetCategory: r.SetCategoryID, SetPerson: r.SetPersonID, SetKind: str(r.SetKind),
+			SetCategory: r.SetCategoryID, SetPerson: r.SetPersonID, SetShared: r.SetShared, SetKind: str(r.SetKind),
 		}
 	}
 	catRows, err := q.ListHouseholdCategories(ctx, household)
@@ -101,10 +102,12 @@ func (s *Service) load(ctx context.Context, q *dbq.Queries, household uuid.UUID)
 		return nil, nil, err
 	}
 	kinds := make(map[uuid.UUID]string, len(accRows))
+	sharedDefault := map[uuid.UUID]bool{}
 	for _, a := range accRows {
 		kinds[a.ID] = a.Kind
+		sharedDefault[a.ID] = a.DefaultShared
 	}
-	cas, err := NewCascade(rules, cats, holders, Options{
+	cas, err := NewCascade(rules, cats, holders, sharedDefault, Options{
 		ConfidentAt: float32(ConfidentAt.Get(s.settings)) / 100,
 		AskPerson:   AskPerson.Get(s.settings),
 		AutoAccept:  AutoAccept.Get(s.settings),
@@ -118,7 +121,7 @@ func rowOf(r dbq.ListCascadePageRow, accountKind string) Row {
 		Descriptor: r.Description, MerchantKey: r.MerchantKey,
 		SuggestedCategory: r.SuggestedCategoryID, Kind: r.Kind, KindSource: r.KindSource,
 		CategoryID: r.CategoryID, CategorySource: str(r.CategorySource),
-		PersonID: r.PersonID, PersonSource: str(r.PersonSource),
+		PersonID: r.PersonID, PersonSource: str(r.PersonSource), Shared: r.Shared,
 		CategoryHint: r.CategoryHint, KindHint: r.KindHint, Reviewed: r.ReviewedAt != nil,
 	}
 	if r.SuggestedConfidence != nil {
@@ -134,7 +137,7 @@ func rowOf(r dbq.ListCascadePageRow, accountKind string) Row {
 func differs(r dbq.ListCascadePageRow, d Decision) bool {
 	return r.Kind != d.Kind || r.KindSource != d.KindSource ||
 		!sameID(r.CategoryID, d.Category) || str(r.CategorySource) != d.CategorySource ||
-		!sameID(r.PersonID, d.Person) || str(r.PersonSource) != d.PersonSource ||
+		!sameID(r.PersonID, d.Person) || r.Shared != d.Shared || str(r.PersonSource) != d.PersonSource ||
 		!sameID(r.RuleID, d.Rule) || str(r.Review) != d.Review
 }
 

@@ -10,6 +10,19 @@ sql:
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
         overrides:
+          # sqlc cannot infer nullability through the txn_part view's join.
+          - column: txn_part.person_id
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - column: txn_part.category_id
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - column: txn_part.shared
+            go_type: bool
           - db_type: uuid
             go_type: github.com/google/uuid.UUID
           - db_type: uuid

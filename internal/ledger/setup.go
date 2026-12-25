@@ -93,6 +93,14 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
+// ptrIfTrue is nil for false: a "set only when true" flag for an optional query argument.
+func ptrIfTrue(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
+}
+
 func ptrIfSet(s string) *string {
 	if s == "" {
 		return nil

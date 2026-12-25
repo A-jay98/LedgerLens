@@ -259,7 +259,7 @@ func (q *Queries) RecurringInsertSeries(ctx context.Context, arg RecurringInsert
 const recurringList = `-- name: RecurringList :many
 SELECT s.id, s.merchant_id, s.account_id, s.kind, s.cadence, s.status, s.last_cents, s.previous_cents, s.changed_on,
        s.min_cents, s.max_cents, s.first_on, s.last_on, s.next_on, s.occurrences, s.reactivated_on,
-       m.display_name AS name, lt.category_id, lt.person_id,
+       m.display_name AS name, lt.category_id, lt.person_id, COALESCE(lt.shared, false)::boolean AS shared,
        (s.status = 'active' AND s.kind IN ('bill', 'subscription')
         AND s.next_on + $2::int < $3::date
         AND EXISTS (SELECT 1 FROM import i
@@ -269,14 +269,14 @@ SELECT s.id, s.merchant_id, s.account_id, s.kind, s.cadence, s.status, s.last_ce
 FROM recurring_series s
 JOIN merchant m ON m.id = s.merchant_id
 LEFT JOIN LATERAL (
-    SELECT t.category_id, t.person_id
+    SELECT t.category_id, t.person_id, t.shared
     FROM recurring_txn rt JOIN txn t ON t.id = rt.txn_id
     WHERE rt.series_id = s.id
     ORDER BY t.posted_on DESC, t.id DESC
     LIMIT 1
 ) lt ON true
 WHERE s.household_id = $1
-  AND ($4::uuid IS NULL OR lt.person_id = $4::uuid)
+  AND ($4::uuid IS NULL OR lt.person_id = $4::uuid OR lt.shared)
   AND ($5::uuid IS NULL OR s.id = $5::uuid)
 ORDER BY m.display_name, s.id
 `
@@ -309,6 +309,7 @@ type RecurringListRow struct {
 	Name          string
 	CategoryID    *uuid.UUID
 	PersonID      *uuid.UUID
+	Shared        bool
 	Missed        bool
 }
 
@@ -351,6 +352,7 @@ func (q *Queries) RecurringList(ctx context.Context, arg RecurringListParams) ([
 			&i.Name,
 			&i.CategoryID,
 			&i.PersonID,
+			&i.Shared,
 			&i.Missed,
 		); err != nil {
 			return nil, err

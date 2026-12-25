@@ -40,6 +40,7 @@ UPDATE txn t SET
                            WHEN (CASE WHEN t.kind_source IN ('user', 'link') THEN t.kind ELSE u.kind END) IN ('transfer', 'card_payment') THEN NULL
                            ELSE u.category_source END,
     person_id       = CASE WHEN t.person_source = 'user' THEN t.person_id ELSE u.person_id END,
+    shared          = CASE WHEN t.person_source = 'user' THEN t.shared ELSE u.shared END,
     person_source   = CASE WHEN t.person_source = 'user' THEN t.person_source ELSE u.person_source END,
     rule_id         = u.rule_id,
     review          = CASE WHEN t.reviewed_at IS NOT NULL THEN NULL ELSE u.review END,
@@ -52,8 +53,9 @@ FROM (
            NULLIF(unnest($6::text[]), '') AS category_source,
            NULLIF(unnest($7::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid) AS person_id,
            NULLIF(unnest($8::text[]), '') AS person_source,
-           NULLIF(unnest($9::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid) AS rule_id,
-           NULLIF(unnest($10::text[]), '') AS review
+           unnest($9::boolean[]) AS shared,
+           NULLIF(unnest($10::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid) AS rule_id,
+           NULLIF(unnest($11::text[]), '') AS review
 ) u
 WHERE t.id = u.id AND t.household_id = $1
 `
@@ -67,6 +69,7 @@ type ApplyCascadeParams struct {
 	CategorySources []string
 	PersonIds       []uuid.UUID
 	PersonSources   []string
+	Shareds         []bool
 	RuleIds         []uuid.UUID
 	Reviews         []string
 }
@@ -83,6 +86,7 @@ func (q *Queries) ApplyCascade(ctx context.Context, arg ApplyCascadeParams) (int
 		arg.CategorySources,
 		arg.PersonIds,
 		arg.PersonSources,
+		arg.Shareds,
 		arg.RuleIds,
 		arg.Reviews,
 	)
@@ -109,27 +113,26 @@ func (q *Queries) ClearTxnCategory(ctx context.Context, arg ClearTxnCategoryPara
 
 const countTxns = `-- name: CountTxns :one
 SELECT count(*)::int AS matches,
-       COALESCE(sum(t.amount_cents) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR $1::text IS NOT NULL), 0)::bigint AS sum_cents
+       COALESCE(sum(CASE WHEN $1::uuid IS NULL THEN t.amount_cents
+                     ELSE (SELECT COALESCE(sum(p.amount_cents), 0) FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid) END) FILTER (WHERE t.kind NOT IN ('transfer', 'card_payment') OR $2::text IS NOT NULL), 0)::bigint AS sum_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
-WHERE t.household_id = $2
-  AND ($3::date IS NULL OR t.posted_on >= $3::date)
-  AND ($4::date IS NULL OR t.posted_on <= $4::date)
-  AND ($5::text IS NULL
-       OR strpos(upper(t.description), upper($5::text)) > 0
-       OR strpos(upper(m.display_name), upper($5::text)) > 0)
-  AND ($6::uuid IS NULL OR t.account_id = $6::uuid)
-  AND ($7::uuid IS NULL OR t.merchant_id = $7::uuid)
-  AND ($1::text IS NULL OR t.kind = $1::text)
-  AND ($8::boolean IS NULL OR (t.review IS NOT NULL) = $8::boolean)
-  AND ($9::uuid[] IS NULL OR
+WHERE t.household_id = $3
+  AND ($4::date IS NULL OR t.posted_on >= $4::date)
+  AND ($5::date IS NULL OR t.posted_on <= $5::date)
+  AND ($6::text IS NULL
+       OR strpos(upper(t.description), upper($6::text)) > 0
+       OR strpos(upper(m.display_name), upper($6::text)) > 0)
+  AND ($7::uuid IS NULL OR t.account_id = $7::uuid)
+  AND ($8::uuid IS NULL OR t.merchant_id = $8::uuid)
+  AND ($2::text IS NULL OR t.kind = $2::text)
+  AND ($9::boolean IS NULL OR (t.review IS NOT NULL) = $9::boolean)
+  AND ($10::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($9::uuid[]))
-            ELSE t.category_id = ANY($9::uuid[]) END)
-  AND ($10::uuid IS NULL OR
-       CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND COALESCE(s.person_id, t.person_id) = $10::uuid)
-            ELSE t.person_id = $10::uuid END)
+            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($10::uuid[]))
+            ELSE t.category_id = ANY($10::uuid[]) END)
+  AND ($1::uuid IS NULL OR
+       EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid))
   AND (NOT $11::boolean OR $11::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
@@ -138,6 +141,7 @@ WHERE t.household_id = $2
 `
 
 type CountTxnsParams struct {
+	PersonID      *uuid.UUID
 	Kind          *string
 	HouseholdID   uuid.UUID
 	FromDate      pgtype.Date
@@ -147,7 +151,6 @@ type CountTxnsParams struct {
 	MerchantID    *uuid.UUID
 	Review        *bool
 	CategoryIds   []uuid.UUID
-	PersonID      *uuid.UUID
 	Uncategorised *bool
 }
 
@@ -162,6 +165,7 @@ type CountTxnsRow struct {
 // asks for it. That keeps this number equal to what Home and Flow add up.
 func (q *Queries) CountTxns(ctx context.Context, arg CountTxnsParams) (CountTxnsRow, error) {
 	row := q.db.QueryRow(ctx, countTxns,
+		arg.PersonID,
 		arg.Kind,
 		arg.HouseholdID,
 		arg.FromDate,
@@ -171,7 +175,6 @@ func (q *Queries) CountTxns(ctx context.Context, arg CountTxnsParams) (CountTxns
 		arg.MerchantID,
 		arg.Review,
 		arg.CategoryIds,
-		arg.PersonID,
 		arg.Uncategorised,
 	)
 	var i CountTxnsRow
@@ -194,7 +197,7 @@ func (q *Queries) DeleteTxnSplits(ctx context.Context, arg DeleteTxnSplitsParams
 }
 
 const findMerchantUserRule = `-- name: FindMerchantUserRule :one
-SELECT id, set_category_id, set_person_id, set_kind
+SELECT id, set_category_id, set_person_id, set_shared, set_kind
 FROM rule
 WHERE household_id = $1 AND source = 'user' AND match_type = 'merchant' AND pattern = $2
   AND account_id IS NULL AND account_kind IS NULL AND direction IS NULL
@@ -213,6 +216,7 @@ type FindMerchantUserRuleRow struct {
 	ID            uuid.UUID
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 }
 
@@ -224,15 +228,16 @@ func (q *Queries) FindMerchantUserRule(ctx context.Context, arg FindMerchantUser
 		&i.ID,
 		&i.SetCategoryID,
 		&i.SetPersonID,
+		&i.SetShared,
 		&i.SetKind,
 	)
 	return i, err
 }
 
 const insertTxnSplits = `-- name: InsertTxnSplits :exec
-INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, label, source)
+INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, shared, label, source)
 SELECT unnest($1::uuid[]), $2, unnest($3::bigint[]), NULLIF(unnest($4::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
-       NULLIF(unnest($5::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid), unnest($6::text[]), 'user'
+       NULLIF(unnest($5::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid), unnest($6::boolean[]), unnest($7::text[]), 'user'
 `
 
 type InsertTxnSplitsParams struct {
@@ -241,6 +246,7 @@ type InsertTxnSplitsParams struct {
 	Amounts     []int64
 	CategoryIds []uuid.UUID
 	PersonIds   []uuid.UUID
+	Shareds     []bool
 	Labels      []string
 }
 
@@ -251,18 +257,20 @@ func (q *Queries) InsertTxnSplits(ctx context.Context, arg InsertTxnSplitsParams
 		arg.Amounts,
 		arg.CategoryIds,
 		arg.PersonIds,
+		arg.Shareds,
 		arg.Labels,
 	)
 	return err
 }
 
 const listCascadeAccounts = `-- name: ListCascadeAccounts :many
-SELECT id, kind FROM account WHERE household_id = $1
+SELECT id, kind, default_shared FROM account WHERE household_id = $1
 `
 
 type ListCascadeAccountsRow struct {
-	ID   uuid.UUID
-	Kind string
+	ID            uuid.UUID
+	Kind          string
+	DefaultShared bool
 }
 
 func (q *Queries) ListCascadeAccounts(ctx context.Context, householdID uuid.UUID) ([]ListCascadeAccountsRow, error) {
@@ -274,7 +282,7 @@ func (q *Queries) ListCascadeAccounts(ctx context.Context, householdID uuid.UUID
 	var items []ListCascadeAccountsRow
 	for rows.Next() {
 		var i ListCascadeAccountsRow
-		if err := rows.Scan(&i.ID, &i.Kind); err != nil {
+		if err := rows.Scan(&i.ID, &i.Kind, &i.DefaultShared); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -323,7 +331,7 @@ func (q *Queries) ListCascadeHolders(ctx context.Context, householdID uuid.UUID)
 const listCascadePage = `-- name: ListCascadePage :many
 SELECT t.id, t.account_id, t.amount_cents, t.description, m.key AS merchant_key,
        m.suggested_category_id, m.suggested_confidence,
-       t.kind, t.kind_source, t.category_id, t.category_source, t.person_id, t.person_source,
+       t.kind, t.kind_source, t.category_id, t.category_source, t.person_id, t.person_source, t.shared,
        t.rule_id, t.category_hint, t.review, t.reviewed_at,
        COALESCE(l.cardholder, '')::text AS cardholder, COALESCE(l.holders, 0)::int AS holders,
        COALESCE(l.kind_hint, '')::text AS kind_hint
@@ -361,6 +369,7 @@ type ListCascadePageRow struct {
 	CategorySource      *string
 	PersonID            *uuid.UUID
 	PersonSource        *string
+	Shared              bool
 	RuleID              *uuid.UUID
 	CategoryHint        string
 	Review              *string
@@ -396,6 +405,7 @@ func (q *Queries) ListCascadePage(ctx context.Context, arg ListCascadePageParams
 			&i.CategorySource,
 			&i.PersonID,
 			&i.PersonSource,
+			&i.Shared,
 			&i.RuleID,
 			&i.CategoryHint,
 			&i.Review,
@@ -475,7 +485,7 @@ func (q *Queries) ListTxnLinks(ctx context.Context, arg ListTxnLinksParams) ([]L
 }
 
 const listTxnSplits = `-- name: ListTxnSplits :many
-SELECT s.id, s.txn_id, s.amount_cents, s.category_id, s.person_id, s.label, s.source
+SELECT s.id, s.txn_id, s.amount_cents, s.category_id, s.person_id, s.shared, s.label, s.source
 FROM txn_split s
 JOIN txn t ON t.id = s.txn_id
 WHERE t.household_id = $1 AND s.txn_id = ANY($2::uuid[])
@@ -487,21 +497,33 @@ type ListTxnSplitsParams struct {
 	TxnIds      []uuid.UUID
 }
 
-func (q *Queries) ListTxnSplits(ctx context.Context, arg ListTxnSplitsParams) ([]TxnSplit, error) {
+type ListTxnSplitsRow struct {
+	ID          uuid.UUID
+	TxnID       uuid.UUID
+	AmountCents int64
+	CategoryID  *uuid.UUID
+	PersonID    *uuid.UUID
+	Shared      bool
+	Label       string
+	Source      string
+}
+
+func (q *Queries) ListTxnSplits(ctx context.Context, arg ListTxnSplitsParams) ([]ListTxnSplitsRow, error) {
 	rows, err := q.db.Query(ctx, listTxnSplits, arg.HouseholdID, arg.TxnIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TxnSplit
+	var items []ListTxnSplitsRow
 	for rows.Next() {
-		var i TxnSplit
+		var i ListTxnSplitsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.TxnID,
 			&i.AmountCents,
 			&i.CategoryID,
 			&i.PersonID,
+			&i.Shared,
 			&i.Label,
 			&i.Source,
 		); err != nil {
@@ -518,29 +540,30 @@ func (q *Queries) ListTxnSplits(ctx context.Context, arg ListTxnSplitsParams) ([
 const listTxns = `-- name: ListTxns :many
 SELECT t.id, t.account_id, t.import_id, t.posted_on, t.txn_on, t.amount_cents, t.description,
        t.merchant_id, m.display_name AS merchant, t.kind, t.category_id, t.category_source,
-       t.person_id, t.person_source, t.review, t.note,
-       m.suggested_category_id, m.suggested_confidence
+       t.person_id, t.person_source, t.shared, t.review, t.note,
+       m.suggested_category_id, m.suggested_confidence,
+       ($1::uuid IS NOT NULL)::boolean AS has_person_share,
+       (CASE WHEN $1::uuid IS NOT NULL
+             THEN (SELECT COALESCE(sum(p.amount_cents), 0) FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid) ELSE 0 END)::bigint AS person_share_cents
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
-WHERE t.household_id = $1
-  AND ($2::uuid[] IS NULL OR t.id = ANY($2::uuid[]))
-  AND ($3::date IS NULL OR t.posted_on >= $3::date)
-  AND ($4::date IS NULL OR t.posted_on <= $4::date)
-  AND ($5::text IS NULL
-       OR strpos(upper(t.description), upper($5::text)) > 0
-       OR strpos(upper(m.display_name), upper($5::text)) > 0)
-  AND ($6::uuid IS NULL OR t.account_id = $6::uuid)
-  AND ($7::uuid IS NULL OR t.merchant_id = $7::uuid)
-  AND ($8::text IS NULL OR t.kind = $8::text)
-  AND ($9::boolean IS NULL OR (t.review IS NOT NULL) = $9::boolean)
-  AND ($10::uuid[] IS NULL OR
+WHERE t.household_id = $2
+  AND ($3::uuid[] IS NULL OR t.id = ANY($3::uuid[]))
+  AND ($4::date IS NULL OR t.posted_on >= $4::date)
+  AND ($5::date IS NULL OR t.posted_on <= $5::date)
+  AND ($6::text IS NULL
+       OR strpos(upper(t.description), upper($6::text)) > 0
+       OR strpos(upper(m.display_name), upper($6::text)) > 0)
+  AND ($7::uuid IS NULL OR t.account_id = $7::uuid)
+  AND ($8::uuid IS NULL OR t.merchant_id = $8::uuid)
+  AND ($9::text IS NULL OR t.kind = $9::text)
+  AND ($10::boolean IS NULL OR (t.review IS NOT NULL) = $10::boolean)
+  AND ($11::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($10::uuid[]))
-            ELSE t.category_id = ANY($10::uuid[]) END)
-  AND ($11::uuid IS NULL OR
-       CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND COALESCE(s.person_id, t.person_id) = $11::uuid)
-            ELSE t.person_id = $11::uuid END)
+            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($11::uuid[]))
+            ELSE t.category_id = ANY($11::uuid[]) END)
+  AND ($1::uuid IS NULL OR
+       EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid))
   AND (NOT $12::boolean OR $12::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
@@ -552,6 +575,7 @@ LIMIT $15
 `
 
 type ListTxnsParams struct {
+	PersonID      *uuid.UUID
 	HouseholdID   uuid.UUID
 	Ids           []uuid.UUID
 	FromDate      pgtype.Date
@@ -562,7 +586,6 @@ type ListTxnsParams struct {
 	Kind          *string
 	Review        *bool
 	CategoryIds   []uuid.UUID
-	PersonID      *uuid.UUID
 	Uncategorised *bool
 	CursorDate    pgtype.Date
 	CursorID      *uuid.UUID
@@ -584,16 +607,20 @@ type ListTxnsRow struct {
 	CategorySource      *string
 	PersonID            *uuid.UUID
 	PersonSource        *string
+	Shared              bool
 	Review              *string
 	Note                string
 	SuggestedCategoryID *uuid.UUID
 	SuggestedConfidence *float32
+	HasPersonShare      bool
+	PersonShareCents    int64
 }
 
 // One page of transactions, newest first, with what the API shows beside them.
 // Also serves single lookups (ids). Filters left NULL do not apply.
 func (q *Queries) ListTxns(ctx context.Context, arg ListTxnsParams) ([]ListTxnsRow, error) {
 	rows, err := q.db.Query(ctx, listTxns,
+		arg.PersonID,
 		arg.HouseholdID,
 		arg.Ids,
 		arg.FromDate,
@@ -604,7 +631,6 @@ func (q *Queries) ListTxns(ctx context.Context, arg ListTxnsParams) ([]ListTxnsR
 		arg.Kind,
 		arg.Review,
 		arg.CategoryIds,
-		arg.PersonID,
 		arg.Uncategorised,
 		arg.CursorDate,
 		arg.CursorID,
@@ -632,10 +658,13 @@ func (q *Queries) ListTxns(ctx context.Context, arg ListTxnsParams) ([]ListTxnsR
 			&i.CategorySource,
 			&i.PersonID,
 			&i.PersonSource,
+			&i.Shared,
 			&i.Review,
 			&i.Note,
 			&i.SuggestedCategoryID,
 			&i.SuggestedConfidence,
+			&i.HasPersonShare,
+			&i.PersonShareCents,
 		); err != nil {
 			return nil, err
 		}
@@ -648,7 +677,7 @@ func (q *Queries) ListTxns(ctx context.Context, arg ListTxnsParams) ([]ListTxnsR
 }
 
 const lockTxn = `-- name: LockTxn :one
-SELECT t.id, t.amount_cents, t.kind, t.category_id, t.person_id, t.merchant_id, m.key AS merchant_key,
+SELECT t.id, t.amount_cents, t.kind, t.category_id, t.person_id, t.shared, t.merchant_id, m.key AS merchant_key,
        m.suggested_category_id, m.suggested_confidence, t.category_source
 FROM txn t
 JOIN merchant m ON m.id = t.merchant_id
@@ -667,6 +696,7 @@ type LockTxnRow struct {
 	Kind                string
 	CategoryID          *uuid.UUID
 	PersonID            *uuid.UUID
+	Shared              bool
 	MerchantID          uuid.UUID
 	MerchantKey         string
 	SuggestedCategoryID *uuid.UUID
@@ -683,6 +713,7 @@ func (q *Queries) LockTxn(ctx context.Context, arg LockTxnParams) (LockTxnRow, e
 		&i.Kind,
 		&i.CategoryID,
 		&i.PersonID,
+		&i.Shared,
 		&i.MerchantID,
 		&i.MerchantKey,
 		&i.SuggestedCategoryID,
@@ -762,7 +793,7 @@ func (q *Queries) MarkTxnReviewed(ctx context.Context, arg MarkTxnReviewedParams
 }
 
 const setMerchantRuleFields = `-- name: SetMerchantRuleFields :exec
-UPDATE rule SET set_category_id = $3, set_person_id = $4, set_kind = $5
+UPDATE rule SET set_category_id = $3, set_person_id = $4, set_shared = $5, set_kind = $6
 WHERE id = $1 AND household_id = $2
 `
 
@@ -771,6 +802,7 @@ type SetMerchantRuleFieldsParams struct {
 	HouseholdID   uuid.UUID
 	SetCategoryID *uuid.UUID
 	SetPersonID   *uuid.UUID
+	SetShared     bool
 	SetKind       *string
 }
 
@@ -780,6 +812,7 @@ func (q *Queries) SetMerchantRuleFields(ctx context.Context, arg SetMerchantRule
 		arg.HouseholdID,
 		arg.SetCategoryID,
 		arg.SetPersonID,
+		arg.SetShared,
 		arg.SetKind,
 	)
 	return err
@@ -791,19 +824,21 @@ UPDATE txn SET
     kind_source     = CASE WHEN $1::text IS NULL THEN kind_source ELSE 'user' END,
     category_id     = COALESCE($2::uuid, category_id),
     category_source = CASE WHEN $2::uuid IS NULL THEN category_source ELSE 'user' END,
-    person_id       = COALESCE($3::uuid, person_id),
-    person_source   = CASE WHEN $3::uuid IS NULL THEN person_source ELSE 'user' END,
-    note            = COALESCE($4::text, note),
-    rule_id         = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN NULL ELSE rule_id END,
-    review          = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN NULL ELSE review END,
-    reviewed_at     = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR $3::uuid IS NOT NULL THEN now() ELSE reviewed_at END,
+    person_id       = CASE WHEN $3::boolean IS TRUE THEN NULL ELSE COALESCE($4::uuid, person_id) END,
+    shared          = CASE WHEN ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN false ELSE COALESCE($3::boolean, shared) END,
+    person_source   = CASE WHEN $4::uuid IS NULL AND $3::boolean IS NOT TRUE THEN person_source ELSE 'user' END,
+    note            = COALESCE($5::text, note),
+    rule_id         = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN NULL ELSE rule_id END,
+    review          = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN NULL ELSE review END,
+    reviewed_at     = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN now() ELSE reviewed_at END,
     updated_at      = now()
-WHERE id = $5 AND household_id = $6
+WHERE id = $6 AND household_id = $7
 `
 
 type UpdateTxnUserParams struct {
 	Kind        *string
 	CategoryID  *uuid.UUID
+	Shared      *bool
 	PersonID    *uuid.UUID
 	Note        *string
 	ID          uuid.UUID
@@ -816,6 +851,7 @@ func (q *Queries) UpdateTxnUser(ctx context.Context, arg UpdateTxnUserParams) er
 	_, err := q.db.Exec(ctx, updateTxnUser,
 		arg.Kind,
 		arg.CategoryID,
+		arg.Shared,
 		arg.PersonID,
 		arg.Note,
 		arg.ID,

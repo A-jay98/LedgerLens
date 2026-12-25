@@ -14,7 +14,7 @@ import (
 
 func recurringOut(x recurring.Series) Recurring {
 	out := Recurring{
-		Id: x.ID, Name: x.Name, MerchantId: &x.MerchantID, AccountId: &x.AccountID, CategoryId: x.CategoryID, PersonId: x.PersonID,
+		Id: x.ID, Name: x.Name, MerchantId: &x.MerchantID, AccountId: &x.AccountID, CategoryId: x.CategoryID, PersonId: x.PersonID, Shared: x.Shared,
 		Kind: RecurringKind(x.Kind), Cadence: Cadence(x.Cadence), Status: RecurringStatus(x.Status),
 		AmountCents: x.Amount, MonthlyCents: x.Monthly, MinCents: x.Min, MaxCents: x.Max,
 		NextOn: openapi_types.Date{Time: x.NextOn}, LastOn: openapi_types.Date{Time: x.LastOn},
