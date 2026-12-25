@@ -18,7 +18,14 @@ export function resolve(pref: ThemePref): 'light' | 'dark' {
 }
 
 export function applyTheme(pref: ThemePref) {
-  document.documentElement.dataset.theme = resolve(pref)
+  const theme = resolve(pref)
+  document.documentElement.dataset.theme = theme
+  // Browser chrome follows the chosen theme, not just the OS scheme.
+  const color = theme === 'dark' ? '#121413' : '#e8f2ed'
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+    m.setAttribute('content', color)
+    m.removeAttribute('media')
+  }
 }
 
 const listeners = new Set<() => void>()
