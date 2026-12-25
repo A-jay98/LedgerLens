@@ -72,8 +72,9 @@ func (s *Service) Suggest(ctx context.Context, household uuid.UUID) error {
 		valid[p] = struct{}{}
 	}
 	stored := 0
+	lastFull := false
 	for batch := 0; ; batch++ {
-		if batch > 0 && s.pause > 0 {
+		if batch > 0 && s.pause > 0 && lastFull {
 			select {
 			case <-time.After(s.pause):
 			case <-ctx.Done():
@@ -120,6 +121,7 @@ func (s *Service) Suggest(ctx context.Context, household uuid.UUID) error {
 			return err
 		}
 		stored += len(rows)
+		lastFull = len(rows) >= BatchSize.Get(s.settings)
 	}
 	slog.InfoContext(ctx, "llm suggest", "household", household, "merchants", stored)
 	if stored > 0 && s.categorise != nil {

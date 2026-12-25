@@ -51,13 +51,11 @@ func providerMessage(body []byte, key string) string {
 		return ""
 	}
 	msg := strings.Join(strings.Fields(e.Error.Message), " ")
+	if c, ok := e.Error.Code.(string); ok && c != "" {
+		msg = c + ": " + msg
+	}
 	if key != "" {
 		msg = strings.ReplaceAll(msg, key, "[redacted]")
-	}
-	if e.Error.Code != nil {
-		if c, ok := e.Error.Code.(string); ok && c != "" {
-			msg = c + ": " + msg
-		}
 	}
 	if r := []rune(msg); len(r) > maxDetailRunes {
 		msg = string(r[:maxDetailRunes]) + "…"

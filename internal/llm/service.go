@@ -98,7 +98,7 @@ func (s *Service) configured() []Provider {
 		out = append(out, Provider{ID: "groq", BaseURL: s.baseURL("groq", groqBaseURL), APIKey: k, Model: s.model("groq")})
 	}
 	if u, m := strings.TrimSpace(CustomBaseURL.Get(s.settings)), strings.TrimSpace(CustomModel.Get(s.settings)); u != "" && m != "" {
-		out = append(out, Provider{ID: "custom", BaseURL: s.baseURL("custom", u), APIKey: CustomAPIKey.Get(s.settings), Model: m})
+		out = append(out, Provider{ID: "custom", BaseURL: s.baseURL("custom", u), APIKey: strings.TrimSpace(CustomAPIKey.Get(s.settings)), Model: m})
 	}
 	return out
 }
