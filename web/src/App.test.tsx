@@ -104,6 +104,14 @@ it('switches theme and remembers it', async () => {
   expect(localStorage.getItem('ll-theme')).toBe('dark')
 })
 
+it('cycles the theme from the nav toggle', async () => {
+  mount('/', ME)
+  await userEvent.click((await screen.findAllByRole('button', { name: /^Theme: System/ })).at(0) as HTMLElement)
+  expect(localStorage.getItem('ll-theme')).toBe('light')
+  await userEvent.click((await screen.findAllByRole('button', { name: /^Theme: Light/ })).at(0) as HTMLElement)
+  expect(document.documentElement.dataset.theme).toBe('dark')
+})
+
 it('sends 401s to /login with the return path', () => {
   const assign = vi.fn()
   vi.stubGlobal('location', { pathname: '/bills', search: '?m=1', assign })

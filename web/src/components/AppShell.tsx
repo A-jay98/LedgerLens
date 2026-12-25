@@ -4,6 +4,7 @@ import { useReviewCount } from '../routes/transactions/useReviewCount'
 import { useMe } from '../session'
 import { Icon, type IconName } from './Icon'
 import { Wordmark } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 import { Loading } from './ui'
 
 type Item = { to: string; label: string; icon: IconName }
@@ -73,6 +74,7 @@ export function AppShell() {
           {link({ to: '/household', label: 'Household', icon: 'users' })}
           {link({ to: '/profile', label: 'Profile', icon: 'user' })}
           {me?.isAdmin && link({ to: '/admin', label: 'Admin', icon: 'cog' })}
+          <ThemeToggle withLabel />
         </nav>
       </aside>
 
@@ -105,6 +107,7 @@ export function AppShell() {
                 )}
               </NavLink>
             ))}
+            <ThemeToggle />
           </nav>
         </header>
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8 md:py-8">
