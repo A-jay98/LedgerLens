@@ -49,6 +49,7 @@ export function Editor({ s }: { s: Setting }) {
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
+          aria-label={s.key}
           checked={s.value === true}
           disabled={set.isPending}
           onChange={(e) => save(e.target.checked)}
@@ -139,7 +140,8 @@ export function Editor({ s }: { s: Setting }) {
 /**
  * Where each setting is edited. A setting is shown in exactly one admin tab: the first
  * placement that matches its key, otherwise the General tab. A new setting only needs a
- * line here to move next to the feature it controls.
+ * line here to move next to the feature it controls. `retention.*` keys are placed by exact
+ * name, so a new one needs its own line or it lands in General.
  */
 export type SettingsTab = 'general' | 'llm' | 'logs' | 'access' | 'audit' | 'users'
 

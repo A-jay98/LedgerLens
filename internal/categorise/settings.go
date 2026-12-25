@@ -2,7 +2,7 @@ package categorise
 
 import "github.com/a-jay98/ledgerlens/internal/settings"
 
-// Settings that steer what waits in Review. Editable in Admin → Settings.
+// Settings that steer what waits in Review. Editable in Admin → General.
 var (
 	ConfidentAt = settings.Define(settings.Def[int]{
 		Key:         "categorise.confident_at",

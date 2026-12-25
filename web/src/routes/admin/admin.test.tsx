@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../App'
+import { tabFor } from './Settings'
 
 const ME = {
   id: '018f0000-0000-7000-8000-000000000001',
@@ -221,4 +222,20 @@ it('shows each setting only in the tab it belongs to', async () => {
   })
   expect(await screen.findByLabelText('flag.demo')).toBeInTheDocument()
   expect(screen.queryByLabelText('llm.gemini_model')).not.toBeInTheDocument()
+})
+
+it.each([
+  ['llm.groq_api_key', 'llm'],
+  ['llm.capture_calls', 'llm'],
+  ['retention.llm_call_days', 'llm'],
+  ['log.level', 'logs'],
+  ['retention.app_log_days', 'logs'],
+  ['retention.access_log_days', 'access'],
+  ['retention.audit_days', 'audit'],
+  ['auth.session_days', 'users'],
+  ['retention.expired_auth_days', 'users'],
+  ['flag.mcp', 'general'],
+  ['categorise.auto_accept', 'general'],
+])('places %s in the %s tab', (key, tab) => {
+  expect(tabFor(key)).toBe(tab)
 })

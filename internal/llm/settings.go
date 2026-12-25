@@ -6,7 +6,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/settings"
 )
 
-// Settings. They show up in Admin → Settings by themselves. Without a key
+// Settings. They show up in Admin → LLM by themselves. Without a key
 // nothing runs and nothing fails.
 var (
 	Enabled = settings.Define(settings.Def[bool]{
