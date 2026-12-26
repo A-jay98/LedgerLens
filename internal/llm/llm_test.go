@@ -701,3 +701,41 @@ func TestRetiredSavedModelIsReplaced(t *testing.T) {
 		t.Fatalf("body = %s", f.bodies[0])
 	}
 }
+
+func TestAskAgainReopensOnlyUnansweredMerchantsWithSpending(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	noFit := e.txn(t, e.hh, e.acct, e.imp, "Lumen Beauty Bar", "spend", -2500, "LUMEN BEAUTY BAR")
+	answered := e.txn(t, e.hh, e.acct, e.imp, "Blue Door Coffee", "spend", -450, "BLUE DOOR COFFEE")
+	e.set(t, "llm.gemini_api_key", "g")
+	// Both were asked; only one got a category.
+	cat := uuid.Nil
+	if err := e.pool.QueryRow(ctx, `SELECT id FROM category WHERE household_id = $1 AND key = 'food.coffee'`, e.hh).Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	for m, c := range map[uuid.UUID]*uuid.UUID{noFit: nil, answered: &cat} {
+		if _, err := e.pool.Exec(ctx, `UPDATE merchant SET suggested_at = now(), suggested_category_id = $2 WHERE id = $1`, m, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := llm.NewWorker()
+	jc, err := jobs.New(jobs.Deps{Pool: e.pool, Settings: e.st, Workers: []func(*river.Workers) error{w.Workers()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := llm.New(llm.Config{Pool: e.pool, Settings: e.st, Jobs: jc, Worker: w})
+	member := identity.WithPrincipal(ctx, &identity.Principal{UserID: uuid.New(), Status: identity.StatusActive, HouseholdID: e.hh})
+	n, err := s.AskAgain(member)
+	if err != nil || n != 1 {
+		t.Fatalf("reopened %d, %v; want 1", n, err)
+	}
+	if sg, _ := e.suggestion(t, noFit); sg.At != nil {
+		t.Fatal("the unanswered merchant was not reopened")
+	}
+	if sg, _ := e.suggestion(t, answered); sg.At == nil {
+		t.Fatal("an answered merchant was reopened")
+	}
+	if n, err := s.AskAgain(member); err != nil || n != 0 {
+		t.Fatalf("second call reopened %d, %v", n, err)
+	}
+}

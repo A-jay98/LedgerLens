@@ -59,6 +59,35 @@ it('CategoryPicker with allowGroups can pick a whole parent', async () => {
   expect(picked).toEqual([ids.food])
 })
 
+it('CategoryPicker adds a category in place and picks it', async () => {
+  const calls = mockApi({
+    'POST /api/categories': Response.json(
+      {
+        id: ids.rent,
+        name: 'Beauty',
+        kind: 'spend',
+        colorSlot: 1,
+        icon: 'dots',
+        sort: 0,
+        archived: false,
+      },
+      { status: 201 },
+    ),
+  })
+  const picked: string[] = []
+  renderWithProviders(<CategoryPicker kind="spend" onChange={(id) => picked.push(id)} />)
+  await userEvent.click(await screen.findByRole('button', { name: '+ New category' }))
+  await userEvent.type(screen.getByLabelText('New category'), 'Beauty{Enter}')
+  await vi.waitFor(() => expect(picked).toEqual([ids.rent]))
+  const body = calls.find((c) => c.method === 'POST')?.body as Record<string, unknown>
+  expect(body).toMatchObject({ name: 'Beauty', kind: 'spend' })
+  expect(body.parentId).toBeUndefined()
+  expect(screen.getByRole('link', { name: 'Manage categories' })).toHaveAttribute(
+    'href',
+    '/household?tab=categories',
+  )
+})
+
 it('WhoFilter lists everyone and reports the choice; hidden with one person', async () => {
   mockApi()
   const seen: (string | undefined)[] = []
