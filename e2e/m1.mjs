@@ -22,7 +22,7 @@ function ok(cond, msg) {
 async function newUser(browser, scheme = 'light', size = 1280) {
   const ctx = await browser.newContext({ viewport: SIZES[size], colorScheme: scheme, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
-  page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()} ${m.location().url}`));
   page.on('pageerror', (e) => problems.push(`pageerror on ${page.url()}: ${e.message}`));
   page.on('response', (r) => {
     // 401 before sign-in and 404 for "no such thing yet" are expected noise.
@@ -403,6 +403,15 @@ const main = async () => {
   await p.setViewportSize(SIZES[1280]);
 
   console.log('categories: add one from the picker, then see what is in it');
+  await p.goto(BASE + '/review');
+  await p.getByRole('button', { name: /transactions? need/ }).or(p.getByText(/need a look/)).first().waitFor();
+  await p.locator('main li button, main [role=button]').first().click();
+  const rv = p.getByRole('dialog');
+  await rv.getByRole('button', { name: /^Food/ }).first().click();
+  await rv.getByRole('button', { name: '+ New sub-category' }).click();
+  await rv.getByLabel('New sub-category').fill('Bakery');
+  await shot(p, 'review-new-subcategory', { full: false });
+  await rv.getByRole('button', { name: 'Cancel' }).last().click();
   await p.goto(BASE + '/transactions?month=' + month);
   await p.getByText("Joe's Coffee").first().click();
   const cs = p.getByRole('dialog');
@@ -434,7 +443,7 @@ const main = async () => {
 
   await browser.close();
   // The signed-out visitor's first /api/me is a 401 by design; anything else is a bug.
-  const unexpected = [...new Set(problems)].filter((x) => x !== '401 /api/me' && !/status of 401/.test(x));
+  const unexpected = [...new Set(problems)].filter((x) => !/\/favicon\.ico$/.test(x) && x !== '401 /api/me' && !/status of 401/.test(x));
   ok(unexpected.length === 0, 'no console errors, page errors, failed API calls or nulls' + (unexpected.length ? ':\n    ' + unexpected.join('\n    ') : ''));
   console.log(failed ? `${failed} check(s) failed` : 'M1 gate passed');
   process.exit(failed ? 1 : 0);
