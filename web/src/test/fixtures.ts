@@ -63,6 +63,7 @@ export const ACCOUNTS: S['Account'][] = [
   {
     id: ids.chequing,
     archived: false,
+    defaultShared: false,
     name: 'Everyday chequing',
     institution: 'Example Bank',
     kind: 'chequing',
@@ -74,6 +75,7 @@ export const ACCOUNTS: S['Account'][] = [
   {
     id: ids.card,
     archived: false,
+    defaultShared: false,
     name: 'Example Rewards Card',
     institution: 'Example Card Co',
     kind: 'credit',
@@ -98,6 +100,7 @@ export const ACCOUNTS: S['Account'][] = [
   {
     id: ids.cardTwo,
     archived: false,
+    defaultShared: false,
     name: 'Second card',
     institution: 'Example Bank',
     kind: 'credit',
@@ -140,6 +143,7 @@ const txn = (
   merchantId: id(n++),
   kind: over.amountCents > 0 ? 'income' : 'spend',
   note: '',
+  shared: false,
   splits: [],
   links: [],
   ...over,

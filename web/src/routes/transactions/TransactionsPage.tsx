@@ -171,6 +171,7 @@ export function TransactionsPage() {
           <span role="status">
             {first.count} {first.count === 1 ? 'transaction' : 'transactions'} ·{' '}
             <Amount cents={first.sumCents} className="font-medium text-ink" />
+            {filters.who && ' · their share'}
           </span>
           <a className="inline-flex items-center gap-1.5 text-brand" href={csv} download>
             <Icon name="down" className="size-4" />
@@ -193,7 +194,7 @@ export function TransactionsPage() {
             </h2>
             <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border bg-surface p-0">
               {items.map((t) => (
-                <TxnRow key={t.id} txn={t} onOpen={setOpen} />
+                <TxnRow key={t.id} txn={t} onOpen={setOpen} who={filters.who} />
               ))}
             </ul>
           </section>

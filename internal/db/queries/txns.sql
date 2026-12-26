@@ -170,7 +170,7 @@ UPDATE txn SET
     category_id     = COALESCE(sqlc.narg('category_id')::uuid, category_id),
     category_source = CASE WHEN sqlc.narg('category_id')::uuid IS NULL THEN category_source ELSE 'user' END,
     person_id       = CASE WHEN sqlc.narg('shared')::boolean IS TRUE THEN NULL ELSE COALESCE(sqlc.narg('person_id')::uuid, person_id) END,
-    shared          = CASE WHEN (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN false ELSE COALESCE(sqlc.narg('shared')::boolean, shared) END,
+    shared          = CASE WHEN sqlc.narg('person_id')::uuid IS NOT NULL THEN false ELSE COALESCE(sqlc.narg('shared')::boolean, shared) END,
     person_source   = CASE WHEN sqlc.narg('person_id')::uuid IS NULL AND sqlc.narg('shared')::boolean IS NOT TRUE THEN person_source ELSE 'user' END,
     note            = COALESCE(sqlc.narg('note')::text, note),
     rule_id         = CASE WHEN sqlc.narg('category_id')::uuid IS NOT NULL OR sqlc.narg('kind')::text IS NOT NULL OR (sqlc.narg('person_id')::uuid IS NOT NULL OR sqlc.narg('shared')::boolean IS TRUE) THEN NULL ELSE rule_id END,

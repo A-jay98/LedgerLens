@@ -18,12 +18,26 @@ const KIND_NOTE: Partial<Record<Txn['kind'], string>> = {
 }
 
 /** One transaction as a button that opens the edit sheet. */
-export function TxnRow({ txn, onOpen }: { txn: Txn; onOpen: (t: Txn) => void }) {
+export function TxnRow({
+  txn,
+  onOpen,
+  who,
+}: {
+  txn: Txn
+  onOpen: (t: Txn) => void
+  /** The person filter: the amount shown is then that person's share. */
+  who?: string
+}) {
   const moves = txn.kind === 'transfer' || txn.kind === 'card_payment'
   // A suggestion that is not yet the category shows dashed.
   const shown = txn.categoryId ?? txn.suggestedCategoryId
   const pending = txn.review !== undefined && shown !== undefined
   const split = txn.splits.length > 0
+  // Only when the share differs from the whole: shared spending or a split in two people's names.
+  const share =
+    who && txn.personShareCents !== undefined && txn.personShareCents !== txn.amountCents
+      ? txn.personShareCents
+      : undefined
   return (
     <li>
       <button
@@ -31,7 +45,7 @@ export function TxnRow({ txn, onOpen }: { txn: Txn; onOpen: (t: Txn) => void }) 
         onClick={() => onOpen(txn)}
         className="flex w-full items-center gap-3 px-1 py-3 text-left hover:bg-surface-2 sm:px-3"
       >
-        <PersonAvatar personId={txn.personId} className="size-7" />
+        <PersonAvatar personId={txn.personId} shared={txn.shared} className="size-7" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate font-medium">{txn.merchant}</span>
           <span className="flex flex-wrap items-center gap-1.5">
@@ -48,10 +62,20 @@ export function TxnRow({ txn, onOpen }: { txn: Txn; onOpen: (t: Txn) => void }) 
                 {REASON_LABEL[txn.review]}
               </Chip>
             )}
+            {txn.shared && <Chip>Shared</Chip>}
             {txn.note && <span className="sr-only">Has a note</span>}
           </span>
         </span>
-        <Amount cents={txn.amountCents} className="shrink-0 font-medium" />
+        {share === undefined ? (
+          <Amount cents={txn.amountCents} className="shrink-0 font-medium" />
+        ) : (
+          <span className="flex shrink-0 flex-col items-end">
+            <Amount cents={share} className="font-medium" />
+            <span className="text-xs text-ink-muted">
+              their share of <Amount cents={txn.amountCents} />
+            </span>
+          </span>
+        )}
       </button>
     </li>
   )

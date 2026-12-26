@@ -165,6 +165,7 @@ export function AccountForm({ account, onDone }: { account?: Account; onDone: ()
   const [last4, setLast4] = useState(account?.last4 ?? '')
   const [cycleDay, setCycleDay] = useState(account?.cycleDay ? String(account.cycleDay) : '')
   const [holders, setHolders] = useState<Holder[]>(account?.holders ?? [])
+  const [defaultShared, setDefaultShared] = useState(account?.defaultShared ?? false)
   const [confirmArchive, setConfirmArchive] = useState(false)
 
   const people = persons.data ?? []
@@ -200,6 +201,7 @@ export function AccountForm({ account, onDone }: { account?: Account; onDone: ()
       institution: institution.trim(),
       kind,
       last4,
+      defaultShared,
       ...(day !== undefined && { cycleDay: day }),
       ...(account?.csvProfile && { csvProfile: account.csvProfile }),
       holders: rows.map((h) => ({
@@ -368,6 +370,23 @@ export function AccountForm({ account, onDone }: { account?: Account; onDone: ()
         <p className="text-xs text-ink-muted">
           Spending goes to the cardholder named on the statement, otherwise to the primary holder.
         </p>
+        {rows.length > 1 && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={defaultShared}
+              onChange={(e) => setDefaultShared(e.target.checked)}
+            />
+            <span>
+              Share spending on this account
+              <span className="block text-ink-muted">
+                When the statement does not name the cardholder, count it for everyone, split
+                equally, instead of the primary holder. A person or rule you set still wins.
+              </span>
+            </span>
+          </label>
+        )}
       </fieldset>
 
       {problem && <p className="text-sm text-ink-muted">{problem}</p>}

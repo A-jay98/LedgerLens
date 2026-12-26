@@ -825,7 +825,7 @@ UPDATE txn SET
     category_id     = COALESCE($2::uuid, category_id),
     category_source = CASE WHEN $2::uuid IS NULL THEN category_source ELSE 'user' END,
     person_id       = CASE WHEN $3::boolean IS TRUE THEN NULL ELSE COALESCE($4::uuid, person_id) END,
-    shared          = CASE WHEN ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN false ELSE COALESCE($3::boolean, shared) END,
+    shared          = CASE WHEN $4::uuid IS NOT NULL THEN false ELSE COALESCE($3::boolean, shared) END,
     person_source   = CASE WHEN $4::uuid IS NULL AND $3::boolean IS NOT TRUE THEN person_source ELSE 'user' END,
     note            = COALESCE($5::text, note),
     rule_id         = CASE WHEN $2::uuid IS NOT NULL OR $1::text IS NOT NULL OR ($4::uuid IS NOT NULL OR $3::boolean IS TRUE) THEN NULL ELSE rule_id END,

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 )
 
@@ -135,6 +136,9 @@ func (s *Server) GetTransaction(ctx context.Context, r GetTransactionRequestObje
 // UpdateTransaction records the user's correction.
 func (s *Server) UpdateTransaction(ctx context.Context, r UpdateTransactionRequestObject) (UpdateTransactionResponseObject, error) {
 	b := r.Body
+	if b.Shared != nil && !*b.Shared {
+		return nil, apperr.Invalid("shared can only be true; send personId to give it to one person")
+	}
 	patch := ledger.TxnPatch{CategoryID: b.CategoryId, PersonID: b.PersonId, Shared: b.Shared != nil && *b.Shared, Note: b.Note}
 	if b.Kind != nil {
 		k := string(*b.Kind)

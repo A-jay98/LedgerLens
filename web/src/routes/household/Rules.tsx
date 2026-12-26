@@ -31,6 +31,9 @@ const MATCH_LABEL: Record<Rule['matchType'], string> = {
   regex: 'Regex',
 }
 const SOURCE_LABEL: Record<Rule['source'], string> = { user: 'You', llm: 'LLM', seed: 'Built-in' }
+/** Value of the person select for "shared by everyone". */
+const SHARED = '__shared'
+
 const KINDS: NonNullable<Rule['kind']>[] = [
   'spend',
   'income',
@@ -109,7 +112,12 @@ export function Rules() {
                   {r.kind && <Chip>{KIND_LABEL[r.kind]}</Chip>}
                 </div>
                 <div className="flex items-center gap-2 text-sm">
-                  {r.personId ? (
+                  {r.shared ? (
+                    <>
+                      <PersonAvatar shared />
+                      <span>Shared</span>
+                    </>
+                  ) : r.personId ? (
                     <PersonAvatar personId={r.personId} />
                   ) : (
                     <span className="text-ink-muted">Account holder</span>
@@ -179,7 +187,7 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
   const [min, setMin] = useState(dollars(rule?.minAbsCents))
   const [max, setMax] = useState(dollars(rule?.maxAbsCents))
   const [categoryId, setCategoryId] = useState(rule?.categoryId ?? '')
-  const [personId, setPersonId] = useState(rule?.personId ?? '')
+  const [personId, setPersonId] = useState(rule?.shared ? SHARED : (rule?.personId ?? ''))
   const [kind, setKind] = useState<Rule['kind'] | ''>(rule?.kind ?? '')
   const [initiallyOpen] = useState(
     !!(rule?.accountId || rule?.direction || rule?.minAbsCents || rule?.maxAbsCents),
@@ -203,7 +211,7 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
     ...(minCents !== undefined && !amountsBad && { minAbsCents: minCents }),
     ...(maxCents !== undefined && !amountsBad && { maxAbsCents: maxCents }),
     ...(categoryId && { categoryId }),
-    ...(personId && { personId }),
+    ...(personId === SHARED ? { shared: true } : personId && { personId }),
     ...(kind && { kind }),
   }
   const hasSetter = !!(categoryId || personId || kind)
@@ -396,6 +404,11 @@ export function RuleEditor({ rule, onDone }: { rule?: Rule; onDone: () => void }
                 options={[
                   { value: '', label: 'Account holder' },
                   ...(persons.data ?? []).map((p) => ({ value: p.id, label: p.displayName })),
+                  {
+                    value: SHARED,
+                    label:
+                      (persons.data?.length ?? 0) === 2 ? 'Both (shared)' : 'Everyone (shared)',
+                  },
                 ]}
               />
             )}

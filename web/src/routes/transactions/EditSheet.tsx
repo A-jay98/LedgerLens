@@ -45,7 +45,11 @@ const PERSON_NOTE: Partial<Record<NonNullable<Txn['personSource']>, string>> = {
   primary:
     'The statement does not name the cardholder, so this went to the primary holder of the account.',
   rule: 'Set by a rule for this merchant.',
+  account: 'This account is shared by default.',
 }
+
+/** Value of the Who control for "counted for everyone". */
+const SHARED = '__shared'
 
 /** The edit sheet: one transaction, opened from the list or from Review. */
 export function EditSheet({
@@ -84,6 +88,7 @@ function EditForm({
 
   const [category, setCategory] = useState(txn.categoryId)
   const [person, setPerson] = useState(txn.personId)
+  const [shared, setShared] = useState(txn.shared)
   const [kind, setKind] = useState<Kind>(txn.kind)
   const [note, setNote] = useState(txn.note)
   const [placeName, setPlaceName] = useState(txn.merchant)
@@ -96,7 +101,8 @@ function EditForm({
   const moves = MOVES.includes(kind)
   const credit = txn.amountCents > 0
   const categoryChanged = !moves && category !== undefined && category !== txn.categoryId
-  const personChanged = person !== undefined && person !== txn.personId
+  const personChanged = !shared && person !== undefined && person !== txn.personId
+  const sharedChanged = shared && !txn.shared
   const kindChanged = kind !== txn.kind
   const noteChanged = note.trim() !== txn.note
   const nameChanged = placeName.trim() !== '' && placeName.trim() !== place.name
@@ -109,6 +115,7 @@ function EditForm({
     !!txn.review &&
     !categoryChanged &&
     !personChanged &&
+    !sharedChanged &&
     !kindChanged &&
     (moves || !!txn.categoryId)
 
@@ -116,18 +123,20 @@ function EditForm({
     const body: TxnUpdate = {}
     if (categoryChanged) body.categoryId = category
     if (personChanged) body.personId = person
+    if (sharedChanged) body.shared = true
     if (kindChanged) body.kind = kind
     if (noteChanged) body.note = note.trim()
     // Confirming what is already there still answers the question Review asked.
     if (confirming) {
       if (!moves) body.categoryId = txn.categoryId
+      else if (shared) body.shared = true
       else if (person) body.personId = person
       else body.kind = kind
     }
     if (rule) {
       const r = {
         category: !moves && body.categoryId !== undefined,
-        person: personChanged,
+        person: personChanged || sharedChanged,
         kind: kindChanged,
       }
       if (r.category || r.person || r.kind) body.rule = r
@@ -150,7 +159,13 @@ function EditForm({
   }
 
   const dirty =
-    categoryChanged || personChanged || kindChanged || noteChanged || nameChanged || confirming
+    categoryChanged ||
+    personChanged ||
+    sharedChanged ||
+    kindChanged ||
+    noteChanged ||
+    nameChanged ||
+    confirming
 
   return (
     <>
@@ -228,21 +243,43 @@ function EditForm({
           <p className={label}>Who</p>
           <Segmented
             label="Who spent it"
-            value={person ?? ''}
-            onChange={setPerson}
-            options={persons.map((p) => ({
-              value: p.id,
-              label: (
-                <>
-                  <PersonAvatar personId={p.id} className="size-5" />
-                  {p.displayName}
-                </>
-              ),
-            }))}
+            value={shared ? SHARED : (person ?? '')}
+            onChange={(v) => {
+              setShared(v === SHARED)
+              if (v !== SHARED) setPerson(v)
+            }}
+            options={[
+              ...persons.map((p) => ({
+                value: p.id,
+                label: (
+                  <>
+                    <PersonAvatar personId={p.id} className="size-5" />
+                    {p.displayName}
+                  </>
+                ),
+              })),
+              {
+                value: SHARED,
+                label: (
+                  <>
+                    <PersonAvatar shared className="size-5" />
+                    {persons.length === 2 ? 'Both' : 'Everyone'}
+                  </>
+                ),
+              },
+            ]}
           />
-          {txn.personSource && !personChanged && PERSON_NOTE[txn.personSource] && (
-            <p className="mt-2 text-sm text-ink-muted">{PERSON_NOTE[txn.personSource]}</p>
+          {shared && (
+            <p className="mt-2 text-sm text-ink-muted">
+              Counts once for the household, split equally. Each person's view shows their share.
+            </p>
           )}
+          {txn.personSource &&
+            !personChanged &&
+            !sharedChanged &&
+            PERSON_NOTE[txn.personSource] && (
+              <p className="mt-2 text-sm text-ink-muted">{PERSON_NOTE[txn.personSource]}</p>
+            )}
         </div>
       )}
 
