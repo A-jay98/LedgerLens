@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/ledger"
 )
 
@@ -20,7 +21,7 @@ func txnOut(t ledger.Txn) Txn {
 	out := Txn{
 		Id: t.ID, AccountId: t.AccountID, PostedOn: dateOut(t.PostedOn), AmountCents: t.AmountCents,
 		Description: t.Description, MerchantId: t.MerchantID, Merchant: t.Merchant, Kind: TxnKind(t.Kind),
-		CategoryId: t.CategoryID, PersonId: t.PersonID, Note: t.Note,
+		CategoryId: t.CategoryID, PersonId: t.PersonID, Shared: t.Shared, PersonShareCents: t.PersonShare, Note: t.Note,
 		SuggestedCategoryId: t.SuggestedCategoryID, SuggestedConfidence: t.SuggestedConfidence,
 		Splits: make([]Split, len(t.Splits)), Links: make([]TxnLink, len(t.Links)),
 	}
@@ -46,7 +47,7 @@ func txnOut(t ledger.Txn) Txn {
 	}
 	for i, p := range t.Splits {
 		out.Splits[i] = Split{
-			Id: p.ID, AmountCents: p.AmountCents, CategoryId: p.CategoryID, PersonId: p.PersonID,
+			Id: p.ID, AmountCents: p.AmountCents, CategoryId: p.CategoryID, PersonId: p.PersonID, Shared: p.Shared,
 			Label: p.Label, Source: SplitSource(p.Source),
 		}
 	}
@@ -135,7 +136,10 @@ func (s *Server) GetTransaction(ctx context.Context, r GetTransactionRequestObje
 // UpdateTransaction records the user's correction.
 func (s *Server) UpdateTransaction(ctx context.Context, r UpdateTransactionRequestObject) (UpdateTransactionResponseObject, error) {
 	b := r.Body
-	patch := ledger.TxnPatch{CategoryID: b.CategoryId, PersonID: b.PersonId, Note: b.Note}
+	if b.Shared != nil && !*b.Shared {
+		return nil, apperr.Invalid("shared can only be true; send personId to give it to one person")
+	}
+	patch := ledger.TxnPatch{CategoryID: b.CategoryId, PersonID: b.PersonId, Shared: b.Shared != nil && *b.Shared, Note: b.Note}
 	if b.Kind != nil {
 		k := string(*b.Kind)
 		patch.Kind = &k
@@ -156,7 +160,7 @@ func (s *Server) UpdateTransaction(ctx context.Context, r UpdateTransactionReque
 func (s *Server) SplitTransaction(ctx context.Context, r SplitTransactionRequestObject) (SplitTransactionResponseObject, error) {
 	parts := make([]ledger.SplitInput, len(r.Body.Splits))
 	for i, p := range r.Body.Splits {
-		parts[i] = ledger.SplitInput{AmountCents: p.AmountCents, CategoryID: p.CategoryId, PersonID: p.PersonId}
+		parts[i] = ledger.SplitInput{AmountCents: p.AmountCents, CategoryID: p.CategoryId, PersonID: p.PersonId, Shared: p.Shared != nil && *p.Shared}
 		if p.Label != nil {
 			parts[i].Label = *p.Label
 		}

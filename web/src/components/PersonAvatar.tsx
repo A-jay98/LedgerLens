@@ -10,22 +10,26 @@ const initials = (name: string) =>
 
 /**
  * Initials in a circle. The first person is filled, everyone else outlined, so two people
- * stay distinguishable without colour; `joint` (shared by both) is half filled.
+ * stay distinguishable without colour; `shared` (counted for everyone) is half filled.
+ * `joint` is the same look, kept for accounts with several holders.
  */
 export function PersonAvatar({
   personId,
   joint,
+  shared,
   className = 'size-6',
 }: {
   personId?: string
   joint?: boolean
+  shared?: boolean
   className?: string
 }) {
   const { data } = usePersons()
   const idx = data?.findIndex((p) => p.id === personId) ?? -1
   const person = idx >= 0 ? data?.[idx] : undefined
-  const name = joint ? 'Joint' : (person?.displayName ?? 'Unassigned')
-  const style = joint
+  const half = joint || shared
+  const name = shared ? 'Shared' : joint ? 'Joint' : (person?.displayName ?? 'Unassigned')
+  const style = half
     ? 'text-transparent shadow-[inset_0_0_0_1.5px_var(--ink)] bg-[linear-gradient(90deg,var(--ink)_50%,transparent_50%)]'
     : idx === 0
       ? 'bg-ink text-surface'
@@ -37,7 +41,7 @@ export function PersonAvatar({
       title={name}
       className={`inline-grid shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none ${style} ${className}`}
     >
-      {joint ? '' : person ? initials(person.displayName) : '?'}
+      {half ? '' : person ? initials(person.displayName) : '?'}
     </span>
   )
 }

@@ -310,3 +310,30 @@ it('shows each link on the sheet with a way to confirm a suggestion', async () =
   expect(within(sheet).getByText('Refunded by')).toBeInTheDocument()
   expect(within(sheet).getByRole('button', { name: /Confirm|Yes/ })).toBeInTheDocument()
 })
+
+it('marks a charge as shared by both people and remembers it for the merchant', async () => {
+  const calls = mockApi({
+    'GET /api/transactions': page([grocer]),
+    'PATCH /api/transactions/:id': patched,
+  })
+  renderWithProviders(<Transactions />)
+  fireEvent.click(await screen.findByRole('button', { name: /Corner Grocer/ }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(within(sheet).getByRole('button', { name: /Both/ }))
+  expect(within(sheet).getByText(/split equally/)).toBeInTheDocument()
+  fireEvent.click(within(sheet).getByRole('checkbox', { name: /Always use this for/ }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+    shared: true,
+    rule: { category: false, person: true, kind: false },
+  })
+})
+
+it("shows a person's share of shared spending when filtered to them", async () => {
+  const shared = { ...grocer, shared: true, personId: undefined, personShareCents: -4_206 }
+  mockApi({ 'GET /api/transactions': page([shared]) })
+  renderWithProviders(<Transactions />, { path: `/transactions?who=${ids.personB}` })
+  expect(await screen.findByText(/their share of/)).toBeInTheDocument()
+  expect(screen.getByText('Shared')).toBeInTheDocument()
+})

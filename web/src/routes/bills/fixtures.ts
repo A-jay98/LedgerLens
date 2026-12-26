@@ -23,6 +23,7 @@ function series(s: Seed): S['Recurring'] {
     lastOn: '2026-11-16',
     isNew: false,
     missed: false,
+    shared: false,
     categoryId: ids.home,
     accountId: ids.card,
     personId: ids.personA,

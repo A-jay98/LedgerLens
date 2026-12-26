@@ -48,6 +48,7 @@ type Rule struct {
 
 	SetCategory *uuid.UUID
 	SetPerson   *uuid.UUID
+	SetShared   bool // the rule marks matches as shared by the whole household
 	SetKind     string
 }
 

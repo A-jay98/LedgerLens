@@ -53,6 +53,7 @@ type Split struct {
 	AmountCents int64
 	CategoryID  *uuid.UUID
 	PersonID    *uuid.UUID
+	Shared      bool
 	Label       string
 	Source      string
 }
@@ -86,6 +87,8 @@ type Txn struct {
 	CategorySource      string
 	PersonID            *uuid.UUID
 	PersonSource        string
+	Shared              bool   // counts for the whole household, split equally
+	PersonShare         *int64 // with a person filter: that person's part of AmountCents
 	Review              string
 	SuggestedCategoryID *uuid.UUID
 	SuggestedConfidence *float32
@@ -184,7 +187,7 @@ func (s *Service) hydrate(ctx context.Context, q *dbq.Queries, household uuid.UU
 	splitsBy := map[uuid.UUID][]Split{}
 	for _, p := range splits {
 		splitsBy[p.TxnID] = append(splitsBy[p.TxnID], Split{
-			ID: p.ID, AmountCents: p.AmountCents, CategoryID: p.CategoryID, PersonID: p.PersonID, Label: p.Label, Source: p.Source,
+			ID: p.ID, AmountCents: p.AmountCents, CategoryID: p.CategoryID, PersonID: personUnlessShared(p.PersonID, p.Shared), Shared: p.Shared, Label: p.Label, Source: p.Source,
 		})
 	}
 	linksBy := map[uuid.UUID][]TxnLink{}
@@ -199,13 +202,17 @@ func (s *Service) hydrate(ctx context.Context, q *dbq.Queries, household uuid.UU
 		t := Txn{
 			ID: r.ID, AccountID: r.AccountID, ImportID: r.ImportID, PostedOn: r.PostedOn.Time, AmountCents: r.AmountCents,
 			Description: r.Description, MerchantID: r.MerchantID, Merchant: r.Merchant, Kind: r.Kind,
-			CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: r.PersonID,
-			PersonSource: deref(r.PersonSource), Review: deref(r.Review), Note: r.Note,
+			CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: personUnlessShared(r.PersonID, r.Shared),
+			PersonSource: deref(r.PersonSource), Shared: r.Shared, Review: deref(r.Review), Note: r.Note,
 			Splits: nonNil(splitsBy[r.ID]), Links: nonNil(linksBy[r.ID]),
 		}
 		if r.TxnOn.Valid {
 			d := r.TxnOn.Time
 			t.TxnOn = &d
+		}
+		if r.HasPersonShare {
+			share := r.PersonShareCents
+			t.PersonShare = &share
 		}
 		moves := r.Kind == "transfer" || r.Kind == "card_payment"
 		if r.SuggestedCategoryID != nil && !moves && t.CategorySource != "user" {
@@ -347,12 +354,22 @@ func parseCursor(s string) (cursor, error) {
 	return cursor{date: pgtype.Date{Time: d, Valid: true}, id: &id}, nil
 }
 
+// personUnlessShared hides a person on a shared row: the previous release can leave one there
+// after a rollback, and shared wins.
+func personUnlessShared(p *uuid.UUID, shared bool) *uuid.UUID {
+	if shared {
+		return nil
+	}
+	return p
+}
+
 // TxnPatch is the user's correction of one transaction. Nil fields stay as
 // they are; those set become the user's choice. Rule* also remember the choice
 // for the merchant.
 type TxnPatch struct {
 	CategoryID *uuid.UUID
 	PersonID   *uuid.UUID
+	Shared     bool // count it for everyone; excludes PersonID
 	Kind       *string
 	Note       *string
 
@@ -379,6 +396,9 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 	if p.Kind != nil && !slices.Contains(txnKinds, *p.Kind) {
 		return Txn{}, apperr.Invalid("kind is not a transaction kind")
 	}
+	if p.Shared && p.PersonID != nil {
+		return Txn{}, apperr.Invalid("choose a person or shared, not both")
+	}
 	err = s.inSetupTx(ctx, sc.household, "category", func(q *dbq.Queries, tx pgx.Tx) error {
 		cur, err := q.LockTxn(ctx, dbq.LockTxnParams{ID: id, HouseholdID: sc.household})
 		if err != nil {
@@ -402,15 +422,18 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 		if p.CategoryID != nil {
 			category = p.CategoryID
 		}
-		person := cur.PersonID
-		if p.PersonID != nil {
-			person = p.PersonID
+		person, shared := personUnlessShared(cur.PersonID, cur.Shared), cur.Shared
+		switch {
+		case p.PersonID != nil:
+			person, shared = p.PersonID, false
+		case p.Shared:
+			person, shared = nil, true
 		}
-		if (p.RuleCategory && (category == nil || moves)) || (p.RulePerson && person == nil) {
+		if (p.RuleCategory && (category == nil || moves)) || (p.RulePerson && person == nil && !shared) {
 			return apperr.Invalid("there is nothing to remember: set the category or person first")
 		}
 		if err := q.UpdateTxnUser(ctx, dbq.UpdateTxnUserParams{
-			ID: id, HouseholdID: sc.household, Kind: p.Kind, CategoryID: p.CategoryID, PersonID: p.PersonID, Note: p.Note,
+			ID: id, HouseholdID: sc.household, Kind: p.Kind, CategoryID: p.CategoryID, PersonID: p.PersonID, Shared: ptrIfTrue(p.Shared), Note: p.Note,
 		}); err != nil {
 			return err
 		}
@@ -435,25 +458,29 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 		if p.PersonID != nil {
 			after["personId"] = *p.PersonID
 		}
+		if p.Shared {
+			after["shared"] = true
+		}
 		if err := audit.Record(ctx, tx, "txn.update", auditTarget("txn", id),
-			map[string]any{"kind": cur.Kind, "categoryId": cur.CategoryID, "personId": cur.PersonID}, after); err != nil {
+			map[string]any{"kind": cur.Kind, "categoryId": cur.CategoryID, "personId": cur.PersonID, "shared": cur.Shared}, after); err != nil {
 			return err
 		}
 		if !p.RuleCategory && !p.RulePerson && !p.RuleKind {
 			return nil
 		}
 		var rc, rp *uuid.UUID
+		var rs bool
 		var rk string
 		if p.RuleCategory {
 			rc = category
 		}
 		if p.RulePerson {
-			rp = person
+			rp, rs = person, shared
 		}
 		if p.RuleKind {
 			rk = kind
 		}
-		if err := s.rememberMerchant(ctx, q, tx, sc.household, cur.MerchantKey, rc, rp, rk); err != nil {
+		if err := s.rememberMerchant(ctx, q, tx, sc.household, cur.MerchantKey, rc, rp, rs, rk); err != nil {
 			return err
 		}
 		return s.applyToPast(ctx, tx, sc.household, true)
@@ -496,7 +523,7 @@ func (s *Service) checkRefs(ctx context.Context, q *dbq.Queries, household uuid.
 // with no account, direction or amount limit). The fields given are set; what
 // the rule already decided and is not mentioned stays.
 func (s *Service) rememberMerchant(ctx context.Context, q *dbq.Queries, tx pgx.Tx, household uuid.UUID, merchantKey string,
-	category, person *uuid.UUID, kind string,
+	category, person *uuid.UUID, shared bool, kind string,
 ) error {
 	existing, err := q.FindMerchantUserRule(ctx, dbq.FindMerchantUserRuleParams{HouseholdID: household, Pattern: merchantKey})
 	switch {
@@ -504,33 +531,37 @@ func (s *Service) rememberMerchant(ctx context.Context, q *dbq.Queries, tx pgx.T
 		id := uuid.Must(uuid.NewV7())
 		if err := q.InsertHouseholdRule(ctx, dbq.InsertHouseholdRuleParams{
 			ID: id, HouseholdID: household, Source: SourceUser, Priority: defaultRulePriority,
-			MatchType: MatchMerchant, Pattern: merchantKey, SetCategoryID: category, SetPersonID: person,
+			MatchType: MatchMerchant, Pattern: merchantKey, SetCategoryID: category, SetPersonID: person, SetShared: shared,
 			SetKind: ptrIfSet(kind), CreatedBy: actor(ctx),
 		}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, "rule.create", auditTarget("rule", id), nil,
-			map[string]any{"matchType": MatchMerchant, "category": category, "person": person, "kind": kind, "from": "transaction"})
+			map[string]any{"matchType": MatchMerchant, "category": category, "person": person, "shared": shared, "kind": kind, "from": "transaction"})
 	case err != nil:
 		return err
 	}
 	if category == nil {
 		category = existing.SetCategoryID
 	}
-	if person == nil {
-		person = existing.SetPersonID
+	switch {
+	case person != nil:
+		shared = false
+	case shared:
+	default: // the rule keeps what it already says about people
+		person, shared = personUnlessShared(existing.SetPersonID, existing.SetShared), existing.SetShared
 	}
 	if kind == "" {
 		kind = deref(existing.SetKind)
 	}
 	if err := q.SetMerchantRuleFields(ctx, dbq.SetMerchantRuleFieldsParams{
-		ID: existing.ID, HouseholdID: household, SetCategoryID: category, SetPersonID: person, SetKind: ptrIfSet(kind),
+		ID: existing.ID, HouseholdID: household, SetCategoryID: category, SetPersonID: person, SetShared: shared, SetKind: ptrIfSet(kind),
 	}); err != nil {
 		return err
 	}
 	return audit.Record(ctx, tx, "rule.update", auditTarget("rule", existing.ID),
-		map[string]any{"category": existing.SetCategoryID, "person": existing.SetPersonID, "kind": deref(existing.SetKind)},
-		map[string]any{"category": category, "person": person, "kind": kind, "from": "transaction"})
+		map[string]any{"category": existing.SetCategoryID, "person": existing.SetPersonID, "shared": existing.SetShared, "kind": deref(existing.SetKind)},
+		map[string]any{"category": category, "person": person, "shared": shared, "kind": kind, "from": "transaction"})
 }
 
 // ExportTxnsCSV validates the filter and returns a function that writes every
@@ -638,6 +669,9 @@ func (n exportNames) row(t Txn) []string {
 	}
 	if t.PersonID != nil {
 		person = n.persons[*t.PersonID]
+	}
+	if t.Shared {
+		person = "Shared"
 	}
 	if len(t.Splits) > 0 {
 		category, person = "Split", "Split"

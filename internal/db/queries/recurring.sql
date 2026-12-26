@@ -60,7 +60,7 @@ SELECT $1, unnest(sqlc.arg(txn_ids)::uuid[]);
 -- count (InsightsMissedBills) uses the same condition.
 SELECT s.id, s.merchant_id, s.account_id, s.kind, s.cadence, s.status, s.last_cents, s.previous_cents, s.changed_on,
        s.min_cents, s.max_cents, s.first_on, s.last_on, s.next_on, s.occurrences, s.reactivated_on,
-       m.display_name AS name, lt.category_id, lt.person_id,
+       m.display_name AS name, lt.category_id, lt.person_id, COALESCE(lt.shared, false)::boolean AS shared,
        (s.status = 'active' AND s.kind IN ('bill', 'subscription')
         AND s.next_on + sqlc.arg(grace)::int < sqlc.arg(today)::date
         AND EXISTS (SELECT 1 FROM import i
@@ -70,14 +70,14 @@ SELECT s.id, s.merchant_id, s.account_id, s.kind, s.cadence, s.status, s.last_ce
 FROM recurring_series s
 JOIN merchant m ON m.id = s.merchant_id
 LEFT JOIN LATERAL (
-    SELECT t.category_id, t.person_id
+    SELECT t.category_id, t.person_id, t.shared
     FROM recurring_txn rt JOIN txn t ON t.id = rt.txn_id
     WHERE rt.series_id = s.id
     ORDER BY t.posted_on DESC, t.id DESC
     LIMIT 1
 ) lt ON true
 WHERE s.household_id = $1
-  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid)
+  AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid OR lt.shared)
   AND (sqlc.narg(series_id)::uuid IS NULL OR s.id = sqlc.narg(series_id)::uuid)
 ORDER BY m.display_name, s.id;
 

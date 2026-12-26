@@ -402,6 +402,38 @@ const main = async () => {
   await shot(p, 'edit-sheet-place-name', { full: false });
   await p.setViewportSize(SIZES[1280]);
 
+  console.log('shared spending: one charge counts for both people');
+  let people = (await api(p, '/persons')).persons;
+  if (people.length < 2) {
+    const mk = await post('/persons', { displayName: 'Partner' });
+    ok(mk.status < 300, `a second person was added (${mk.status})`);
+    people = (await api(p, '/persons')).persons;
+  }
+  const homeAll = await api(p, '/insights/home?month=' + month);
+  await p.goto(BASE + '/transactions?month=' + month);
+  await p.getByText("Joe's Coffee").first().click();
+  let sd = p.getByRole('dialog');
+  await sd.getByRole('button', { name: /Both|Everyone/ }).click();
+  await sd.getByText(/split equally/).waitFor();
+  await shot(p, 'shared-edit-sheet', { full: false });
+  await sd.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  const sharedTxns = (await api(p, `/transactions?month=${month}`)).transactions.filter((t) => t.shared);
+  ok(sharedTxns.length >= 1 && sharedTxns.every((t) => !t.personId), `the charge is shared (${sharedTxns.length} shared)`);
+  const hAll = await api(p, '/insights/home?month=' + month);
+  const h0 = await api(p, `/insights/home?month=${month}&personId=${people[0].id}`);
+  const h1 = await api(p, `/insights/home?month=${month}&personId=${people[1].id}`);
+  ok(hAll.out.cents === homeAll.out.cents, `marking it shared does not change the household total (${hAll.out.cents})`);
+  ok(h0.out.cents + h1.out.cents === hAll.out.cents, `each person's share adds up to the household total exactly (${h0.out.cents} + ${h1.out.cents})`);
+  await p.goto(BASE + `/transactions?month=${month}&who=${people[1].id}`);
+  await p.getByText(/their share of/).first().waitFor();
+  await shot(p, 'shared-person-view');
+  await p.setViewportSize(SIZES[390]);
+  await p.goto(BASE + `/transactions?month=${month}&who=${people[1].id}`);
+  await p.getByText(/their share of/).first().waitFor();
+  await shot(p, 'shared-person-view');
+  await p.setViewportSize(SIZES[1280]);
+
   console.log('categories: add one from the picker, then see what is in it');
   await p.goto(BASE + '/review');
   await p.getByRole('button', { name: /transactions? need/ }).or(p.getByText(/need a look/)).first().waitFor();

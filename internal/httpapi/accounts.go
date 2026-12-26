@@ -11,7 +11,7 @@ import (
 func accountOut(a ledger.Account) Account {
 	out := Account{
 		Id: a.ID, Name: a.Name, Institution: a.Institution, Kind: AccountKind(a.Kind), Last4: a.Last4,
-		Archived: a.Archived, CycleDay: a.CycleDay, BalanceCents: a.BalanceCents,
+		Archived: a.Archived, DefaultShared: a.DefaultShared, CycleDay: a.CycleDay, BalanceCents: a.BalanceCents,
 		Holders: make([]AccountHolder, len(a.Holders)),
 	}
 	if a.CSV != nil {
@@ -39,7 +39,8 @@ func accountOut(a ledger.Account) Account {
 func accountIn(w AccountWrite) ledger.AccountInput {
 	in := ledger.AccountInput{
 		Name: w.Name, Institution: deref(w.Institution), Kind: string(w.Kind), Last4: deref(w.Last4), CycleDay: w.CycleDay,
-		Holders: make([]ledger.Holder, len(w.Holders)),
+		DefaultShared: w.DefaultShared != nil && *w.DefaultShared,
+		Holders:       make([]ledger.Holder, len(w.Holders)),
 	}
 	if w.CsvProfile != nil {
 		p := ledger.CSVProfile(*w.CsvProfile)

@@ -1,5 +1,5 @@
 -- name: ListHouseholdAccounts :many
-SELECT a.id, a.name, a.institution, a.kind, a.last4, a.cycle_day, a.csv_profile, a.archived_at,
+SELECT a.id, a.name, a.institution, a.kind, a.last4, a.cycle_day, a.csv_profile, a.archived_at, a.default_shared,
        b.closing_cents AS balance_cents, b.period_end AS balance_on
 FROM account a
 LEFT JOIN LATERAL (
@@ -20,15 +20,15 @@ WHERE a.household_id = $1
 ORDER BY (h.role <> 'primary'), h.person_id;
 
 -- name: InsertAccount :exec
-INSERT INTO account (id, household_id, name, institution, kind, last4, cycle_day, csv_profile)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO account (id, household_id, name, institution, kind, last4, cycle_day, csv_profile, default_shared)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: LockHouseholdAccount :one
 SELECT id, archived_at FROM account WHERE id = $1 AND household_id = $2 FOR UPDATE;
 
 -- name: UpdateHouseholdAccount :exec
 UPDATE account
-SET name = $3, institution = $4, kind = $5, last4 = $6, cycle_day = $7, csv_profile = $8, updated_at = now()
+SET name = $3, institution = $4, kind = $5, last4 = $6, cycle_day = $7, csv_profile = $8, default_shared = $9, updated_at = now()
 WHERE id = $1 AND household_id = $2;
 
 -- name: ArchiveHouseholdAccount :exec

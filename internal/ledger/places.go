@@ -132,7 +132,7 @@ func (s *Service) NamePlace(ctx context.Context, id uuid.UUID, name string, cate
 			return err
 		}
 		if category != nil {
-			if err := s.rememberMerchant(ctx, q, tx, sc.household, key, category, nil, ""); err != nil {
+			if err := s.rememberMerchant(ctx, q, tx, sc.household, key, category, nil, false, ""); err != nil {
 				return err
 			}
 		}

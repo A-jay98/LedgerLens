@@ -1150,7 +1150,7 @@ paths:
         - { name: q, in: query, description: "Text in the merchant or descriptor.", schema: { type: string, maxLength: 100 } }
         - { name: accountId, in: query, schema: { type: string, format: uuid } }
         - { name: categoryId, in: query, description: "Includes its descendants.", schema: { type: string, format: uuid } }
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
         - { name: merchantId, in: query, schema: { type: string, format: uuid } }
         - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
         - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
@@ -1178,7 +1178,7 @@ paths:
         - { name: q, in: query, description: "Text in the merchant or descriptor.", schema: { type: string, maxLength: 100 } }
         - { name: accountId, in: query, schema: { type: string, format: uuid } }
         - { name: categoryId, in: query, description: "Includes its descendants.", schema: { type: string, format: uuid } }
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
         - { name: merchantId, in: query, schema: { type: string, format: uuid } }
         - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
         - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
@@ -1488,7 +1488,7 @@ paths:
       summary: "Everything Home shows for a month"
       parameters:
         - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: "OK."
@@ -1505,7 +1505,7 @@ paths:
       summary: "Where a month's money went"
       parameters:
         - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: "OK."
@@ -1522,7 +1522,7 @@ paths:
       summary: "Monthly totals over time"
       parameters:
         - { name: months, in: query, schema: { type: integer, minimum: 3, maximum: 36, default: 12 } }
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: "OK."
@@ -1538,7 +1538,7 @@ paths:
       x-roles: [user]
       summary: "Recurring charges, what changed and what is next"
       parameters:
-        - { name: personId, in: query, description: "Only this person. Default: everyone.", schema: { type: string, format: uuid } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
       responses:
         "200":
           description: "OK."
@@ -2051,7 +2051,7 @@ components:
         invertAmount: { type: boolean, description: "The amount column is positive for money out." }
     Account:
       type: object
-      required: [id, name, institution, kind, last4, holders, archived]
+      required: [id, name, institution, kind, last4, holders, archived, defaultShared]
       properties:
         id: { type: string, format: uuid }
         archived: { type: boolean }
@@ -2063,6 +2063,7 @@ components:
         last4: { type: string, pattern: "^([0-9]{4})?$" }
         cycleDay: { type: integer, minimum: 1, maximum: 31, description: "Day the statement period ends. Absent: learned from imports." }
         csvProfile: { $ref: "#/components/schemas/CsvProfile" }
+        defaultShared: { type: boolean, description: "Spending on this account counts for everyone in the household unless a statement names the cardholder, a rule says otherwise or the user chose a person." }
         holders: { type: array, minItems: 1, items: { $ref: "#/components/schemas/AccountHolder" } }
     AccountWrite:
       type: object
@@ -2075,6 +2076,7 @@ components:
         last4: { type: string, pattern: "^([0-9]{4})?$" }
         cycleDay: { type: integer, minimum: 1, maximum: 31, description: "Day the statement period ends. Absent: learned from imports." }
         csvProfile: { $ref: "#/components/schemas/CsvProfile" }
+        defaultShared: { type: boolean, default: false }
         holders: { type: array, minItems: 1, items: { $ref: "#/components/schemas/AccountHolder" } }
     CategoryKind:
       type: string
@@ -2139,7 +2141,7 @@ components:
         categoryId: { type: string, format: uuid }
     Rule:
       type: object
-      required: [id, source, matchType, pattern, hits, createdAt]
+      required: [id, source, matchType, pattern, hits, shared, createdAt]
       properties:
         id: { type: string, format: uuid }
         source: { $ref: "#/components/schemas/RuleSource" }
@@ -2153,6 +2155,7 @@ components:
         maxAbsCents: { type: integer, format: int64 }
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean, description: "The rule marks matches as shared by everyone (instead of naming a person)." }
         kind: { $ref: "#/components/schemas/TxnKind" }
     RuleWrite:
       type: object
@@ -2168,6 +2171,7 @@ components:
         maxAbsCents: { type: integer, format: int64 }
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean }
         kind: { $ref: "#/components/schemas/TxnKind" }
     ImportStatus:
       type: string
@@ -2265,10 +2269,10 @@ components:
       enum: [rule, statement, llm, link, user]
     PersonSource:
       type: string
-      enum: [cardholder, rule, primary, user]
+      enum: [cardholder, rule, primary, user, account]
     Txn:
       type: object
-      required: [id, accountId, postedOn, amountCents, description, merchantId, merchant, kind, splits, links, note]
+      required: [id, accountId, postedOn, amountCents, description, merchantId, merchant, kind, shared, splits, links, note]
       properties:
         id: { type: string, format: uuid }
         accountId: { type: string, format: uuid }
@@ -2284,6 +2288,8 @@ components:
         categorySource: { $ref: "#/components/schemas/CategorySource" }
         personId: { type: string, format: uuid }
         personSource: { $ref: "#/components/schemas/PersonSource" }
+        shared: { type: boolean, description: "Counts for everyone in the household, split equally; personId is then absent." }
+        personShareCents: { type: integer, format: int64, description: "Only when listed with a personId filter: that person's part of the amount (all of it when it is theirs alone, an equal share when shared)." }
         review: { $ref: "#/components/schemas/ReviewReason" }
         suggestedCategoryId: { type: string, format: uuid }
         suggestedConfidence: { type: number }
@@ -2304,6 +2310,7 @@ components:
       properties:
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean, description: "true: count it for everyone, equally. Sets the person aside; send personId instead to give it to one person. false is not accepted." }
         kind: { $ref: "#/components/schemas/TxnKind" }
         note: { type: string, maxLength: 500 }
         rule: { type: object, additionalProperties: false, description: "Also make a rule for this merchant.", properties: { category: { type: boolean }, person: { type: boolean }, kind: { type: boolean } } }
@@ -2420,12 +2427,13 @@ components:
         suggested: { type: integer, description: "Matches proposed after the import." }
     Split:
       type: object
-      required: [id, amountCents, label, source]
+      required: [id, amountCents, label, shared, source]
       properties:
         id: { type: string, format: uuid }
         amountCents: { type: integer, format: int64 }
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean }
         label: { type: string }
         source: { type: string, enum: [user, order] }
     SplitWrite:
@@ -2436,6 +2444,7 @@ components:
         amountCents: { type: integer, format: int64 }
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean }
         label: { type: string, maxLength: 200 }
     LinkKind:
       type: string
@@ -2552,7 +2561,7 @@ components:
       enum: [weekly, biweekly, monthly, quarterly, yearly]
     Recurring:
       type: object
-      required: [id, name, kind, cadence, status, amountCents, monthlyCents, minCents, maxCents, nextOn, lastOn, isNew, missed, history]
+      required: [id, name, kind, cadence, status, amountCents, monthlyCents, minCents, maxCents, nextOn, lastOn, isNew, missed, shared, history]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2560,6 +2569,7 @@ components:
         accountId: { type: string, format: uuid }
         categoryId: { type: string, format: uuid }
         personId: { type: string, format: uuid }
+        shared: { type: boolean, description: "Its latest charge is shared by everyone. Amounts are the full charge, not a share." }
         kind: { $ref: "#/components/schemas/RecurringKind" }
         cadence: { $ref: "#/components/schemas/Cadence" }
         status: { type: string, enum: [active, ended, cancelled, dismissed] }

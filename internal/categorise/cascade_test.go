@@ -44,7 +44,7 @@ func (w *world) cascade(t *testing.T, rules []ledger.Rule, opt Options) *Cascade
 	if opt.ConfidentAt == 0 {
 		opt.ConfidentAt = 0.8
 	}
-	c, err := NewCascade(rules, w.cats, w.holders, opt)
+	c, err := NewCascade(rules, w.cats, w.holders, nil, opt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,5 +245,47 @@ func TestCascadePerson(t *testing.T) {
 	r.Descriptor, r.Cardholder = "CAFE", "SAME"
 	if d := w.cascade(t, nil, Options{}).Decide(r); d.PersonSource != "primary" {
 		t.Fatalf("ambiguous name: %+v", d)
+	}
+}
+
+func TestCascadeShared(t *testing.T) {
+	w := newWorld()
+	shareRule := ledger.Rule{ID: id(), Source: ledger.SourceUser, MatchType: ledger.MatchContains, Pattern: "BEAUTY", SetShared: true}
+	row := func(acct uuid.UUID, desc string) Row {
+		return Row{AccountID: acct, AccountKind: "credit", Descriptor: desc, AmountCents: -100}
+	}
+
+	// A rule can say shared.
+	d := w.cascade(t, []ledger.Rule{shareRule}, Options{}).Decide(row(w.card, "BEAUTY SHOP"))
+	if !d.Shared || d.Person != nil || d.PersonSource != srcRule || d.Rule == nil {
+		t.Fatalf("%+v", d)
+	}
+	// The statement's cardholder still wins over a rule.
+	r := row(w.joint, "BEAUTY SHOP")
+	r.Cardholder = "CARDMEMBER TWO"
+	d = w.cascade(t, []ledger.Rule{shareRule}, Options{}).Decide(r)
+	if d.Shared || d.Person == nil || *d.Person != w.p2 || d.PersonSource != srcCardholder {
+		t.Fatalf("%+v", d)
+	}
+	// An account default applies when nothing names a person, and asks nothing of the user.
+	c, err := NewCascade(nil, w.cats, w.holders, map[uuid.UUID]bool{w.joint: true}, Options{ConfidentAt: 0.8, AskPerson: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = c.Decide(row(w.joint, "ANYWHERE"))
+	if !d.Shared || d.PersonSource != srcAccount || d.Review == reviewPerson {
+		t.Fatalf("%+v", d)
+	}
+	// Other accounts keep the primary holder.
+	d = c.Decide(row(w.card, "ANYWHERE"))
+	if d.Shared || d.Person == nil || *d.Person != w.p1 || d.PersonSource != srcPrimary {
+		t.Fatalf("%+v", d)
+	}
+	// The user's own choice stays, shared or not.
+	u := row(w.joint, "ANYWHERE")
+	u.PersonSource, u.Shared = srcUser, true
+	d = c.Decide(u)
+	if !d.Shared || d.PersonSource != srcUser {
+		t.Fatalf("%+v", d)
 	}
 }

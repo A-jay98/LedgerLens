@@ -20,6 +20,7 @@ const (
 	srcCardholder = "cardholder"
 	srcPrimary    = "primary"
 	srcUser       = "user"
+	srcAccount    = "account"
 	srcLink       = "link"
 )
 
@@ -61,6 +62,7 @@ type Row struct {
 	CategorySource string
 	PersonID       *uuid.UUID
 	PersonSource   string
+	Shared         bool
 
 	// Read from the statement.
 	CategoryHint string
@@ -78,6 +80,7 @@ type Decision struct {
 	Category       *uuid.UUID
 	CategorySource string
 	Person         *uuid.UUID
+	Shared         bool // counts for the whole household; Person is then nil
 	PersonSource   string
 	Rule           *uuid.UUID
 	Review         string
@@ -96,6 +99,7 @@ type Cascade struct {
 	hints   map[string]uuid.UUID // folded category name or key → id; unambiguous, not archived
 	usable  map[uuid.UUID]bool   // categories a decision may use
 	holders map[uuid.UUID][]Holder
+	shared  map[uuid.UUID]bool // accounts whose spending is shared by default
 	opt     Options
 }
 
@@ -109,12 +113,12 @@ type Category struct {
 
 // NewCascade builds the decider. Rules come from the rule rows themselves, so
 // hidden filters on seeded rules apply.
-func NewCascade(rules []ledger.Rule, cats []Category, holders map[uuid.UUID][]Holder, opt Options) (*Cascade, error) {
+func NewCascade(rules []ledger.Rule, cats []Category, holders map[uuid.UUID][]Holder, sharedAccounts map[uuid.UUID]bool, opt Options) (*Cascade, error) {
 	set, err := ledger.Compile(rules)
 	if err != nil {
 		return nil, err
 	}
-	c := &Cascade{rules: set, hints: map[string]uuid.UUID{}, usable: map[uuid.UUID]bool{}, holders: holders, opt: opt}
+	c := &Cascade{rules: set, hints: map[string]uuid.UUID{}, usable: map[uuid.UUID]bool{}, holders: holders, shared: sharedAccounts, opt: opt}
 	seen := map[string]int{}
 	for _, cat := range cats {
 		if cat.Archived {
@@ -179,15 +183,17 @@ func (c *Cascade) Decide(r Row) Decision {
 		}
 	}
 
-	// Person: cardholder → rule → primary holder.
+	// Person: cardholder → rule → account's shared default → primary holder.
 	if r.PersonSource == srcUser {
-		d.Person, d.PersonSource = r.PersonID, srcUser
+		d.Person, d.Shared, d.PersonSource = r.PersonID, r.Shared, srcUser
 	} else {
 		holders := c.holders[r.AccountID]
 		if p := cardholder(holders, r.Cardholder); p != nil {
 			d.Person, d.PersonSource = p, srcCardholder
-		} else if i := slices.IndexFunc(matches, func(m ledger.Rule) bool { return m.SetPerson != nil }); i >= 0 {
-			d.Person, d.PersonSource, personRule = matches[i].SetPerson, srcRule, &matches[i].ID
+		} else if i := slices.IndexFunc(matches, func(m ledger.Rule) bool { return m.SetPerson != nil || m.SetShared }); i >= 0 {
+			d.Person, d.Shared, d.PersonSource, personRule = matches[i].SetPerson, matches[i].SetShared, srcRule, &matches[i].ID
+		} else if c.shared[r.AccountID] {
+			d.Shared, d.PersonSource = true, srcAccount
 		} else if i := slices.IndexFunc(holders, func(h Holder) bool { return h.Primary }); i >= 0 {
 			p := holders[i].PersonID
 			d.Person, d.PersonSource = &p, srcPrimary

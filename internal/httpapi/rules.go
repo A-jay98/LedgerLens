@@ -12,7 +12,7 @@ func ruleOut(r ledger.StoredRule) Rule {
 	out := Rule{
 		Id: r.ID, Source: RuleSource(r.Source), Hits: r.Hits, CreatedAt: r.CreatedAt,
 		MatchType: RuleMatch(r.MatchType), Pattern: r.Pattern, AccountId: r.AccountID,
-		MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents, CategoryId: r.SetCategory, PersonId: r.SetPerson,
+		MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents, CategoryId: r.SetCategory, PersonId: r.SetPerson, Shared: r.SetShared,
 	}
 	if r.Direction != "" {
 		d := Direction(r.Direction)
@@ -28,7 +28,7 @@ func ruleOut(r ledger.StoredRule) Rule {
 func ruleIn(w RuleWrite) ledger.RuleInput {
 	in := ledger.RuleInput{
 		MatchType: string(w.MatchType), Pattern: w.Pattern, AccountID: w.AccountId,
-		MinAbsCents: w.MinAbsCents, MaxAbsCents: w.MaxAbsCents, Category: w.CategoryId, Person: w.PersonId,
+		MinAbsCents: w.MinAbsCents, MaxAbsCents: w.MaxAbsCents, Category: w.CategoryId, Person: w.PersonId, Shared: w.Shared != nil && *w.Shared,
 		ApplyToPast: w.ApplyToPast == nil || *w.ApplyToPast, // the contract's default is true
 	}
 	if w.Direction != nil {
@@ -99,7 +99,7 @@ func previewTxn(t ledger.RuleSample) Txn {
 	out := Txn{
 		Id: t.ID, AccountId: t.AccountID, ImportId: &t.ImportID, PostedOn: openapi_types.Date{Time: t.PostedOn},
 		AmountCents: t.AmountCents, Description: t.Description, MerchantId: t.MerchantID, Merchant: t.Merchant,
-		Kind: TxnKind(t.Kind), CategoryId: t.CategoryID, PersonId: t.PersonID, Note: t.Note,
+		Kind: TxnKind(t.Kind), CategoryId: t.CategoryID, PersonId: t.PersonID, Shared: t.Shared, Note: t.Note,
 		Splits: []Split{}, Links: []TxnLink{},
 	}
 	if t.TxnOn != nil {

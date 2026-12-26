@@ -25,6 +25,7 @@ const RULES: Rule[] = [
     pattern: 'corner grocer',
     categoryId: ids.groceries,
     hits: 7,
+    shared: false,
     createdAt: '2026-11-01T00:00:00Z',
   },
   {
@@ -34,6 +35,7 @@ const RULES: Rule[] = [
     pattern: 'PAYMENT THANK YOU',
     direction: 'in',
     kind: 'card_payment',
+    shared: false,
     hits: 12,
     createdAt: '2026-11-01T00:00:00Z',
   },
@@ -78,6 +80,7 @@ it('Accounts: adds an account with a primary holder', async () => {
     institution: '',
     kind: 'chequing',
     last4: '4242',
+    defaultShared: false,
     holders: [{ personId: ids.personA, role: 'primary' }],
   })
 })

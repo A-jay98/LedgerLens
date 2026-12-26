@@ -22,6 +22,7 @@ type SplitInput struct {
 	AmountCents int64
 	CategoryID  *uuid.UUID
 	PersonID    *uuid.UUID
+	Shared      bool // for everyone, equally; excludes PersonID
 	Label       string
 }
 
@@ -59,6 +60,9 @@ func (s *Service) SetSplits(ctx context.Context, id uuid.UUID, parts []SplitInpu
 				return apperr.Invalid("label must be at most 200 characters, without control characters")
 			}
 			p.Label = label
+			if p.Shared && p.PersonID != nil {
+				return apperr.Invalid("a part is for a person or shared, not both")
+			}
 			if err := s.checkRefs(ctx, q, sc.household, p.CategoryID, p.PersonID); err != nil {
 				return err
 			}
@@ -80,6 +84,7 @@ func (s *Service) SetSplits(ctx context.Context, id uuid.UUID, parts []SplitInpu
 				in.Amounts = append(in.Amounts, p.AmountCents)
 				in.CategoryIds = append(in.CategoryIds, orZero(p.CategoryID))
 				in.PersonIds = append(in.PersonIds, orZero(p.PersonID))
+				in.Shareds = append(in.Shareds, p.Shared)
 				in.Labels = append(in.Labels, p.Label)
 			}
 			if err := q.InsertTxnSplits(ctx, in); err != nil {

@@ -1672,6 +1672,8 @@ export interface components {
             /** @description Day the statement period ends. Absent: learned from imports. */
             cycleDay?: number;
             csvProfile?: components["schemas"]["CsvProfile"];
+            /** @description Spending on this account counts for everyone in the household unless a statement names the cardholder, a rule says otherwise or the user chose a person. */
+            defaultShared: boolean;
             holders: components["schemas"]["AccountHolder"][];
         };
         AccountWrite: {
@@ -1682,6 +1684,8 @@ export interface components {
             /** @description Day the statement period ends. Absent: learned from imports. */
             cycleDay?: number;
             csvProfile?: components["schemas"]["CsvProfile"];
+            /** @default false */
+            defaultShared: boolean;
             holders: components["schemas"]["AccountHolder"][];
         };
         /** @enum {string} */
@@ -1772,6 +1776,8 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            /** @description The rule marks matches as shared by everyone (instead of naming a person). */
+            shared: boolean;
             kind?: components["schemas"]["TxnKind"];
         };
         RuleWrite: {
@@ -1790,6 +1796,7 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            shared?: boolean;
             kind?: components["schemas"]["TxnKind"];
         };
         /** @enum {string} */
@@ -1913,7 +1920,7 @@ export interface components {
         /** @enum {string} */
         CategorySource: "rule" | "statement" | "llm" | "link" | "user";
         /** @enum {string} */
-        PersonSource: "cardholder" | "rule" | "primary" | "user";
+        PersonSource: "cardholder" | "rule" | "primary" | "user" | "account";
         Txn: {
             /** Format: uuid */
             id: string;
@@ -1941,6 +1948,13 @@ export interface components {
             /** Format: uuid */
             personId?: string;
             personSource?: components["schemas"]["PersonSource"];
+            /** @description Counts for everyone in the household, split equally; personId is then absent. */
+            shared: boolean;
+            /**
+             * Format: int64
+             * @description Only when listed with a personId filter: that person's part of the amount (all of it when it is theirs alone, an equal share when shared).
+             */
+            personShareCents?: number;
             review?: components["schemas"]["ReviewReason"];
             /** Format: uuid */
             suggestedCategoryId?: string;
@@ -1965,6 +1979,8 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            /** @description true: count it for everyone, equally. Sets the person aside; send personId instead to give it to one person. false is not accepted. */
+            shared?: boolean;
             kind?: components["schemas"]["TxnKind"];
             note?: string;
             /** @description Also make a rule for this merchant. */
@@ -2123,6 +2139,7 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            shared: boolean;
             label: string;
             /** @enum {string} */
             source: "user" | "order";
@@ -2134,6 +2151,7 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            shared?: boolean;
             label?: string;
         };
         /** @enum {string} */
@@ -2317,6 +2335,8 @@ export interface components {
             categoryId?: string;
             /** Format: uuid */
             personId?: string;
+            /** @description Its latest charge is shared by everyone. Amounts are the full charge, not a share. */
+            shared: boolean;
             kind: components["schemas"]["RecurringKind"];
             cadence: components["schemas"]["Cadence"];
             /** @enum {string} */
@@ -3923,7 +3943,7 @@ export interface operations {
                 accountId?: string;
                 /** @description Includes its descendants. */
                 categoryId?: string;
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
                 merchantId?: string;
                 kind?: components["schemas"]["TxnKind"];
@@ -3962,7 +3982,7 @@ export interface operations {
                 accountId?: string;
                 /** @description Includes its descendants. */
                 categoryId?: string;
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
                 merchantId?: string;
                 kind?: components["schemas"]["TxnKind"];
@@ -4372,7 +4392,7 @@ export interface operations {
             query?: {
                 /** @description Default: the latest month worth showing (see Months). */
                 month?: string;
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
             };
             header?: never;
@@ -4398,7 +4418,7 @@ export interface operations {
             query?: {
                 /** @description Default: the latest month worth showing (see Months). */
                 month?: string;
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
             };
             header?: never;
@@ -4423,7 +4443,7 @@ export interface operations {
         parameters: {
             query?: {
                 months?: number;
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
             };
             header?: never;
@@ -4447,7 +4467,7 @@ export interface operations {
     getBills: {
         parameters: {
             query?: {
-                /** @description Only this person. Default: everyone. */
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
                 personId?: string;
             };
             header?: never;

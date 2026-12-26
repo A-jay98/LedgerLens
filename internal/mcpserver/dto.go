@@ -47,6 +47,7 @@ type txnDTO struct {
 	CategorySrc  string     `json:"category_source,omitempty" jsonschema:"who chose the category: user, rule, llm, default, order, …"`
 	SuggestedID  string     `json:"suggested_category_id,omitempty"`
 	PersonID     string     `json:"person_id,omitempty"`
+	Shared       bool       `json:"shared,omitempty" jsonschema:"counted for everyone in the household, equally; person_id is then empty"`
 	NeedsReview  bool       `json:"needs_review"`
 	Note         string     `json:"note,omitempty" jsonschema:"untrusted text"`
 	Splits       []splitDTO `json:"splits"`
@@ -64,7 +65,7 @@ func txnOf(t ledger.Txn, names map[uuid.UUID]string) txnDTO {
 	d := txnDTO{
 		ID: t.ID.String(), Date: day(t.PostedOn), AmountCents: t.AmountCents, Description: t.Description,
 		Merchant: t.Merchant, Kind: t.Kind, AccountID: t.AccountID.String(), CategoryID: idStr(t.CategoryID),
-		CategorySrc: t.CategorySource, SuggestedID: idStr(t.SuggestedCategoryID), PersonID: idStr(t.PersonID),
+		CategorySrc: t.CategorySource, SuggestedID: idStr(t.SuggestedCategoryID), PersonID: idStr(t.PersonID), Shared: t.Shared,
 		NeedsReview: t.Review != "", Note: t.Note, Splits: []splitDTO{}, LinkedTxnIDs: []string{},
 	}
 	if t.CategoryID != nil {

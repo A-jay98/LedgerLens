@@ -48,6 +48,7 @@ type RuleInput struct {
 	MaxAbsCents *int64
 	Category    *uuid.UUID
 	Person      *uuid.UUID
+	Shared      bool // set the person to "everyone"; excludes Person
 	Kind        string
 	// ApplyToPast re-runs the after-import pipeline once the rule is saved, so
 	// it reaches existing transactions the user has not edited.
@@ -70,6 +71,7 @@ type RuleSample struct {
 	CategorySource string
 	PersonID       *uuid.UUID
 	PersonSource   string
+	Shared         bool
 	Review         string
 	Note           string
 }
@@ -109,7 +111,7 @@ func (s *Service) ListRules(ctx context.Context) ([]StoredRule, error) {
 				ID: r.ID, Source: r.Source, Priority: int(r.Priority), MatchType: r.MatchType, Pattern: r.Pattern,
 				AccountID: r.AccountID, AccountKind: deref(r.AccountKind), Direction: deref(r.Direction),
 				MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents,
-				SetCategory: r.SetCategoryID, SetPerson: r.SetPersonID, SetKind: deref(r.SetKind),
+				SetCategory: r.SetCategoryID, SetPerson: personUnlessShared(r.SetPersonID, r.SetShared), SetShared: r.SetShared, SetKind: deref(r.SetKind),
 			},
 			Hits: hitsByRule[r.ID], CreatedAt: r.CreatedAt,
 		}
@@ -135,7 +137,7 @@ func (s *Service) CreateRule(ctx context.Context, in RuleInput) (StoredRule, err
 			ID: id, HouseholdID: sc.household, Source: SourceUser, Priority: defaultRulePriority,
 			MatchType: in.MatchType, Pattern: in.Pattern, AccountID: in.AccountID,
 			Direction: ptrIfSet(in.Direction), MinAbsCents: in.MinAbsCents, MaxAbsCents: in.MaxAbsCents,
-			SetCategoryID: in.Category, SetPersonID: in.Person, SetKind: ptrIfSet(in.Kind), CreatedBy: actor(ctx),
+			SetCategoryID: in.Category, SetPersonID: in.Person, SetShared: in.Shared, SetKind: ptrIfSet(in.Kind), CreatedBy: actor(ctx),
 		}); err != nil {
 			return err
 		}
@@ -172,7 +174,7 @@ func (s *Service) UpdateRule(ctx context.Context, id uuid.UUID, in RuleInput) (S
 		if err := q.UpdateHouseholdRule(ctx, dbq.UpdateHouseholdRuleParams{
 			ID: id, HouseholdID: sc.household, MatchType: in.MatchType, Pattern: in.Pattern, AccountID: in.AccountID,
 			Direction: ptrIfSet(in.Direction), MinAbsCents: in.MinAbsCents, MaxAbsCents: in.MaxAbsCents,
-			SetCategoryID: in.Category, SetPersonID: in.Person, SetKind: ptrIfSet(in.Kind), CreatedBy: actor(ctx),
+			SetCategoryID: in.Category, SetPersonID: in.Person, SetShared: in.Shared, SetKind: ptrIfSet(in.Kind), CreatedBy: actor(ctx),
 		}); err != nil {
 			return err
 		}
@@ -249,8 +251,8 @@ func sampleOf(r dbq.ListRulePreviewCandidatesRow) RuleSample {
 	s := RuleSample{
 		ID: r.ID, AccountID: r.AccountID, ImportID: r.ImportID, PostedOn: r.PostedOn.Time, AmountCents: r.AmountCents,
 		Description: r.Description, MerchantID: r.MerchantID, Merchant: r.MerchantName, Kind: r.Kind,
-		CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: r.PersonID,
-		PersonSource: deref(r.PersonSource), Review: deref(r.Review), Note: r.Note,
+		CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: personUnlessShared(r.PersonID, r.Shared),
+		PersonSource: deref(r.PersonSource), Shared: r.Shared, Review: deref(r.Review), Note: r.Note,
 	}
 	if r.TxnOn.Valid {
 		t := r.TxnOn.Time
@@ -281,7 +283,7 @@ func (s *Service) applyToPast(ctx context.Context, tx pgx.Tx, household uuid.UUI
 }
 
 func ruleAudit(in RuleInput) map[string]any {
-	return map[string]any{"matchType": in.MatchType, "category": in.Category, "person": in.Person, "kind": in.Kind}
+	return map[string]any{"matchType": in.MatchType, "category": in.Category, "person": in.Person, "shared": in.Shared, "kind": in.Kind}
 }
 
 // validateRule checks a rule and returns it normalised. Everything it refers
@@ -324,8 +326,11 @@ func (s *Service) validateRule(ctx context.Context, q *dbq.Queries, household uu
 	if in.Kind != "" && !slices.Contains(txnKinds, in.Kind) {
 		return in, apperr.Invalid("kind is not a transaction kind")
 	}
-	if needSetter && in.Category == nil && in.Person == nil && in.Kind == "" {
-		return in, apperr.Invalid("a rule must set a category, a person or a kind")
+	if in.Shared && in.Person != nil {
+		return in, apperr.Invalid("a rule sets a person or shared, not both")
+	}
+	if needSetter && in.Category == nil && in.Person == nil && !in.Shared && in.Kind == "" {
+		return in, apperr.Invalid("a rule must set a category, a person, shared or a kind")
 	}
 	if in.AccountID != nil {
 		n, err := q.CountHouseholdAccountsIn(ctx, dbq.CountHouseholdAccountsInParams{Household: household, Ids: []uuid.UUID{*in.AccountID}})
