@@ -1,8 +1,9 @@
 package insights
 
 import (
-	"github.com/a-jay98/ledgerlens/internal/testdb"
 	"testing"
+
+	"github.com/a-jay98/ledgerlens/internal/testdb"
 
 	"github.com/google/uuid"
 )
