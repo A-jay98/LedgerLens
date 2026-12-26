@@ -391,7 +391,7 @@ it('Categories: each row links to its transactions, and asking again reports wha
   const view = await screen.findByRole('link', { name: 'See transactions in Food' })
   expect(view).toHaveAttribute('href', `/transactions?category=${ids.food}&month=all`)
   await userEvent.click(screen.getByRole('button', { name: 'Suggest categories again' }))
-  expect(await screen.findByText(/Asking again about 3 merchants/)).toBeInTheDocument()
+  expect(await screen.findByText(/Queued 3 merchants to ask again/)).toBeInTheDocument()
   expect(calls.some((c) => c.method === 'POST' && c.path === '/api/categories/suggest-again')).toBe(
     true,
   )

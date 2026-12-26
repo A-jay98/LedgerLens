@@ -92,6 +92,7 @@ export function CategoryPicker({
         </button>
         <button
           type="button"
+          aria-label="Cancel adding"
           className="h-9 px-2 text-sm text-ink-muted"
           onClick={() => setAdding(null)}
         >
@@ -113,7 +114,10 @@ export function CategoryPicker({
 
   const choose = (n: CategoryNode) => {
     if (n.children.length === 0) onChange(n.category.id)
-    else setOpenId(n.category.id)
+    else {
+      setOpenId(n.category.id)
+      if (adding === 'sub') setAdding(null)
+    }
   }
 
   return (

@@ -411,7 +411,7 @@ const main = async () => {
   await rv.getByRole('button', { name: '+ New sub-category' }).click();
   await rv.getByLabel('New sub-category').fill('Bakery');
   await shot(p, 'review-new-subcategory', { full: false });
-  await rv.getByRole('button', { name: 'Cancel' }).last().click();
+  await rv.getByRole('button', { name: 'Cancel adding' }).click();
   await p.goto(BASE + '/transactions?month=' + month);
   await p.getByText("Joe's Coffee").first().click();
   const cs = p.getByRole('dialog');

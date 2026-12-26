@@ -76,7 +76,7 @@ export function Categories() {
           {again.data
             ? again.data.merchants === 0
               ? 'Nothing to ask again: every merchant without a category was asked after your last change.'
-              : `Asking again about ${again.data.merchants} merchants. Results show up in Review shortly.`
+              : `Queued ${again.data.merchants} ${again.data.merchants === 1 ? 'merchant' : 'merchants'} to ask again. Anything the daily request limit holds back waits for the next run. Results show up in Review.`
             : 'After adding a category, ask the language model about merchants it could not place.'}
         </span>
         <ErrorLine error={again.error} />
