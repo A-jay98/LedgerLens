@@ -76,7 +76,7 @@ func (s *Service) load(ctx context.Context, q *dbq.Queries, household uuid.UUID)
 			ID: r.ID, Source: r.Source, Priority: int(r.Priority), MatchType: r.MatchType, Pattern: r.Pattern,
 			AccountID: r.AccountID, AccountKind: str(r.AccountKind), Direction: str(r.Direction),
 			MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents,
-			SetCategory: r.SetCategoryID, SetPerson: r.SetPersonID, SetShared: r.SetShared, SetKind: str(r.SetKind),
+			SetCategory: r.SetCategoryID, SetPerson: personUnlessShared(r.SetPersonID, r.SetShared), SetShared: r.SetShared, SetKind: str(r.SetKind),
 		}
 	}
 	catRows, err := q.ListHouseholdCategories(ctx, household)
@@ -121,7 +121,7 @@ func rowOf(r dbq.ListCascadePageRow, accountKind string) Row {
 		Descriptor: r.Description, MerchantKey: r.MerchantKey,
 		SuggestedCategory: r.SuggestedCategoryID, Kind: r.Kind, KindSource: r.KindSource,
 		CategoryID: r.CategoryID, CategorySource: str(r.CategorySource),
-		PersonID: r.PersonID, PersonSource: str(r.PersonSource), Shared: r.Shared,
+		PersonID: personUnlessShared(r.PersonID, r.Shared), PersonSource: str(r.PersonSource), Shared: r.Shared,
 		CategoryHint: r.CategoryHint, KindHint: r.KindHint, Reviewed: r.ReviewedAt != nil,
 	}
 	if r.SuggestedConfidence != nil {
@@ -137,8 +137,16 @@ func rowOf(r dbq.ListCascadePageRow, accountKind string) Row {
 func differs(r dbq.ListCascadePageRow, d Decision) bool {
 	return r.Kind != d.Kind || r.KindSource != d.KindSource ||
 		!sameID(r.CategoryID, d.Category) || str(r.CategorySource) != d.CategorySource ||
-		!sameID(r.PersonID, d.Person) || r.Shared != d.Shared || str(r.PersonSource) != d.PersonSource ||
+		!sameID(personUnlessShared(r.PersonID, r.Shared), d.Person) || r.Shared != d.Shared || str(r.PersonSource) != d.PersonSource ||
 		!sameID(r.RuleID, d.Rule) || str(r.Review) != d.Review
+}
+
+// personUnlessShared: shared wins over a person left on the row by an older release.
+func personUnlessShared(p *uuid.UUID, shared bool) *uuid.UUID {
+	if shared {
+		return nil
+	}
+	return p
 }
 
 func sameID(a, b *uuid.UUID) bool {

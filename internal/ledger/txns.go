@@ -187,7 +187,7 @@ func (s *Service) hydrate(ctx context.Context, q *dbq.Queries, household uuid.UU
 	splitsBy := map[uuid.UUID][]Split{}
 	for _, p := range splits {
 		splitsBy[p.TxnID] = append(splitsBy[p.TxnID], Split{
-			ID: p.ID, AmountCents: p.AmountCents, CategoryID: p.CategoryID, PersonID: p.PersonID, Shared: p.Shared, Label: p.Label, Source: p.Source,
+			ID: p.ID, AmountCents: p.AmountCents, CategoryID: p.CategoryID, PersonID: personUnlessShared(p.PersonID, p.Shared), Shared: p.Shared, Label: p.Label, Source: p.Source,
 		})
 	}
 	linksBy := map[uuid.UUID][]TxnLink{}
@@ -202,7 +202,7 @@ func (s *Service) hydrate(ctx context.Context, q *dbq.Queries, household uuid.UU
 		t := Txn{
 			ID: r.ID, AccountID: r.AccountID, ImportID: r.ImportID, PostedOn: r.PostedOn.Time, AmountCents: r.AmountCents,
 			Description: r.Description, MerchantID: r.MerchantID, Merchant: r.Merchant, Kind: r.Kind,
-			CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: r.PersonID,
+			CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: personUnlessShared(r.PersonID, r.Shared),
 			PersonSource: deref(r.PersonSource), Shared: r.Shared, Review: deref(r.Review), Note: r.Note,
 			Splits: nonNil(splitsBy[r.ID]), Links: nonNil(linksBy[r.ID]),
 		}
@@ -354,6 +354,15 @@ func parseCursor(s string) (cursor, error) {
 	return cursor{date: pgtype.Date{Time: d, Valid: true}, id: &id}, nil
 }
 
+// personUnlessShared hides a person on a shared row: the previous release can leave one there
+// after a rollback, and shared wins.
+func personUnlessShared(p *uuid.UUID, shared bool) *uuid.UUID {
+	if shared {
+		return nil
+	}
+	return p
+}
+
 // TxnPatch is the user's correction of one transaction. Nil fields stay as
 // they are; those set become the user's choice. Rule* also remember the choice
 // for the merchant.
@@ -413,7 +422,7 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 		if p.CategoryID != nil {
 			category = p.CategoryID
 		}
-		person, shared := cur.PersonID, cur.Shared
+		person, shared := personUnlessShared(cur.PersonID, cur.Shared), cur.Shared
 		switch {
 		case p.PersonID != nil:
 			person, shared = p.PersonID, false
@@ -540,7 +549,7 @@ func (s *Service) rememberMerchant(ctx context.Context, q *dbq.Queries, tx pgx.T
 		shared = false
 	case shared:
 	default: // the rule keeps what it already says about people
-		person, shared = existing.SetPersonID, existing.SetShared
+		person, shared = personUnlessShared(existing.SetPersonID, existing.SetShared), existing.SetShared
 	}
 	if kind == "" {
 		kind = deref(existing.SetKind)

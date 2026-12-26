@@ -9,13 +9,14 @@ ALTER TABLE txn_split ADD COLUMN shared boolean NOT NULL DEFAULT false;
 ALTER TABLE rule ADD COLUMN set_shared boolean NOT NULL DEFAULT false;
 ALTER TABLE account ADD COLUMN default_shared boolean NOT NULL DEFAULT false;
 
-ALTER TABLE txn ADD CONSTRAINT txn_shared_no_person CHECK (NOT shared OR person_id IS NULL);
-ALTER TABLE txn_split ADD CONSTRAINT txn_split_shared_no_person CHECK (NOT shared OR person_id IS NULL);
+-- No CHECK ties shared to a NULL person on purpose: the previous release does not
+-- know the flag and may write a person onto a shared row (a cascade pass resets it to
+-- the primary holder). Rolling back must keep working, so shared wins over person_id
+-- everywhere (the view, and the Go code which treats a shared row as having no person).
 
 ALTER TABLE rule DROP CONSTRAINT rule_does_something;
 ALTER TABLE rule ADD CONSTRAINT rule_does_something
     CHECK (num_nonnulls(set_category_id, set_person_id, set_kind) > 0 OR set_shared);
-ALTER TABLE rule ADD CONSTRAINT rule_shared_no_person CHECK (NOT set_shared OR set_person_id IS NULL);
 
 -- 'account' = the account's "shared by default" setting decided the person.
 ALTER TABLE txn DROP CONSTRAINT txn_person_source_check;
@@ -93,9 +94,12 @@ SELECT t.household_id, t.id AS txn_id, s.id AS split_id, t.account_id, t.merchan
 FROM txn t
 LEFT JOIN txn_split s ON s.txn_id = t.id;
 DROP FUNCTION share_cents(bigint, bigint, bigint, uuid);
+-- Shared meaning is lost on the way down: account-default rows go back to the primary holder
+-- and rules that only set shared are removed.
+UPDATE txn SET person_source = 'primary' WHERE person_source = 'account';
+DELETE FROM rule WHERE set_shared AND num_nonnulls(set_category_id, set_person_id, set_kind) = 0;
 ALTER TABLE txn DROP CONSTRAINT txn_person_source_check;
 ALTER TABLE txn ADD CONSTRAINT txn_person_source_check CHECK (person_source IN ('cardholder', 'rule', 'primary', 'user'));
-ALTER TABLE rule DROP CONSTRAINT rule_shared_no_person;
 ALTER TABLE rule DROP CONSTRAINT rule_does_something;
 ALTER TABLE rule ADD CONSTRAINT rule_does_something CHECK (num_nonnulls(set_category_id, set_person_id, set_kind) > 0);
 ALTER TABLE account DROP COLUMN default_shared;

@@ -111,7 +111,7 @@ func (s *Service) ListRules(ctx context.Context) ([]StoredRule, error) {
 				ID: r.ID, Source: r.Source, Priority: int(r.Priority), MatchType: r.MatchType, Pattern: r.Pattern,
 				AccountID: r.AccountID, AccountKind: deref(r.AccountKind), Direction: deref(r.Direction),
 				MinAbsCents: r.MinAbsCents, MaxAbsCents: r.MaxAbsCents,
-				SetCategory: r.SetCategoryID, SetPerson: r.SetPersonID, SetShared: r.SetShared, SetKind: deref(r.SetKind),
+				SetCategory: r.SetCategoryID, SetPerson: personUnlessShared(r.SetPersonID, r.SetShared), SetShared: r.SetShared, SetKind: deref(r.SetKind),
 			},
 			Hits: hitsByRule[r.ID], CreatedAt: r.CreatedAt,
 		}
@@ -251,7 +251,7 @@ func sampleOf(r dbq.ListRulePreviewCandidatesRow) RuleSample {
 	s := RuleSample{
 		ID: r.ID, AccountID: r.AccountID, ImportID: r.ImportID, PostedOn: r.PostedOn.Time, AmountCents: r.AmountCents,
 		Description: r.Description, MerchantID: r.MerchantID, Merchant: r.MerchantName, Kind: r.Kind,
-		CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: r.PersonID,
+		CategoryID: r.CategoryID, CategorySource: deref(r.CategorySource), PersonID: personUnlessShared(r.PersonID, r.Shared),
 		PersonSource: deref(r.PersonSource), Shared: r.Shared, Review: deref(r.Review), Note: r.Note,
 	}
 	if r.TxnOn.Valid {

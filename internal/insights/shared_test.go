@@ -146,3 +146,20 @@ func TestSharedHomeAgreesWithHouseholdAndPersonViews(t *testing.T) {
 		t.Fatalf("shared part should be split evenly: a=%d b=%d", ha.Out.Cents, hb.Out.Cents)
 	}
 }
+
+// The previous release does not know the flag and can leave a person on a shared
+// row (its cascade pass resets it to the primary holder). Shared must still win,
+// so a rollback neither fails nor changes any total.
+func TestSharedWinsOverAPersonLeftByAnOlderRelease(t *testing.T) {
+	f := newHousehold(t, testdb.New(t))
+	a, b := f.person("A"), f.person("B")
+	acct := f.account("Card", "credit", false)
+	f.cover(acct, "2025-06-01", "2025-06-30")
+	id := f.txn(acct, "2025-06-10", -1001, "spend", "Shop", nil, &a)
+	f.exec(`UPDATE txn SET shared = true WHERE id = $1`, id)
+	per, total := f.partSums()
+	eq(t, "total", total, int64(-1001))
+	if per[a] == 0 || per[b] == 0 || per[a]+per[b] != -1001 {
+		t.Fatalf("both people should hold a share: %v", per)
+	}
+}
