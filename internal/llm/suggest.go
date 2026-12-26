@@ -13,7 +13,9 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/db/dbq"
+	"github.com/a-jay98/ledgerlens/internal/identity"
 )
 
 // SuggestArgs is the job: ask about one household's new merchants.
@@ -276,4 +278,29 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[SuggestArgs]) error {
 		return errors.New("llm: worker not bound to a service")
 	}
 	return s.Suggest(ctx, job.Args.HouseholdID)
+}
+
+// AskAgain reopens the caller's household merchants that were asked about
+// without getting a category (a fitting category may exist now) and queues a
+// run. It returns how many were reopened. The run obeys the daily request cap
+// and sends only what any run sends: merchant names and the category tree.
+func (s *Service) AskAgain(ctx context.Context) (int, error) {
+	hh, err := identity.HouseholdID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if len(s.Providers()) == 0 {
+		return 0, apperr.Conflict("no language model provider is configured")
+	}
+	var n int64
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		n, err = dbq.New(tx).LlmReopenUnmatched(ctx, dbq.LlmReopenUnmatchedParams{HouseholdID: hh, SkipPattern: personToPersonPattern})
+		if err != nil || n == 0 {
+			return err
+		}
+		_, err = s.jobs.InsertTx(ctx, tx, SuggestArgs{HouseholdID: hh}, nil)
+		return err
+	})
+	return int(n), err
 }

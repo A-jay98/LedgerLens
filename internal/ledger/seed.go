@@ -32,6 +32,9 @@ var seedCategories = []seedCategory{
 	{key: "travel", name: "Travel", icon: "plane", slot: 8, kind: CategorySpend, children: []string{"Flights", "Lodging"}},
 	{key: "other", name: "Other", icon: "dots", slot: 0, kind: CategorySpend, children: []string{"Gifts", "Charity", "Bank fees", "Cash"}},
 	{key: "income", name: "Income", icon: "wallet", slot: 0, kind: CategoryIncome, children: []string{"Salary", "Government", "Interest", "Gift received", "Other income"}},
+	{key: "personal_care", name: "Personal care", icon: "heart", slot: 6, kind: CategorySpend, children: []string{"Beauty & cosmetics", "Hair & salon", "Toiletries"}},
+	{key: "pets", name: "Pets", icon: "star", slot: 7, kind: CategorySpend, children: []string{"Pet food", "Vet & grooming"}},
+	{key: "family", name: "Family & education", icon: "home", slot: 2, kind: CategorySpend, children: []string{"Childcare", "Kids", "School & courses"}},
 }
 
 // seedKey is the stable key of a built-in child: parent.slug of its name.

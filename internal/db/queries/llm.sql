@@ -68,3 +68,18 @@ WHERE id IN (
     ORDER BY c.id
     LIMIT sqlc.arg(batch_size)::int
 );
+
+-- name: LlmReopenUnmatched :execrows
+-- Merchants the model was asked about and found no category for, that still
+-- have uncategorised outgoing spending, become askable again (a fitting
+-- category may exist now). The same filters as LlmPendingMerchants apply, so
+-- nothing that was never sendable becomes sendable.
+UPDATE merchant AS m SET suggested_at = NULL, suggested_confidence = NULL
+WHERE m.household_id = sqlc.arg(household_id)
+  AND m.suggested_at IS NOT NULL AND m.suggested_category_id IS NULL AND NOT m.user_named
+  AND m.key !~* sqlc.arg(skip_pattern)::text
+  AND EXISTS (
+      SELECT 1 FROM txn AS t
+      WHERE t.merchant_id = m.id AND t.household_id = m.household_id
+        AND t.kind = 'spend' AND t.amount_cents < 0 AND t.category_id IS NULL
+        AND t.description !~* sqlc.arg(skip_pattern)::text);

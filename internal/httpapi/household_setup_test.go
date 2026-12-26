@@ -142,7 +142,7 @@ func TestSeedsAtHouseholdCreation(t *testing.T) {
 	if sal := categoryByKey(cs, "income.salary"); sal.Kind != CategoryKindIncome {
 		t.Fatalf("salary %+v", sal)
 	}
-	if len(cs) != 10+5+4+6+4+3+3+3+2+4+5 {
+	if len(cs) != 10+5+4+6+4+3+3+3+2+4+5+3+3+2+3 {
 		t.Fatalf("%d categories", len(cs))
 	}
 	rs := e.rules(t)
@@ -473,7 +473,7 @@ func TestCategoryTree(t *testing.T) {
 	// A new top-level category takes the first unused colour; seeds use 1..8,
 	// so the next is the catch-all 0.
 	var top Category
-	e.do(t, "POST", "/api/categories", `{"name":"Pets","kind":"spend"}`, 201, &top)
+	e.do(t, "POST", "/api/categories", `{"name":"Garden","kind":"spend"}`, 201, &top)
 	if top.ParentId != nil || top.ColorSlot != 0 || top.Icon != "dots" {
 		t.Fatalf("%+v", top)
 	}
@@ -912,4 +912,37 @@ func TestEditingUnderAnArchivedParentOrCategoryStillWorks(t *testing.T) {
 	}
 	e.do(t, "PUT", "/api/rules/"+r.Id.String(), `{"matchType":"merchant","pattern":"Y","categoryId":"`+coffee.Id.String()+`","applyToPast":false}`, 200, nil)
 	e.do(t, "PUT", "/api/categories/"+coffee.Id.String(), `{"name":"Cafés","kind":"spend","parentId":"`+coffee.ParentId.String()+`"}`, 200, nil)
+}
+
+// A household created before a seed category existed gets it at the next start,
+// and a category the user made by hand with the same name is left alone.
+func TestEnsureDefaultsAddsNewSeedsWithoutCollisions(t *testing.T) {
+	e := newSetupEnv(t)
+	ctx := t.Context()
+	// Make the household look older than the personal-care and pets seeds.
+	for _, k := range []string{"personal_care", "pets"} {
+		if _, err := e.a.pool.Exec(ctx, `DELETE FROM category WHERE household_id = $1 AND key LIKE $2`, e.hh, k+".%"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.a.pool.Exec(ctx, `DELETE FROM category WHERE household_id = $1 AND key = $2`, e.hh, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.do(t, "POST", "/api/categories", `{"name":"Pets","kind":"spend","colorSlot":3}`, 201, nil)
+	if err := ledger.New(ledger.Config{Pool: e.a.pool}).EnsureAllDefaults(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cs := e.categories(t)
+	if c := categoryByKey(cs, "personal_care.beauty_cosmetics"); c.Name != "Beauty & cosmetics" {
+		t.Fatalf("beauty seed missing: %+v", c)
+	}
+	var pets int
+	for _, c := range cs {
+		if c.Name == "Pets" && c.ParentId == nil {
+			pets++
+		}
+	}
+	if pets != 1 {
+		t.Fatalf("%d top-level Pets categories", pets)
+	}
 }

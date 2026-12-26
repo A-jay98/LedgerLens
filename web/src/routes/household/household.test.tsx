@@ -382,3 +382,17 @@ it('Places: lists unnamed descriptors and names one with a category', async () =
     categoryId: ids.dining,
   })
 })
+
+it('Categories: each row links to its transactions, and asking again reports what was queued', async () => {
+  const calls = mockApi({
+    'POST /api/categories/suggest-again': Response.json({ merchants: 3 }, { status: 202 }),
+  })
+  open('categories')
+  const view = await screen.findByRole('link', { name: 'See transactions in Food' })
+  expect(view).toHaveAttribute('href', `/transactions?category=${ids.food}&month=all`)
+  await userEvent.click(screen.getByRole('button', { name: 'Suggest categories again' }))
+  expect(await screen.findByText(/Queued 3 merchants to ask again/)).toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'POST' && c.path === '/api/categories/suggest-again')).toBe(
+    true,
+  )
+})

@@ -9,6 +9,7 @@ import { Icon } from '../../components/Icon'
 import { MonthNav } from '../../components/MonthNav'
 import { btn, ErrorLine, input, Loading } from '../../components/ui'
 import { WhoFilter } from '../../components/WhoFilter'
+import type { CategoryIndex, CategoryNode } from '../../lib/categories'
 import { dayHeading } from '../../lib/dates'
 import { EditSheet } from './EditSheet'
 import { ALL_MONTHS, useListFilters } from './filters'
@@ -121,6 +122,17 @@ export function TransactionsPage() {
             ))}
           </select>
           <select
+            aria-label="Category"
+            className={input}
+            value={filters.category ?? ''}
+            onChange={(e) => set({ category: e.target.value || undefined })}
+          >
+            <option value="">All categories</option>
+            {index.tree.map((n) => (
+              <CategoryOptions key={n.category.id} node={n} index={index} />
+            ))}
+          </select>
+          <select
             aria-label="Kind"
             className={input}
             value={filters.kind ?? ''}
@@ -215,6 +227,18 @@ export function TransactionsPage() {
         txn={open && (rows.find((r) => r.id === open.id) ?? open)}
         onClose={() => setOpen(undefined)}
       />
+    </>
+  )
+}
+
+function CategoryOptions({ node, index }: { node: CategoryNode; index: CategoryIndex }) {
+  const c = node.category
+  return (
+    <>
+      <option value={c.id}>{index.path(c.id)}</option>
+      {node.children.map((ch) => (
+        <CategoryOptions key={ch.category.id} node={ch} index={index} />
+      ))}
     </>
   )
 }
