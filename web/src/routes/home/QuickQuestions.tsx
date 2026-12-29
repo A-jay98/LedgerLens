@@ -65,7 +65,11 @@ export function QuickQuestions({ home }: { home: HomeSummary }) {
   const next = () => setDone((n) => n + 1)
   const pick = (categoryId: string) => {
     const onSuccess = () => next()
-    if (categoryId === suggested) accept.mutate([txn.id], { onSuccess })
+    // A no-op accept (the suggestion is gone) must not use up a question.
+    if (categoryId === suggested)
+      accept.mutate([txn.id], {
+        onSuccess: (r) => (r.accepted > 0 ? next() : setSkipped((x) => [...x, txn.id])),
+      })
     else update.mutate({ id: txn.id, categoryId, rule: { category: true } }, { onSuccess })
   }
   const choice =
@@ -79,7 +83,7 @@ export function QuickQuestions({ home }: { home: HomeSummary }) {
         </span>
         <button
           type="button"
-          className="underline"
+          className="-m-2 p-2 underline"
           onClick={() => setSkipped((s) => [...s, txn.id])}
         >
           Not now
@@ -113,7 +117,7 @@ export function QuickQuestions({ home }: { home: HomeSummary }) {
             {index.byId.get(id)?.name}
           </button>
         ))}
-        <button type="button" onClick={() => setOther(txn)} className={choice}>
+        <button type="button" disabled={busy} onClick={() => setOther(txn)} className={choice}>
           Something else…
         </button>
       </div>
