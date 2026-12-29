@@ -51,7 +51,9 @@ function Play({ st }: { st: Story }) {
           exact. No winner is crowned and no guess badge is awarded this month.
         </Banner>
       )}
-      {step === 'guess' && <Guess st={st} name={name} onDone={next} />}
+      {step === 'guess' && (
+        <Guess st={st} name={name} onDone={next} onSkip={() => setStep('done')} />
+      )}
       {step === 'reveal' && <Reveal st={st} name={name} onNext={next} />}
       {step === 'change' && <Change st={st} name={name} onNext={next} />}
       {step === 'dare' && <DarePick st={st} name={name} onDone={next} />}
@@ -85,7 +87,17 @@ function Title({ children, sub }: { children: string; sub?: string }) {
   )
 }
 
-function Guess({ st, name, onDone }: { st: Story; name: string; onDone: () => void }) {
+function Guess({
+  st,
+  name,
+  onDone,
+  onSkip,
+}: {
+  st: Story
+  name: string
+  onDone: () => void
+  onSkip: () => void
+}) {
   const [text, setText] = useState('')
   const guess = useGuessStory(st.month)
   const skip = useFinishStory(st.month)
@@ -131,7 +143,7 @@ function Guess({ st, name, onDone }: { st: Story; name: string; onDone: () => vo
         type="button"
         className={`${btn} border-transparent`}
         disabled={skip.isPending}
-        onClick={() => skip.mutate(undefined, { onSuccess: onDone })}
+        onClick={() => skip.mutate(undefined, { onSuccess: onSkip })}
       >
         Skip, just show me
       </button>

@@ -2885,7 +2885,7 @@ components:
       additionalProperties: false
       required: [guessCents]
       properties:
-        guessCents: { type: integer, format: int64, minimum: 0 }
+        guessCents: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
     StoryFinish:
       type: object
       additionalProperties: false

@@ -237,3 +237,10 @@ func TestStoryDareAndBadges(t *testing.T) {
 		t.Fatal("story for a login without a person")
 	}
 }
+
+func TestStoryRejectsAbsurdGuess(t *testing.T) {
+	g := buildStory(t)
+	_, ana := g.player("Ana")
+	_, err := g.svc.GuessStory(ana, "2025-03", 9223372036854775807)
+	wantCode(t, err, apperr.CodeInvalidValue)
+}

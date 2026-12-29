@@ -23,6 +23,8 @@ const (
 	StoryMinFocusPct = 90
 	// GoodGuessPct: a guess this close (percent of the actual) earns the badge.
 	GoodGuessPct = 5
+	// MaxGuessCents bounds a guess so arithmetic on it cannot overflow.
+	MaxGuessCents = 1_000_000_000_000
 	// StorytellerMonths: stories finished in a row for the storyteller badge.
 	StorytellerMonths = 3
 	// Dare targets, computed from the finished month.
@@ -275,7 +277,7 @@ func (sd *storyData) progress(person uuid.UUID, asOf ym) storyProgress {
 			continue
 		}
 		if actual := sn.outTotal(m); p.guess != nil && actual > 0 && !sd.approximate(m) &&
-			abs(*p.guess-actual)*100 <= actual*GoodGuessPct {
+			abs(*p.guess-actual) <= actual*GoodGuessPct/100 {
 			sp.guess = 1
 		}
 		if p.dare.Kind != "" && m+1 <= asOf {
@@ -470,8 +472,8 @@ func (s *Service) GuessStory(ctx context.Context, month string, guessCents int64
 	if err != nil {
 		return Story{}, err
 	}
-	if guessCents < 0 {
-		return Story{}, apperr.Invalid("guessCents must not be negative")
+	if guessCents < 0 || guessCents > MaxGuessCents {
+		return Story{}, apperr.Invalid("guessCents must be between 0 and 10 billion dollars")
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := dbq.New(tx).StoryGuess(ctx, dbq.StoryGuessParams{HouseholdID: hh, Month: pgDate(m.first()), PersonID: me.ID, GuessCents: &guessCents})
