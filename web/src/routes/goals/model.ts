@@ -58,6 +58,24 @@ export const BADGES: Record<
     icon: 'trophy',
     color: 'var(--cat-2)',
   },
+  good_guess: {
+    name: 'Good guess',
+    hint: 'Guessed a month within 5%',
+    icon: 'target',
+    color: 'var(--cat-7)',
+  },
+  dare_done: {
+    name: 'Dare done',
+    hint: 'Finished a dare from the monthly story',
+    icon: 'bolt',
+    color: 'var(--cat-8)',
+  },
+  storyteller: {
+    name: 'Storyteller',
+    hint: 'Played the story 3 months in a row',
+    icon: 'star',
+    color: 'var(--cat-3)',
+  },
 }
 
 export const STREAKS: Record<StreakKey, { name: string; icon: IconName; empty?: string }> = {

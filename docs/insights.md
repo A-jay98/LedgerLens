@@ -76,3 +76,16 @@ Badges (`progressPct` = months so far ÷ months needed, capped at 100; `isNew` =
 | `year_of_keeping` | 12 complete months in a row with income above spending |
 
 `clean_inbox` and `sub_sleuth` read the current state (nothing records when they were earned), so they are never `isNew`.
+
+## The monthly story
+
+Code: `internal/insights/story.go`; tables: `story_play` (one row per person and month). Nothing here uses a model.
+
+- **When**: a month is playable once it is complete (see Months and completeness). Before that the story is `not_ready`, shows no numbers and refuses guesses.
+- **Players**: household people who have a login. A person without one never blocks anything; a one-person household just sees how far off the guess was (`verdict: pending`).
+- **Guess**: total spending of the month (positive, refunds netted). Set once, never changed, and only while the person's story is not finished.
+- **Hidden until played**: the actual spending, kept, usual and dare offers appear only after the caller has guessed or finished (skipped). A partner's guess is returned only then too; before that the API says only that they have guessed.
+- **Verdict**: needs at least two visible guesses. Closest to the actual wins; equal distances tie.
+- **Uncertain months**: `inFocusPct` is the share of the month's spending not waiting in Review and not estimated from past receipts. Below 90 the month is `approximate`: the verdict is `unsure` (no winner) and the guess badge cannot be earned.
+- **Dares** (for the next month), computed from the finished month: keep at least the next multiple of 5 above this month's kept %, spend under 95 % of this month rounded down to $10, or the top spending category under 90 % of itself rounded down to $5. A dare needs the person's guess first (its numbers would give away the actual). It is `running` until its month is complete, then `done` or `missed` (`unknown` without income for keep %).
+- **Badges** (per person, in `GET /goals` next to the household ones): `good_guess` (a guess within 5 % of the actual on a certain month), `dare_done` (a dare finished), `storyteller` (story finished in 3 complete months in a row). `isNew` as for the others.

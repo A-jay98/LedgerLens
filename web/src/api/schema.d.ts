@@ -1348,6 +1348,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The monthly story: guesses, who was closer, badges, dare offers
+         * @description Everything is computed, none of it by a model. A partner's guess stays hidden until the caller has guessed or finished; the actual spending stays hidden until then too.
+         */
+        get: operations["getStory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/story/{month}/guess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Guess the month's spending (once) */
+        put: operations["guessStory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/story/{month}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the story, with a dare for next month or none */
+        post: operations["finishStory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/llm": {
         parameters: {
             query?: never;
@@ -2655,11 +2709,13 @@ export interface components {
             }[];
             badges: {
                 /** @enum {string} */
-                key: "under_usual" | "cap_keeper" | "keeper" | "clean_inbox" | "on_time" | "sub_sleuth" | "six_under" | "year_of_keeping";
+                key: "under_usual" | "cap_keeper" | "keeper" | "clean_inbox" | "on_time" | "sub_sleuth" | "six_under" | "year_of_keeping" | "good_guess" | "dare_done" | "storyteller";
                 earned: boolean;
                 isNew: boolean;
                 progressPct: number;
             }[];
+            /** @description Dares picked in the story of the month before, that apply to this month. */
+            dares: components["schemas"]["PersonDare"][];
             /** @description Biggest moves against the previous month. */
             changes: {
                 /** Format: uuid */
@@ -2667,6 +2723,104 @@ export interface components {
                 /** Format: int64 */
                 cents: number;
             }[];
+        };
+        /** @enum {string} */
+        DareKind: "keep_pct" | "under_total" | "category_under";
+        Dare: {
+            kind: components["schemas"]["DareKind"];
+            /** @description keep_pct: keep at least this share of what comes in. */
+            targetPct?: number;
+            /**
+             * Format: int64
+             * @description under_total, category_under: spend at most this much.
+             */
+            targetCents?: number;
+            /**
+             * Format: uuid
+             * @description category_under only.
+             */
+            categoryId?: string;
+        };
+        /** @description A dare as it stands in the month it applies to. */
+        PersonDare: components["schemas"]["Dare"] & {
+            /** Format: uuid */
+            personId: string;
+            month: string;
+            /**
+             * @description running until the month is complete; unknown when the numbers needed are missing.
+             * @enum {string}
+             */
+            status: "running" | "done" | "missed" | "unknown";
+            actualPct?: number;
+            /** Format: int64 */
+            actualCents?: number;
+        };
+        StoryGuess: {
+            /** Format: int64 */
+            guessCents: number;
+        };
+        StoryFinish: {
+            dare?: components["schemas"]["DareKind"];
+        };
+        StoryPlayer: {
+            /** Format: uuid */
+            personId: string;
+            displayName: string;
+            guessed: boolean;
+            finished: boolean;
+            /**
+             * Format: int64
+             * @description Another person's guess only shows once the caller has guessed or finished.
+             */
+            guessCents?: number;
+            /**
+             * Format: int64
+             * @description How far the guess was from the actual, when both are shown.
+             */
+            offCents?: number;
+        };
+        Story: {
+            month: string;
+            /**
+             * @description not_ready: the month is not complete, so no numbers are shown as fact.
+             * @enum {string}
+             */
+            status: "not_ready" | "ready" | "finished";
+            missingAccountIds: string[];
+            /** @description Share of the month's spending that is certain (not waiting in Review). */
+            inFocusPct: number;
+            /** @description Too much of the month is uncertain to crown a winner or award a guess badge. */
+            approximate: boolean;
+            me: components["schemas"]["StoryPlayer"];
+            others: components["schemas"]["StoryPlayer"][];
+            /**
+             * Format: int64
+             * @description Hidden until the caller has guessed or finished.
+             */
+            actualCents?: number;
+            /** Format: int64 */
+            usualCents?: number;
+            /** Format: int64 */
+            keptCents?: number;
+            keptPct?: number;
+            /** @description The category that fell most against the previous month (negative cents). */
+            topDrop?: {
+                /** Format: uuid */
+                categoryId: string;
+                /** Format: int64 */
+                cents: number;
+            };
+            /**
+             * @description pending: fewer than one visible guess to compare, or nothing to compare with yet.
+             * @enum {string}
+             */
+            verdict: "pending" | "unsure" | "tie" | "decided";
+            /** Format: uuid */
+            winnerPersonId?: string;
+            /** @description Dares the caller can pick for the next month; empty once finished. */
+            offers: components["schemas"]["Dare"][];
+            /** @description Badge keys earned with this month, as in Goals. */
+            newBadges: string[];
         };
         AdminLlm: {
             enabled: boolean;
@@ -5006,6 +5160,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getStory: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest complete month. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    guessStory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryGuess"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finishStory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryFinish"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Story"];
+                };
             };
             default: components["responses"]["Problem"];
         };

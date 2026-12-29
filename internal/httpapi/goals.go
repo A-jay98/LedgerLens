@@ -42,6 +42,10 @@ func (s *Server) GetGoals(ctx context.Context, req GetGoalsRequestObject) (GetGo
 	for i, b := range g.Badges {
 		out.Badges[i].Key, out.Badges[i].Earned, out.Badges[i].IsNew, out.Badges[i].ProgressPct = GoalsBadgesKey(b.Key), b.Earned, b.IsNew, b.ProgressPct
 	}
+	out.Dares = make([]PersonDare, len(g.Dares))
+	for i, d := range g.Dares {
+		out.Dares[i] = personDareOut(d)
+	}
 	out.Changes = alloc(out.Changes, len(g.Changes))
 	for i, c := range g.Changes {
 		out.Changes[i].CategoryId, out.Changes[i].Cents = c.CategoryID, c.Cents

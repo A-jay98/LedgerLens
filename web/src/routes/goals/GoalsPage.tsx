@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useCategoryIndex } from '../../api/hooks/categories'
 import { type Goal, type Goals, type GoalWrite, useGoals, useSetGoal } from '../../api/hooks/goals'
+import { usePersons } from '../../api/hooks/household'
 import { useMonths } from '../../api/hooks/insights'
 import { Banner } from '../../components/Banner'
 import { CategoryIcon } from '../../components/CategoryIcon'
@@ -12,6 +13,8 @@ import { Ring } from '../../components/Ring'
 import { btn, btnPrimary, card, ErrorLine, Loading } from '../../components/ui'
 import { monthLabel, monthName } from '../../lib/dates'
 import { useMonthAndWho } from '../../lib/useMonthAndWho'
+import { DARE_STATUS, dareFraction, dareText } from '../story/model'
+import { StoryCard } from '../story/StoryCard'
 import { type Draft, draftOf, GoalEditor } from './GoalEditor'
 import { BADGES, fraction, keptHits, nothingYet, offerable, STREAKS, usd } from './model'
 
@@ -58,6 +61,7 @@ export function GoalsPage() {
             </button>
           </div>
           <div className="grid grid-cols-1 gap-4">
+            <StoryCard />
             {nothingYet(g) && g.keptHistory.length === 0 && <FirstRun />}
             <KeptCard g={g} onEdit={(goal) => setDraft(draftOf(goal))} onNew={setDraft} />
             <CapsCard g={g} onEdit={(goal) => setDraft(draftOf(goal))} onNew={setDraft} />
@@ -65,6 +69,7 @@ export function GoalsPage() {
               <StreaksCard g={g} />
               <ChangesCard g={g} />
             </div>
+            <DaresCard g={g} />
             <BadgesCard g={g} />
           </div>
         </>
@@ -532,6 +537,41 @@ function BadgesCard({ g }: { g: Goals }) {
             </li>
           )
         })}
+      </ul>
+    </section>
+  )
+}
+
+/* ---------- dares ---------- */
+
+function DaresCard({ g }: { g: Goals }) {
+  const { index } = useCategoryIndex()
+  const persons = usePersons().data ?? []
+  if (g.dares.length === 0) return null
+  return (
+    <section className={card} aria-label="Dares">
+      <CardTitle icon="flame">Dares this month</CardTitle>
+      <ul className="grid gap-3">
+        {g.dares.map((d) => (
+          <li key={`${d.personId}-${d.kind}`} className="flex items-center gap-4">
+            <Ring
+              value={dareFraction(d)}
+              size={52}
+              stroke={7}
+              color={d.status === 'missed' ? 'var(--warn)' : 'var(--brand)'}
+              label={`${dareText(d, index)}: ${DARE_STATUS[d.status]}`}
+            >
+              {d.status === 'done' && <Icon name="check" className="size-5 text-brand" />}
+            </Ring>
+            <span className="min-w-0 flex-1">
+              <b className="block">{dareText(d, index)}</b>
+              <span className="text-sm text-ink-muted">
+                {persons.find((p) => p.id === d.personId)?.displayName ?? 'Someone'} ·{' '}
+                {DARE_STATUS[d.status]}
+              </span>
+            </span>
+          </li>
+        ))}
       </ul>
     </section>
   )

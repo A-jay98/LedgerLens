@@ -407,6 +407,20 @@ type StatementFile struct {
 	CreatedAt   time.Time
 }
 
+type StoryPlay struct {
+	HouseholdID    uuid.UUID
+	Month          pgtype.Date
+	PersonID       uuid.UUID
+	GuessCents     *int64
+	GuessedAt      *time.Time
+	FinishedAt     *time.Time
+	DareKind       *string
+	DarePct        *int32
+	DareCents      *int64
+	DareCategoryID *uuid.UUID
+	CreatedAt      time.Time
+}
+
 type Txn struct {
 	ID               uuid.UUID
 	HouseholdID      uuid.UUID

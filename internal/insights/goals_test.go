@@ -111,7 +111,7 @@ func TestGoalsStreaksAndBadgesFromData(t *testing.T) {
 			t.Errorf("badge %s = %+v, want %+v", key, b[key], w)
 		}
 	}
-	if len(gl.Badges) != 8 {
+	if len(gl.Badges) != 11 {
 		t.Errorf("badges = %d", len(gl.Badges))
 	}
 
@@ -176,13 +176,13 @@ func TestGoalsCleanInboxAndMissingData(t *testing.T) {
 	for _, s := range cur.Streaks {
 		eq(t, "streak "+s.Key, s.Current, 0)
 	}
-	if len(cur.Badges) != 8 || len(cur.Streaks) != 3 || cur.Changes == nil || cur.Suggestions == nil {
+	if len(cur.Badges) != 11 || len(cur.Streaks) != 3 || cur.Changes == nil || cur.Suggestions == nil {
 		t.Errorf("shape: %+v", cur)
 	}
 	// A household with nothing at all answers too.
 	e := newHousehold(t, testdb.New(t))
 	empty, err := e.service("2025-02-10").Goals(e.ctx, nil)
-	if err != nil || empty.Month != "2025-02" || len(empty.Badges) != 8 {
+	if err != nil || empty.Month != "2025-02" || len(empty.Badges) != 11 {
 		t.Errorf("empty household: %+v %v", empty, err)
 	}
 }

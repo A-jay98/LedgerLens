@@ -14,6 +14,7 @@ export const K = {
   months: 'months',
   insights: 'insights',
   goals: 'goals',
+  story: 'story',
   deviceTokens: 'device-tokens',
   orders: 'orders',
   receipts: 'receipts',
@@ -30,6 +31,7 @@ export const LEDGER: Root[] = [
   K.insights,
   K.months,
   K.goals,
+  K.story,
   K.statements,
   K.imports,
 ]
