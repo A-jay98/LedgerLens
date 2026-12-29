@@ -56,6 +56,7 @@ func (s *Server) GetHome(ctx context.Context, req GetHomeRequestObject) (GetHome
 		Upcoming:         make([]UpcomingCharge, len(h.Upcoming)),
 		Wins:             make([]Win, len(h.Wins)),
 		UnderUsualStreak: h.UnderUsualStreak,
+		InFocus:          InFocus{UncertainCents: h.UncertainCents, SpentCents: max(h.Out.Cents, 0)},
 	}
 	for i, c := range h.Categories {
 		out.Categories[i] = CategoryStat{CategoryId: c.ID, Cents: c.Cents, UsualCents: c.Usual, UsualByDayCents: c.UsualByDay}

@@ -2522,12 +2522,26 @@ export interface components {
             wins: components["schemas"]["Win"][];
             /** @description Consecutive complete months spent under usual. */
             underUsualStreak: number;
+            inFocus: components["schemas"]["InFocus"];
             needsYou: {
                 review: number;
                 heldImports: number;
                 dueStatements: number;
                 missedBills: number;
             };
+        };
+        /**
+         * @description How much of the month's spending is certain. `uncertainCents` is the part still waiting on
+         *     a person (waiting in Review, or an estimate); the rest is in focus.
+         */
+        InFocus: {
+            /**
+             * Format: int64
+             * @description The month's spending, positive.
+             */
+            spentCents: number;
+            /** Format: int64 */
+            uncertainCents: number;
         };
         UpcomingCharge: {
             /** Format: uuid */

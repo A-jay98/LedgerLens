@@ -79,6 +79,7 @@ export const HOME_FULL: S['HomeSummary'] = {
   ],
   underUsualStreak: 3,
   needsYou: { review: 6, heldImports: 0, dueStatements: 0, missedBills: 1 },
+  inFocus: { spentCents: 0, uncertainCents: 0 },
 }
 
 export const HOME_PARTIAL: S['HomeSummary'] = {
@@ -139,6 +140,7 @@ export const HOME_PARTIAL: S['HomeSummary'] = {
   wins: [],
   underUsualStreak: 3,
   needsYou: { review: 6, heldImports: 1, dueStatements: 0, missedBills: 0 },
+  inFocus: { spentCents: 0, uncertainCents: 0 },
 }
 
 /** One month: no usual, no comparison, history has only this month. */
@@ -157,4 +159,5 @@ export const HOME_ONE: S['HomeSummary'] = {
   wins: [],
   underUsualStreak: 0,
   needsYou: { review: 0, heldImports: 0, dueStatements: 0, missedBills: 0 },
+  inFocus: { spentCents: 0, uncertainCents: 0 },
 }
