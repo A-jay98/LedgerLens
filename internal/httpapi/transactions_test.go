@@ -517,6 +517,38 @@ func TestAcceptSuggestions(t *testing.T) {
 	e.problem(t, "POST", "/api/review/accept", `{"ids":[]}`, 400, "bad_request")
 }
 
+func TestConfidentSuggestionsAreFiledAutomaticallyAndCanBeCorrected(t *testing.T) {
+	e := newTxnEnv(t)
+	dining, groceries := e.cat("food.dining_out"), e.cat("food.groceries")
+	a := e.txn(t, e.hh, e.card, "2026-03-03", -1000, "BISTRO #1")
+	b := e.txn(t, e.hh, e.card, "2026-03-04", -1200, "BISTRO #2")
+	big := e.txn(t, e.hh, e.card, "2026-03-05", -90000, "GALA #1")
+	e.exec(t, `UPDATE merchant SET suggested_category_id = $2, suggested_confidence = 0.95, suggested_at = now() WHERE household_id = $1`, e.hh, dining)
+	e.categorise(t)
+	var page TxnPage
+	e.do(t, "GET", "/api/transactions?auto=true", "", 200, &page)
+	if len(page.Transactions) != 2 || page.Count != 2 {
+		t.Fatalf("filed for you: %+v", page)
+	}
+	var x Txn
+	e.do(t, "GET", "/api/transactions/"+big.String(), "", 200, fresh(&x))
+	if x.Review == nil || *x.Review != ReviewReasonNewMerchant {
+		t.Fatalf("a large charge is still asked about: %+v", x)
+	}
+
+	// Correcting one remembers the merchant and the other charge follows.
+	e.do(t, "PATCH", "/api/transactions/"+a.String(), fmt.Sprintf(`{"categoryId":"%s","rule":{"category":true}}`, groceries), 200, nil)
+	e.categorise(t)
+	e.do(t, "GET", "/api/transactions/"+b.String(), "", 200, fresh(&x))
+	if x.CategoryId == nil || *x.CategoryId != groceries || *x.CategorySource != CategorySourceRule {
+		t.Fatalf("same merchant follows the correction: %+v", x)
+	}
+	e.do(t, "GET", "/api/transactions?auto=true", "", 200, fresh(&page))
+	if page.Count != 0 {
+		t.Fatalf("nothing left to look at: %+v", page)
+	}
+}
+
 func TestExportCSVIsDefusedAndFiltered(t *testing.T) {
 	e := newTxnEnv(t)
 	dining := e.cat("food.dining_out")

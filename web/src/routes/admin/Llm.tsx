@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
 import type { components } from '../../api/schema'
+import { Banner } from '../../components/Banner'
 import { PageHeader } from '../../components/EmptyState'
 import { Sheet } from '../../components/Sheet'
 import { btn, card, ErrorLine, Loading, Pill, Table, td } from '../../components/ui'
@@ -173,8 +174,22 @@ function Body({ s }: { s: Status }) {
   const run = useRun()
   const configured = s.providers.filter((p) => p.configured)
   const ready = s.enabled && configured.length > 0
+  // The newest request failed and none has worked since: suggestions are not arriving.
+  const failing =
+    ready && !!s.lastErrorAt && (!s.lastOkAt || Date.parse(s.lastErrorAt) > Date.parse(s.lastOkAt))
   return (
     <div className="space-y-4">
+      {failing && (
+        <Banner tone="bad" title="Suggestions are failing">
+          The latest request to a language model failed
+          {s.recentErrors[0] ? ` (${s.recentErrors[0].provider}: ${s.recentErrors[0].error})` : ''}
+          {s.lastOkAt
+            ? `, and none has worked since ${when(s.lastOkAt)}`
+            : ' and none has worked yet'}
+          . Rules still categorise what they know, and new merchants wait in Review. Press Test,
+          then check the call log below.
+        </Banner>
+      )}
       <section className={card}>
         <div className="flex flex-wrap items-center gap-3">
           <Pill tone={ready ? 'ok' : 'idle'}>

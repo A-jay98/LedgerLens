@@ -2525,6 +2525,8 @@ export interface components {
             inFocus: components["schemas"]["InFocus"];
             needsYou: {
                 review: number;
+                /** @description Charges the app categorised by itself that nobody has confirmed yet. */
+                autoFiled: number;
                 heldImports: number;
                 dueStatements: number;
                 missedBills: number;
@@ -2532,7 +2534,9 @@ export interface components {
         };
         /**
          * @description How much of the month's spending is certain. `uncertainCents` is the part still waiting on
-         *     a person (waiting in Review, or an estimate); the rest is in focus.
+         *     a person (waiting in Review, or an estimate); the rest is in focus. `autoCents` is part of
+         *     the in-focus share that the app categorised by itself (confident, undoable, not yet
+         *     confirmed). It counts as in focus: it is neither a guess nor confirmed by a person.
          */
         InFocus: {
             /**
@@ -2542,6 +2546,8 @@ export interface components {
             spentCents: number;
             /** Format: int64 */
             uncertainCents: number;
+            /** Format: int64 */
+            autoCents: number;
         };
         UpcomingCharge: {
             /** Format: uuid */
@@ -2847,6 +2853,16 @@ export interface components {
             today: components["schemas"]["LlmUsage"];
             month: components["schemas"]["LlmUsage"];
             pendingMerchants: number;
+            /**
+             * Format: date-time
+             * @description Latest request that worked, within 30 days.
+             */
+            lastOkAt?: string;
+            /**
+             * Format: date-time
+             * @description Latest request that failed, within 30 days.
+             */
+            lastErrorAt?: string;
             recentErrors: {
                 /** Format: date-time */
                 time: string;
@@ -4343,6 +4359,8 @@ export interface operations {
                 kind?: components["schemas"]["TxnKind"];
                 /** @description Only those waiting in Review. */
                 review?: boolean;
+                /** @description Only categories the app filed by itself that nobody has confirmed or corrected yet. */
+                auto?: boolean;
                 uncategorised?: boolean;
                 cursor?: string;
                 limit?: number;
@@ -4382,6 +4400,8 @@ export interface operations {
                 kind?: components["schemas"]["TxnKind"];
                 /** @description Only those waiting in Review. */
                 review?: boolean;
+                /** @description Only categories the app filed by itself that nobody has confirmed or corrected yet. */
+                auto?: boolean;
                 uncategorised?: boolean;
             };
             header?: never;

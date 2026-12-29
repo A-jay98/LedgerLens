@@ -101,7 +101,9 @@ function EditForm({
   // Naming can fold this merchant into another; a retry after a failed second step must use the result.
   const [place, setPlace] = useState({ id: txn.merchantId, name: txn.merchant })
   // A first answer is almost always meant for every future charge from the merchant.
-  const [rule, setRule] = useState(txn.review === 'new_merchant' || txn.review === 'unsure')
+  const [rule, setRule] = useState(
+    txn.review === 'new_merchant' || txn.review === 'unsure' || txn.categorySource === 'llm',
+  )
   const [splitting, setSplitting] = useState(false)
 
   const moves = MOVES.includes(kind)

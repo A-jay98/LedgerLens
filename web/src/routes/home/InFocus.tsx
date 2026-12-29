@@ -4,7 +4,11 @@ import { Ring } from '../../components/Ring'
 import { card } from '../../components/ui'
 import { formatDollars } from '../../lib/money'
 
-/** The share of the month's spending that is certain: everything not still waiting on a person. */
+/**
+ * The share of the month's spending that is certain: everything not still waiting on a person.
+ * What the app filed by itself counts as certain (it is confident and one tap from undone); it is
+ * shown on its own line so it is not mistaken for something a person confirmed.
+ */
 export function focusShare(f: HomeSummary['inFocus']) {
   if (f.spentCents <= 0) return 1
   return Math.min(1, Math.max(0, 1 - f.uncertainCents / f.spentCents))
@@ -36,6 +40,14 @@ export function InFocus({ home }: { home: HomeSummary }) {
             </>
           )}
         </p>
+        {f.autoCents > 0 && (
+          <p className="m-0 mt-1 text-sm text-ink-muted">
+            {formatDollars(f.autoCents, { sign: 'abs' })} of it was filed for you.{' '}
+            <Link to="/review?view=auto" className="font-medium text-brand">
+              Take a look
+            </Link>
+          </p>
+        )}
       </div>
     </section>
   )

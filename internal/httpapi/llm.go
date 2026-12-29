@@ -35,6 +35,7 @@ func (s *Server) AdminLlmStatus(ctx context.Context, _ AdminLlmStatusRequestObje
 			Time     time.Time `json:"time"`
 		}{e.Error, e.Provider, e.Time})
 	}
+	out.LastOkAt, out.LastErrorAt = st.LastOKAt, st.LastErrorAt
 	out.Providers, out.RecentErrors = nonNil(out.Providers), nonNil(out.RecentErrors)
 	return AdminLlmStatus200JSONResponse(out), nil
 }

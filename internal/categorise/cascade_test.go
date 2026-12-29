@@ -126,9 +126,27 @@ func TestCascadeCategory(t *testing.T) {
 	}
 	t.Run("auto accept skips Review", func(t *testing.T) {
 		r := with(func(r *Row) { r.SuggestedCategory, r.SuggestedConfidence = &w.dining, 0.9 })
-		d := w.cascade(t, nil, Options{AutoAccept: true}).Decide(r)
+		d := w.cascade(t, nil, Options{AutoAccept: true, ConfidentAt: 0.8, AutoAt: 0.9}).Decide(r)
 		if d.Category == nil || d.CategorySource != "llm" || d.Review != "" {
 			t.Fatalf("%+v", d)
+		}
+	})
+	t.Run("auto accept wants more than confident", func(t *testing.T) {
+		r := with(func(r *Row) { r.SuggestedCategory, r.SuggestedConfidence = &w.dining, 0.85 })
+		d := w.cascade(t, nil, Options{AutoAccept: true, ConfidentAt: 0.8, AutoAt: 0.9}).Decide(r)
+		if d.Category == nil || d.Review != "new_merchant" {
+			t.Fatalf("%+v", d)
+		}
+	})
+	t.Run("auto accept leaves large charges and money in to a person", func(t *testing.T) {
+		opt := Options{AutoAccept: true, ConfidentAt: 0.8, AutoAt: 0.9, AutoMaxCents: 50000}
+		big := with(func(r *Row) { r.SuggestedCategory, r.SuggestedConfidence, r.AmountCents = &w.dining, 0.99, -50001 })
+		if d := w.cascade(t, nil, opt).Decide(big); d.Review != "new_merchant" {
+			t.Fatalf("large: %+v", d)
+		}
+		opt.AutoMaxCents = 0 // no limit
+		if d := w.cascade(t, nil, opt).Decide(big); d.Review != "" {
+			t.Fatalf("no limit: %+v", d)
 		}
 	})
 	t.Run("confident_at moves the line", func(t *testing.T) {

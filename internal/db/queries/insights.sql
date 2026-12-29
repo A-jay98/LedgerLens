@@ -137,9 +137,19 @@ WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = sqlc.arg(month)::date
   AND (t.review IS NOT NULL OR s.source = 'estimate')
   AND (sqlc.narg(person_id)::uuid IS NULL OR p.person_id = sqlc.narg(person_id)::uuid);
 
+-- name: InsightsAutoFiledOut :one
+-- Spending in a month that the app categorised by itself and nobody has confirmed. Positive cents.
+SELECT COALESCE(-sum(p.amount_cents), 0)::bigint AS cents
+FROM txn_part p
+JOIN txn t ON t.id = p.txn_id
+WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = sqlc.arg(month)::date
+  AND t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL
+  AND (sqlc.narg(person_id)::uuid IS NULL OR p.person_id = sqlc.narg(person_id)::uuid);
+
 -- name: InsightsNeedsYou :one
 SELECT
     (SELECT count(*) FROM txn t WHERE t.household_id = $1 AND t.review IS NOT NULL)::int AS review,
+    (SELECT count(*) FROM txn t WHERE t.household_id = $1 AND t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL)::int AS auto_filed,
     (SELECT count(*) FROM import i WHERE i.household_id = $1 AND i.status IN ('needs_input', 'unbalanced'))::int AS held_imports;
 
 -- name: InsightsUpcoming :many

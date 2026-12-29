@@ -61,11 +61,11 @@ func txnOut(t ledger.Txn) Txn {
 }
 
 func txnFilter(month *string, from, to *openapi_types.Date, q *string, account, category, person, merchant *openapi_types.UUID,
-	kind *TxnKind, review, uncategorised *bool,
+	kind *TxnKind, review, auto, uncategorised *bool,
 ) ledger.TxnFilter {
 	f := ledger.TxnFilter{
 		AccountID: account, CategoryID: category, PersonID: person, MerchantID: merchant,
-		Review: review, Uncategorised: uncategorised,
+		Review: review, Auto: auto, Uncategorised: uncategorised,
 	}
 	if month != nil {
 		f.Month = *month
@@ -88,7 +88,7 @@ func txnFilter(month *string, from, to *openapi_types.Date, q *string, account, 
 // ListTransactions lists transactions, newest first.
 func (s *Server) ListTransactions(ctx context.Context, r ListTransactionsRequestObject) (ListTransactionsResponseObject, error) {
 	p := r.Params
-	f := txnFilter(p.Month, p.From, p.To, p.Q, p.AccountId, p.CategoryId, p.PersonId, p.MerchantId, p.Kind, p.Review, p.Uncategorised)
+	f := txnFilter(p.Month, p.From, p.To, p.Q, p.AccountId, p.CategoryId, p.PersonId, p.MerchantId, p.Kind, p.Review, p.Auto, p.Uncategorised)
 	var cursor string
 	if p.Cursor != nil {
 		cursor = *p.Cursor
@@ -114,7 +114,7 @@ func (s *Server) ListTransactions(ctx context.Context, r ListTransactionsRequest
 // ExportTransactions streams the same list as CSV.
 func (s *Server) ExportTransactions(ctx context.Context, r ExportTransactionsRequestObject) (ExportTransactionsResponseObject, error) {
 	p := r.Params
-	f := txnFilter(p.Month, p.From, p.To, p.Q, p.AccountId, p.CategoryId, p.PersonId, p.MerchantId, p.Kind, p.Review, p.Uncategorised)
+	f := txnFilter(p.Month, p.From, p.To, p.Q, p.AccountId, p.CategoryId, p.PersonId, p.MerchantId, p.Kind, p.Review, p.Auto, p.Uncategorised)
 	write, err := s.ledger.ExportTxnsCSV(ctx, f)
 	if err != nil {
 		return nil, err

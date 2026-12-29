@@ -62,7 +62,7 @@ type Upcoming struct {
 
 // NeedsYou counts what is waiting for someone.
 type NeedsYou struct {
-	Review, HeldImports, DueStatements, MissedBills int
+	Review, AutoFiled, HeldImports, DueStatements, MissedBills int
 }
 
 // Home is everything the Home screen shows for a month.
@@ -79,6 +79,8 @@ type Home struct {
 	// UncertainCents is the month's spending that is a guess (waiting in Review, or
 	// an estimate); the rest is "in focus".
 	UncertainCents int64
+	// AutoCents is the part of the month that the app categorised by itself.
+	AutoCents int64
 }
 
 // daily is spending per month, top-level category and day of month (1..31).
@@ -219,6 +221,11 @@ func (s *Service) Home(ctx context.Context, month *string, person *uuid.UUID) (H
 		return Home{}, fmt.Errorf("insights: uncertain: %w", err)
 	}
 	h.UncertainCents = max(unc, 0)
+	auto, err := q.InsightsAutoFiledOut(ctx, dbq.InsightsAutoFiledOutParams{HouseholdID: hh, Month: pgDate(m.first()), PersonID: person})
+	if err != nil {
+		return Home{}, fmt.Errorf("insights: auto filed: %w", err)
+	}
+	h.AutoCents = max(auto, 0)
 	ny, err := q.InsightsNeedsYou(ctx, hh)
 	if err != nil {
 		return Home{}, fmt.Errorf("insights: needs you: %w", err)
@@ -227,7 +234,7 @@ func (s *Service) Home(ctx context.Context, month *string, person *uuid.UUID) (H
 	if err != nil {
 		return Home{}, fmt.Errorf("insights: missed bills: %w", err)
 	}
-	h.NeedsYou = NeedsYou{Review: int(ny.Review), HeldImports: int(ny.HeldImports), MissedBills: int(missed)}
+	h.NeedsYou = NeedsYou{Review: int(ny.Review), AutoFiled: int(ny.AutoFiled), HeldImports: int(ny.HeldImports), MissedBills: int(missed)}
 	if s.dueStatements != nil {
 		n, err := s.dueStatements(ctx, hh)
 		if err != nil {

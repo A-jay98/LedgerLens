@@ -113,3 +113,18 @@ it('history: unknown and incomplete months are gaps, not zeros', () => {
   // Jun, Jul unknown; Aug-Oct real (the Sep zero stays); Nov is still filling in.
   expect(pts).toEqual([null, null, 500, 0, 700, null])
 })
+
+it('quick questions follow the month and person Home shows', async () => {
+  const calls = mockApi({
+    'GET /api/months': MONTHS_FULL,
+    'GET /api/insights/home': HOME_FULL,
+    'GET /api/transactions': { transactions: [], count: 0, sumCents: 0 },
+  })
+  renderWithProviders(<Home />, { path: '/?who=p-1' })
+  await waitFor(() => {
+    const q = calls.find((c) => c.path === '/api/transactions')?.query
+    expect(q?.get('month')).toBe(HOME_FULL.month)
+    expect(q?.get('personId')).toBe('p-1')
+    expect(q?.get('review')).toBe('true')
+  })
+})

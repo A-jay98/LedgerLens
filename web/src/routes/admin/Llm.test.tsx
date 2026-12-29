@@ -145,3 +145,24 @@ it('lists recent requests and shows the exact request and response of one', asyn
   expect(screen.getByText(/BLUE DOOR COFFEE ROASTERS/)).toBeInTheDocument()
   expect(screen.getByText(/HTTP 400/)).toBeInTheDocument()
 })
+
+it('says plainly when suggestions are failing, and not when one worked since', async () => {
+  mount({
+    'GET /api/me': ME,
+    'GET /api/admin/llm': { ...STATUS, lastErrorAt: '2026-12-20T10:00:00Z' },
+  })
+  expect(await screen.findByText('Suggestions are failing')).toBeInTheDocument()
+})
+
+it('shows no failure banner after a request worked later', async () => {
+  mount({
+    'GET /api/me': ME,
+    'GET /api/admin/llm': {
+      ...STATUS,
+      lastErrorAt: '2026-12-20T10:00:00Z',
+      lastOkAt: '2026-12-20T11:00:00Z',
+    },
+  })
+  expect(await screen.findByText('on')).toBeInTheDocument()
+  expect(screen.queryByText('Suggestions are failing')).not.toBeInTheDocument()
+})

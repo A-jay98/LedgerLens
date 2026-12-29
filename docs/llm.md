@@ -19,6 +19,22 @@ The person-to-person filter is a best-effort deny-list on the merchant key and e
 
 Merchant names are untrusted text. The prompt says so, and the answer is treated as data too: JSON of the asked shape, ids only from the batch, category only from the offered list, confidence 0..1. Items that fail are dropped; a reply with no valid item counts as a failed call and the next provider is tried.
 
+## Filing without asking
+
+A suggestion is used without asking (`categorise.auto_accept`, on by default; an admin who set it off keeps that) only when all of these hold:
+
+- the model's confidence is at least `categorise.auto_accept_at` (90) and `categorise.confident_at` (80). A model's own confidence runs high, so this is a floor, not proof;
+- the charge is spending or a fee, and no larger than `categorise.auto_accept_max_cents` (30000; 0 = no limit). Big or unusual charges are always asked about;
+- no rule, statement category or person's choice applies (those come first).
+
+Everything else waits in Review as before. Changing any of these settings re-runs categorisation for every household, as does starting the server, so charges already waiting in Review benefit too.
+
+What was filed this way is Review → **Filed for you** (`GET /transactions?auto=true`: source `llm`, no Review reason, not yet touched by a person). **Keep** confirms it (and remembers the merchant); opening a charge and picking another category remembers the merchant by default and fixes its past charges. Either way the charge leaves the list.
+
+Home counts such spending as in focus (confident and one tap from undone) but states the amount on its own line so it is not mistaken for something a person confirmed; the monthly story's certainty check (90 %) uses the same figure. Home's quick questions follow Home's month and person.
+
+If requests fail, Admin → LLM shows a red banner (latest request failed and none has worked since) with the provider's error; rules keep categorising and new merchants wait in Review.
+
 ## Providers
 
 Plain `net/http` against OpenAI-compatible `chat/completions` with `response_format: json_schema` (strict). Tried in order, falling through on any failure. A 400 to the strict-schema request is retried once in plain JSON mode (the answer is validated as data either way) (429, 5xx, timeout, network, invalid output):

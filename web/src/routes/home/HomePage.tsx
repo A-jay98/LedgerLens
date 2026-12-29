@@ -94,7 +94,7 @@ export function Home() {
             </Banner>
           )}
           <InFocus home={h} />
-          <QuickQuestions home={h} />
+          <QuickQuestions home={h} who={who} />
           <PaceCard home={h} streak={h.underUsualStreak} />
           <Tiles home={h} months={list ?? []} />
           <CategoryMeters home={h} index={index} flowQuery={flowQuery} />

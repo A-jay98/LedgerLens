@@ -87,6 +87,7 @@ WHERE t.household_id = @household_id
   AND (sqlc.narg('merchant_id')::uuid IS NULL OR t.merchant_id = sqlc.narg('merchant_id')::uuid)
   AND (sqlc.narg('kind')::text IS NULL OR t.kind = sqlc.narg('kind')::text)
   AND (sqlc.narg('review')::boolean IS NULL OR (t.review IS NOT NULL) = sqlc.narg('review')::boolean)
+  AND (sqlc.narg('auto')::boolean IS NULL OR (t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL) = sqlc.narg('auto')::boolean)
   AND (sqlc.narg('category_ids')::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
             THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY(sqlc.narg('category_ids')::uuid[]))
@@ -122,6 +123,7 @@ WHERE t.household_id = @household_id
   AND (sqlc.narg('merchant_id')::uuid IS NULL OR t.merchant_id = sqlc.narg('merchant_id')::uuid)
   AND (sqlc.narg('kind')::text IS NULL OR t.kind = sqlc.narg('kind')::text)
   AND (sqlc.narg('review')::boolean IS NULL OR (t.review IS NOT NULL) = sqlc.narg('review')::boolean)
+  AND (sqlc.narg('auto')::boolean IS NULL OR (t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL) = sqlc.narg('auto')::boolean)
   AND (sqlc.narg('category_ids')::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
             THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY(sqlc.narg('category_ids')::uuid[]))

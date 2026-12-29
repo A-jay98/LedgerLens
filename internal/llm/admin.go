@@ -39,6 +39,8 @@ type Status struct {
 	Today, Month     Usage
 	PendingMerchants int
 	RecentErrors     []RecentError
+	// LastOKAt and LastErrorAt are the latest successful and failed requests in the last 30 days.
+	LastOKAt, LastErrorAt *time.Time
 }
 
 // Status reports providers, use and failures. Keys are never included.
@@ -70,6 +72,16 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return st, err
 	}
 	st.PendingMerchants = int(n)
+	out, err := q.LlmLastOutcome(ctx, s.now().AddDate(0, 0, -30))
+	if err != nil {
+		return st, err
+	}
+	if v, ok := out.LastOk.(time.Time); ok {
+		st.LastOKAt = &v
+	}
+	if v, ok := out.LastError.(time.Time); ok {
+		st.LastErrorAt = &v
+	}
 	errs, err := q.LlmRecentErrors(ctx)
 	if err != nil {
 		return st, err

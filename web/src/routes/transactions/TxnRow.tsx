@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Txn } from '../../api/hooks/transactions'
 import { Amount } from '../../components/Amount'
 import { CategoryPill } from '../../components/CategoryPill'
@@ -22,11 +23,14 @@ export function TxnRow({
   txn,
   onOpen,
   who,
+  trailing,
 }: {
   txn: Txn
   onOpen: (t: Txn) => void
   /** The person filter: the amount shown is then that person's share. */
   who?: string
+  /** Something beside the row, such as a button; it is not part of the row's own button. */
+  trailing?: ReactNode
 }) {
   const moves = txn.kind === 'transfer' || txn.kind === 'card_payment'
   // A suggestion that is not yet the category shows dashed.
@@ -40,11 +44,11 @@ export function TxnRow({
       ? txn.personShareCents
       : undefined
   return (
-    <li>
+    <li className={trailing ? 'flex items-center gap-2 pr-1 sm:pr-3' : undefined}>
       <button
         type="button"
         onClick={() => onOpen(txn)}
-        className="flex w-full items-center gap-3 px-1 py-3 text-left hover:bg-surface-2 sm:px-3"
+        className="flex min-w-0 flex-1 items-center gap-3 px-1 py-3 text-left hover:bg-surface-2 sm:px-3"
       >
         <PersonAvatar personId={txn.personId} shared={txn.shared} className="size-7" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -62,6 +66,9 @@ export function TxnRow({
               <CategoryPill categoryId={shown} suggested={pending} />
             )}
             {!moves && !split && KIND_NOTE[txn.kind] && <Chip>{KIND_NOTE[txn.kind]}</Chip>}
+            {txn.categorySource === 'llm' && !txn.review && !split && (
+              <Chip icon="spark">Filed for you</Chip>
+            )}
             {txn.review && (
               <Chip tone="warn" icon="alert">
                 {REASON_LABEL[txn.review]}
@@ -82,6 +89,7 @@ export function TxnRow({
           </span>
         )}
       </button>
+      {trailing}
     </li>
   )
 }

@@ -283,6 +283,7 @@ func TestRunNeverTouchesWhatTheUserDecided(t *testing.T) {
 func TestRunSuggestionsFollowTheSettings(t *testing.T) {
 	h := newHouse(t)
 	dining := h.cat(h.hh, "food.dining_out")
+	h.set("categorise.auto_accept", false)
 	hi := h.add(h.hh, h.card, line{desc: "BISTRO ONE", cents: -3000})
 	lo := h.add(h.hh, h.card, line{desc: "BISTRO TWO", cents: -3000})
 	h.exec(`UPDATE merchant SET suggested_category_id = $2, suggested_confidence = 0.9, suggested_at = now() WHERE household_id = $1 AND key = 'BISTRO ONE'`, h.hh, dining)
@@ -301,8 +302,21 @@ func TestRunSuggestionsFollowTheSettings(t *testing.T) {
 	}
 	h.set("categorise.auto_accept", true)
 	h.run()
-	if g := h.get(lo); *g.Category != dining || g.Review != nil {
+	if g := h.get(hi); *g.Category != dining || g.Review != nil {
 		t.Fatalf("auto accept: %+v", g)
+	}
+	if g := h.get(lo); *g.Category != dining || s(g.Review) != "new_merchant" {
+		t.Fatalf("auto accept needs auto_accept_at, not only confident_at: %+v", g)
+	}
+	h.set("categorise.auto_accept_at", 60)
+	h.run()
+	if g := h.get(lo); g.Review != nil {
+		t.Fatalf("auto_accept_at moves the line: %+v", g)
+	}
+	h.set("categorise.auto_accept_max_cents", 2000)
+	h.run()
+	if g := h.get(hi); s(g.Review) != "new_merchant" {
+		t.Fatalf("a large charge is still asked about: %+v", g)
 	}
 	h.set("categorise.ask_person", true)
 	j := h.add(h.hh, h.joint, line{desc: "BISTRO ONE", cents: -100})
