@@ -276,6 +276,7 @@ const main = async () => {
   await cam.page.getByRole('button', { name: /undo the split/ }).click();
   await cam.page.waitForURL(BASE + '/');
   ok((await api(p, '/transactions/' + grocery.id)).splits.length === 0, 'removing the receipt puts the charge back');
+  await cam.page.getByRole('button', { name: 'Add', exact: true }).click();
   await cam.page.getByLabel('Receipt photo or PDF').setInputFiles(photo);
   await cam.page.getByText('Is this its charge?').waitFor({ timeout: 60000 });
   ok(await cam.page.getByRole('region', { name: 'To check' }).count() === 0, 'the same receipt from Home: the item is remembered, and only the oddly named charge is asked about');

@@ -14,10 +14,13 @@ export function AddReceipt({
   txnId,
   className = `${btnPrimary} inline-flex shrink-0 items-center gap-1.5`,
   children = 'Add receipt',
+  onDone,
 }: {
   txnId?: string
   className?: string
   children?: ReactNode
+  /** Called once the photo is uploaded, just before going to the receipt. */
+  onDone?: () => void
 }) {
   const file = useRef<HTMLInputElement>(null)
   const upload = useUploadReceipt()
@@ -35,7 +38,15 @@ export function AddReceipt({
           const f = e.target.files?.[0]
           e.target.value = ''
           if (f)
-            upload.mutate({ file: f, txnId }, { onSuccess: (r) => navigate(`/receipts/${r.id}`) })
+            upload.mutate(
+              { file: f, txnId },
+              {
+                onSuccess: (r) => {
+                  onDone?.()
+                  navigate(`/receipts/${r.id}`)
+                },
+              },
+            )
         }}
       />
       <button
