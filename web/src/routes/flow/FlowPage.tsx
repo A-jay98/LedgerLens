@@ -46,7 +46,9 @@ export function FlowPage() {
       },
       { replace: true },
     )
-  const [display, setDisplay] = useState<'diagram' | 'list'>('list')
+  const [display, setDisplay] = useState<'diagram' | 'list'>(
+    mode === 'accounts' ? 'diagram' : 'list',
+  )
 
   const months = useMonths()
   const flow = useFlow(urlMonth, who)

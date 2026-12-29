@@ -81,7 +81,7 @@ function Headline({ months }: { months: TrendMonth[] }) {
   const pct = keptShare(done)
   if (pct === undefined) return null
   return (
-    <p className="m-0 font-serif text-2xl font-semibold" role="status">
+    <p className="m-0 font-serif text-2xl font-semibold">
       You usually keep about {pct}% of what comes in
       <span className="block font-sans text-sm font-normal text-ink-muted">
         {rangeLabel(done.map((m) => m.month))}. One-offs (hatched) are kept apart so a single big
@@ -121,6 +121,7 @@ function Card({
         <button
           type="button"
           className="h-8 rounded-md px-2 text-[13px] font-medium text-brand hover:bg-surface-2"
+          title={`${title}: show as ${view === 'chart' ? 'table' : 'chart'}`}
           onClick={() => setView(view === 'chart' ? 'table' : 'chart')}
         >
           {view === 'chart' ? 'Table' : 'Chart'}
