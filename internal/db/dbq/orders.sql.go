@@ -116,6 +116,20 @@ func (q *Queries) CountTxnSplitsBySource(ctx context.Context, txnID uuid.UUID) (
 	return items, nil
 }
 
+const declineEstimate = `-- name: DeclineEstimate :exec
+UPDATE txn SET estimate_declined = true WHERE id = $1 AND household_id = $2
+`
+
+type DeclineEstimateParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+func (q *Queries) DeclineEstimate(ctx context.Context, arg DeclineEstimateParams) error {
+	_, err := q.db.Exec(ctx, declineEstimate, arg.ID, arg.HouseholdID)
+	return err
+}
+
 const deleteCompetingSuggestions = `-- name: DeleteCompetingSuggestions :exec
 DELETE FROM order_match
 WHERE household_id = $1 AND status = 'suggested' AND id <> $2
@@ -140,6 +154,20 @@ func (q *Queries) DeleteCompetingSuggestions(ctx context.Context, arg DeleteComp
 		arg.OrderID,
 		arg.Shipment,
 	)
+	return err
+}
+
+const deleteEstimateSplits = `-- name: DeleteEstimateSplits :exec
+DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source = 'estimate'
+`
+
+type DeleteEstimateSplitsParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+func (q *Queries) DeleteEstimateSplits(ctx context.Context, arg DeleteEstimateSplitsParams) error {
+	_, err := q.db.Exec(ctx, deleteEstimateSplits, arg.ID, arg.HouseholdID)
 	return err
 }
 
@@ -176,7 +204,7 @@ func (q *Queries) DeleteOrderItemsFrom(ctx context.Context, arg DeleteOrderItems
 }
 
 const deleteOrderSplits = `-- name: DeleteOrderSplits :exec
-DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source = 'order'
+DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source IN ('order', 'estimate')
 `
 
 type DeleteOrderSplitsParams struct {
@@ -204,6 +232,109 @@ func (q *Queries) DeleteSuggestedMatches(ctx context.Context, arg DeleteSuggeste
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const estimateHistory = `-- name: EstimateHistory :many
+SELECT o.merchant, i.category_id::uuid AS category_id, sum(i.total_cents)::bigint AS total_cents
+FROM online_order o JOIN online_order_item i ON i.order_id = o.id
+WHERE o.household_id = $1 AND o.source = 'receipt' AND NOT o.refund
+  AND o.ordered_on >= $2::date AND i.category_id IS NOT NULL AND i.total_cents > 0
+GROUP BY o.merchant, i.category_id
+`
+
+type EstimateHistoryParams struct {
+	HouseholdID uuid.UUID
+	Since       pgtype.Date
+}
+
+type EstimateHistoryRow struct {
+	Merchant   string
+	CategoryID uuid.UUID
+	TotalCents int64
+}
+
+// What the household's accepted receipts say each shop's money went to: per shop name
+// and category, tax included. Items without a category say nothing and are left out.
+func (q *Queries) EstimateHistory(ctx context.Context, arg EstimateHistoryParams) ([]EstimateHistoryRow, error) {
+	rows, err := q.db.Query(ctx, estimateHistory, arg.HouseholdID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EstimateHistoryRow
+	for rows.Next() {
+		var i EstimateHistoryRow
+		if err := rows.Scan(&i.Merchant, &i.CategoryID, &i.TotalCents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const estimateReceiptCounts = `-- name: EstimateReceiptCounts :many
+SELECT o.merchant, count(*)::int AS receipts
+FROM online_order o
+WHERE o.household_id = $1 AND o.source = 'receipt' AND NOT o.refund AND o.ordered_on >= $2::date
+GROUP BY o.merchant
+`
+
+type EstimateReceiptCountsParams struct {
+	HouseholdID uuid.UUID
+	Since       pgtype.Date
+}
+
+type EstimateReceiptCountsRow struct {
+	Merchant string
+	Receipts int32
+}
+
+func (q *Queries) EstimateReceiptCounts(ctx context.Context, arg EstimateReceiptCountsParams) ([]EstimateReceiptCountsRow, error) {
+	rows, err := q.db.Query(ctx, estimateReceiptCounts, arg.HouseholdID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EstimateReceiptCountsRow
+	for rows.Next() {
+		var i EstimateReceiptCountsRow
+		if err := rows.Scan(&i.Merchant, &i.Receipts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertEstimateSplits = `-- name: InsertEstimateSplits :exec
+INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, label, source)
+SELECT unnest($1::uuid[]), $2, unnest($3::bigint[]), unnest($4::uuid[]),
+       NULL, unnest($5::text[]), 'estimate'
+`
+
+type InsertEstimateSplitsParams struct {
+	Ids         []uuid.UUID
+	TxnID       uuid.UUID
+	Amounts     []int64
+	CategoryIds []uuid.UUID
+	Labels      []string
+}
+
+func (q *Queries) InsertEstimateSplits(ctx context.Context, arg InsertEstimateSplitsParams) error {
+	_, err := q.db.Exec(ctx, insertEstimateSplits,
+		arg.Ids,
+		arg.TxnID,
+		arg.Amounts,
+		arg.CategoryIds,
+		arg.Labels,
+	)
+	return err
 }
 
 const insertOrderSplits = `-- name: InsertOrderSplits :exec
@@ -261,6 +392,95 @@ func (q *Queries) InsertSuggestedMatch(ctx context.Context, arg InsertSuggestedM
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listEstimateCandidates = `-- name: ListEstimateCandidates :many
+SELECT t.id, t.amount_cents, replace(lower(m.key), ' ', '')::text AS shop,
+       EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'estimate') AS estimated
+FROM txn t JOIN merchant m ON m.id = t.merchant_id
+WHERE t.household_id = $1
+  AND ((t.amount_cents < 0 AND t.kind = 'spend') OR (t.amount_cents > 0 AND t.kind = 'refund'))
+  AND NOT t.estimate_declined AND t.category_source IS DISTINCT FROM 'user'
+  AND abs(t.amount_cents) >= $2::bigint
+  AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source <> 'estimate')
+  AND NOT EXISTS (SELECT 1 FROM order_match x WHERE x.txn_id = t.id AND x.status IN ('suggested', 'confirmed'))
+  AND EXISTS (SELECT 1 FROM unnest($3::text[]) s WHERE s <> '' AND position(s in replace(lower(m.key), ' ', '')) > 0)
+  AND t.id > $4
+ORDER BY t.id
+LIMIT $5
+`
+
+type ListEstimateCandidatesParams struct {
+	HouseholdID uuid.UUID
+	MinCents    int64
+	Shops       []string
+	After       uuid.UUID
+	PageSize    int32
+}
+
+type ListEstimateCandidatesRow struct {
+	ID          uuid.UUID
+	AmountCents int64
+	Shop        string
+	Estimated   bool
+}
+
+// Charges at the given shops that nothing explains yet: no part a person or a receipt
+// made, no category a person chose, no live match, not declined.
+func (q *Queries) ListEstimateCandidates(ctx context.Context, arg ListEstimateCandidatesParams) ([]ListEstimateCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listEstimateCandidates,
+		arg.HouseholdID,
+		arg.MinCents,
+		arg.Shops,
+		arg.After,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEstimateCandidatesRow
+	for rows.Next() {
+		var i ListEstimateCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AmountCents,
+			&i.Shop,
+			&i.Estimated,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEstimatedTxns = `-- name: ListEstimatedTxns :many
+SELECT DISTINCT s.txn_id FROM txn_split s JOIN txn t ON t.id = s.txn_id
+WHERE t.household_id = $1 AND s.source = 'estimate'
+`
+
+func (q *Queries) ListEstimatedTxns(ctx context.Context, householdID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listEstimatedTxns, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var txn_id uuid.UUID
+		if err := rows.Scan(&txn_id); err != nil {
+			return nil, err
+		}
+		items = append(items, txn_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listHouseholdOrderMatches = `-- name: ListHouseholdOrderMatches :many
@@ -836,6 +1056,32 @@ func (q *Queries) LockOrder(ctx context.Context, arg LockOrderParams) (LockOrder
 		&i.TotalCents,
 		&i.Refund,
 	)
+	return i, err
+}
+
+const lockTxnForEstimate = `-- name: LockTxnForEstimate :one
+SELECT t.id, t.amount_cents,
+       COALESCE(t.estimate_declined OR t.category_source IS NOT DISTINCT FROM 'user'
+        OR EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source <> 'estimate'), false)::boolean AS blocked
+FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE
+`
+
+type LockTxnForEstimateParams struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+type LockTxnForEstimateRow struct {
+	ID          uuid.UUID
+	AmountCents int64
+	Blocked     bool
+}
+
+// Re-reads, under the row lock, what makes a charge eligible.
+func (q *Queries) LockTxnForEstimate(ctx context.Context, arg LockTxnForEstimateParams) (LockTxnForEstimateRow, error) {
+	row := q.db.QueryRow(ctx, lockTxnForEstimate, arg.ID, arg.HouseholdID)
+	var i LockTxnForEstimateRow
+	err := row.Scan(&i.ID, &i.AmountCents, &i.Blocked)
 	return i, err
 }
 

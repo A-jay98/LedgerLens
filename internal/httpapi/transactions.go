@@ -180,3 +180,11 @@ func (s *Server) AcceptSuggestions(ctx context.Context, r AcceptSuggestionsReque
 	}
 	return AcceptSuggestions200JSONResponse{Accepted: n}, nil
 }
+
+// DeclineTxnEstimate takes the estimate off a charge for good.
+func (s *Server) DeclineTxnEstimate(ctx context.Context, r DeclineTxnEstimateRequestObject) (DeclineTxnEstimateResponseObject, error) {
+	if err := s.orders.DeclineEstimate(ctx, r.Id); err != nil {
+		return nil, err
+	}
+	return DeclineTxnEstimate204Response{}, nil
+}

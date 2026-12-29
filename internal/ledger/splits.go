@@ -77,6 +77,10 @@ func (s *Service) SetSplits(ctx context.Context, id uuid.UUID, parts []SplitInpu
 		if err := q.DeleteTxnSplits(ctx, dbq.DeleteTxnSplitsParams{ID: id, HouseholdID: sc.household}); err != nil {
 			return err
 		}
+		// The person has decided this charge: an estimate never comes back to it.
+		if err := q.DeclineEstimate(ctx, dbq.DeclineEstimateParams{ID: id, HouseholdID: sc.household}); err != nil {
+			return err
+		}
 		if len(parts) > 0 {
 			in := dbq.InsertTxnSplitsParams{TxnID: id}
 			for _, p := range parts {

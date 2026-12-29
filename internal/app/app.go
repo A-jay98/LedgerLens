@@ -167,11 +167,12 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	})
 	importRunner.Bind(svc.Imports)
 	receiptRunner.Bind(svc.Orders)
-	// Order matters: categorise, then links, then orders, then recurring.
+	// Order matters: categorise, then links, then orders, then estimates, then recurring.
 	if err := runner.Register(
 		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},
 		pipeline.Step{Name: "links", Run: svc.Links.Run},
 		pipeline.Step{Name: "orders", Run: svc.Orders.Run},
+		pipeline.Step{Name: "estimates", Run: svc.Orders.RunEstimates},
 		pipeline.Step{Name: "recurring", Run: svc.Recurring.Run},
 		pipeline.Step{Name: "llm", Run: svc.LLM.Enqueue},
 	); err != nil {

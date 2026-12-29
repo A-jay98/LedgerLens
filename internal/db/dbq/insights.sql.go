@@ -105,6 +105,37 @@ func (q *Queries) InsightsDailyOutByRoot(ctx context.Context, arg InsightsDailyO
 	return items, nil
 }
 
+const insightsEstimatedOut = `-- name: InsightsEstimatedOut :one
+SELECT COALESCE(sum(-p.amount_cents), 0)::bigint AS spent_cents,
+       COALESCE(sum(-p.amount_cents) FILTER (WHERE s.source = 'estimate'), 0)::bigint AS estimated_cents,
+       count(DISTINCT p.txn_id) FILTER (WHERE s.source = 'estimate')::int AS charges
+FROM txn_part p
+LEFT JOIN txn_split s ON s.id = p.split_id
+WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = $2::date
+  AND ($3::uuid IS NULL OR p.person_id = $3::uuid)
+`
+
+type InsightsEstimatedOutParams struct {
+	HouseholdID uuid.UUID
+	Month       pgtype.Date
+	PersonID    *uuid.UUID
+}
+
+type InsightsEstimatedOutRow struct {
+	SpentCents     int64
+	EstimatedCents int64
+	Charges        int32
+}
+
+// A month's net spending, and how much of it is an estimate (parts made from past
+// receipts, not from this charge's own).
+func (q *Queries) InsightsEstimatedOut(ctx context.Context, arg InsightsEstimatedOutParams) (InsightsEstimatedOutRow, error) {
+	row := q.db.QueryRow(ctx, insightsEstimatedOut, arg.HouseholdID, arg.Month, arg.PersonID)
+	var i InsightsEstimatedOutRow
+	err := row.Scan(&i.SpentCents, &i.EstimatedCents, &i.Charges)
+	return i, err
+}
+
 const insightsFlowAccounts = `-- name: InsightsFlowAccounts :many
 WITH RECURSIVE root (id, root_id) AS (
     SELECT c.id, c.id FROM category c WHERE c.household_id = $1 AND c.parent_id IS NULL

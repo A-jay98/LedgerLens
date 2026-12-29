@@ -60,6 +60,16 @@ export function useSplitTransaction() {
   })
 }
 
+/** Takes the estimate (parts guessed from past receipts) off a charge for good. */
+export function useDeclineEstimate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      mustOk(await api.DELETE('/transactions/{id}/estimate', { params: { path: { id } } })),
+    onSuccess: () => invalidate(qc, ...LEDGER),
+  })
+}
+
 /** Accepts the suggested categories for these transactions in one go. */
 export function useAcceptSuggestions() {
   const qc = useQueryClient()

@@ -1256,6 +1256,22 @@ paths:
               schema: { $ref: "#/components/schemas/Txn" }
         default:
           $ref: "#/components/responses/Problem"
+  /transactions/{id}/estimate:
+    delete:
+      operationId: declineTxnEstimate
+      tags: [transactions]
+      x-roles: [user]
+      summary: "Remove the estimate from a charge"
+      description: |
+        Takes away the parts estimated from past receipts and keeps the charge from being estimated again.
+        Parts a person or a receipt made are left alone. A charge without an estimate is also marked, so it stays as it is.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Done."
+        default:
+          $ref: "#/components/responses/Problem"
   /review/accept:
     post:
       operationId: acceptSuggestions
@@ -1609,6 +1625,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/HomeSummary" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /insights/estimates:
+    get:
+      operationId: getEstimates
+      tags: [insights]
+      x-roles: [user]
+      summary: "How much of a month's spending is an estimate"
+      description: |
+        Estimated spending is the parts made from past receipts at a shop (source `estimate`), for charges
+        that have no receipt of their own. Anything that treats a month's figures as facts, such as badges,
+        should look at `share` first.
+      parameters:
+        - { name: month, in: query, description: "Default: the latest month worth showing (see Months).", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+        - { name: personId, in: query, description: "Only this person: what is theirs plus their equal share of shared spending. Default: everyone.", schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstimateSummary" }
         default:
           $ref: "#/components/responses/Problem"
   /insights/flow:
@@ -2593,6 +2630,15 @@ components:
         items: { type: integer }
         skippedRows: { type: integer, description: "Lines left out: cancelled, another currency, no readable date or amount." }
         suggested: { type: integer, description: "Matches proposed after the import." }
+    EstimateSummary:
+      type: object
+      required: [month, spentCents, estimatedCents, charges, share]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        spentCents: { type: integer, format: int64, description: "Net spending of the month (refunds taken off), the same figure as Flow's." }
+        estimatedCents: { type: integer, format: int64, description: "The part of spentCents that is an estimate." }
+        charges: { type: integer, description: "Charges with an estimate in them." }
+        share: { type: number, format: double, minimum: 0, maximum: 1, description: "estimatedCents / spentCents; 0 when nothing was spent." }
     Split:
       type: object
       required: [id, amountCents, label, shared, source]
@@ -2603,7 +2649,7 @@ components:
         personId: { type: string, format: uuid }
         shared: { type: boolean }
         label: { type: string }
-        source: { type: string, enum: [user, order] }
+        source: { type: string, enum: [user, order, estimate], description: "estimate: made from the household's past receipts at this shop, not from this charge's own. Never exact." }
     SplitWrite:
       type: object
       additionalProperties: false
