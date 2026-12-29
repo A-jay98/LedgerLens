@@ -44,7 +44,7 @@ function Play({ st }: { st: Story }) {
   const next = () => setStep(STEPS[Math.min(STEPS.indexOf(step) + 1, STEPS.length - 1)] as Step)
   return (
     <section
-      className={`${hero ? 'rounded-2xl border border-brand bg-brand text-on-brand' : card} grid gap-5 p-6 md:p-8`}
+      className={`${hero ? 'rounded-2xl border border-brand bg-brand text-on-brand [&_*:focus-visible]:outline-on-brand' : card} grid gap-5 p-6 md:p-8`}
       aria-label={`Your ${name}`}
     >
       <ol

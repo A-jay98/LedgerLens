@@ -1,4 +1,4 @@
-// M1 gate: drives the real server in a real browser. Started by run.sh.
+// The monthly story, played in a real browser against the real server: one person, two people, a missing statement. Run with E2E_SCRIPT=story.mjs bash e2e/run.sh (needs psql).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
