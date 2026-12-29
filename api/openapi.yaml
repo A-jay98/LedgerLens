@@ -1156,6 +1156,7 @@ paths:
         - { name: merchantId, in: query, schema: { type: string, format: uuid } }
         - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
         - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
+        - { name: auto, in: query, description: "Only categories the app filed by itself that nobody has confirmed or corrected yet.", schema: { type: boolean } }
         - { name: uncategorised, in: query, schema: { type: boolean } }
         - { name: cursor, in: query, schema: { type: string, maxLength: 200 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
@@ -1184,6 +1185,7 @@ paths:
         - { name: merchantId, in: query, schema: { type: string, format: uuid } }
         - { name: kind, in: query, schema: { $ref: "#/components/schemas/TxnKind" } }
         - { name: review, in: query, description: "Only those waiting in Review.", schema: { type: boolean } }
+        - { name: auto, in: query, description: "Only categories the app filed by itself that nobody has confirmed or corrected yet.", schema: { type: boolean } }
         - { name: uncategorised, in: query, schema: { type: boolean } }
       responses:
         "200":
@@ -2801,16 +2803,19 @@ components:
         wins: { type: array, items: { $ref: "#/components/schemas/Win" } }
         underUsualStreak: { type: integer, description: "Consecutive complete months spent under usual." }
         inFocus: { $ref: "#/components/schemas/InFocus" }
-        needsYou: { type: object, required: [review, heldImports, dueStatements, missedBills], properties: { review: { type: integer }, heldImports: { type: integer }, dueStatements: { type: integer }, missedBills: { type: integer } } }
+        needsYou: { type: object, required: [review, autoFiled, heldImports, dueStatements, missedBills], properties: { review: { type: integer }, autoFiled: { type: integer, description: "Charges the app categorised by itself that nobody has confirmed yet." }, heldImports: { type: integer }, dueStatements: { type: integer }, missedBills: { type: integer } } }
     InFocus:
       type: object
-      required: [spentCents, uncertainCents]
+      required: [spentCents, uncertainCents, autoCents]
       description: |
         How much of the month's spending is certain. `uncertainCents` is the part still waiting on
-        a person (waiting in Review, or an estimate); the rest is in focus.
+        a person (waiting in Review, or an estimate); the rest is in focus. `autoCents` is part of
+        the in-focus share that the app categorised by itself (confident, undoable, not yet
+        confirmed). It counts as in focus: it is neither a guess nor confirmed by a person.
       properties:
         spentCents: { type: integer, format: int64, description: "The month's spending, positive." }
         uncertainCents: { type: integer, format: int64 }
+        autoCents: { type: integer, format: int64 }
     UpcomingCharge:
       type: object
       required: [seriesId, name, on, cents]
@@ -2987,6 +2992,8 @@ components:
         today: { $ref: "#/components/schemas/LlmUsage" }
         month: { $ref: "#/components/schemas/LlmUsage" }
         pendingMerchants: { type: integer }
+        lastOkAt: { type: string, format: date-time, description: "Latest request that worked, within 30 days." }
+        lastErrorAt: { type: string, format: date-time, description: "Latest request that failed, within 30 days." }
         recentErrors: { type: array, items: { type: object, required: [time, provider, error], properties: { time: { type: string, format: date-time }, provider: { type: string }, error: { type: string } } } }
     LlmUsage:
       type: object

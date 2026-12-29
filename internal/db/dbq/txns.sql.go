@@ -127,13 +127,14 @@ WHERE t.household_id = $3
   AND ($8::uuid IS NULL OR t.merchant_id = $8::uuid)
   AND ($2::text IS NULL OR t.kind = $2::text)
   AND ($9::boolean IS NULL OR (t.review IS NOT NULL) = $9::boolean)
-  AND ($10::uuid[] IS NULL OR
+  AND ($10::boolean IS NULL OR (t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL) = $10::boolean)
+  AND ($11::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($10::uuid[]))
-            ELSE t.category_id = ANY($10::uuid[]) END)
+            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($11::uuid[]))
+            ELSE t.category_id = ANY($11::uuid[]) END)
   AND ($1::uuid IS NULL OR
        EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid))
-  AND (NOT $11::boolean OR $11::boolean IS NULL OR
+  AND (NOT $12::boolean OR $12::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
              THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id IS NULL)
@@ -150,6 +151,7 @@ type CountTxnsParams struct {
 	AccountID     *uuid.UUID
 	MerchantID    *uuid.UUID
 	Review        *bool
+	Auto          *bool
 	CategoryIds   []uuid.UUID
 	Uncategorised *bool
 }
@@ -174,6 +176,7 @@ func (q *Queries) CountTxns(ctx context.Context, arg CountTxnsParams) (CountTxns
 		arg.AccountID,
 		arg.MerchantID,
 		arg.Review,
+		arg.Auto,
 		arg.CategoryIds,
 		arg.Uncategorised,
 	)
@@ -558,20 +561,21 @@ WHERE t.household_id = $2
   AND ($8::uuid IS NULL OR t.merchant_id = $8::uuid)
   AND ($9::text IS NULL OR t.kind = $9::text)
   AND ($10::boolean IS NULL OR (t.review IS NOT NULL) = $10::boolean)
-  AND ($11::uuid[] IS NULL OR
+  AND ($11::boolean IS NULL OR (t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL) = $11::boolean)
+  AND ($12::uuid[] IS NULL OR
        CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
-            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($11::uuid[]))
-            ELSE t.category_id = ANY($11::uuid[]) END)
+            THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id = ANY($12::uuid[]))
+            ELSE t.category_id = ANY($12::uuid[]) END)
   AND ($1::uuid IS NULL OR
        EXISTS (SELECT 1 FROM txn_part p WHERE p.txn_id = t.id AND p.person_id = $1::uuid))
-  AND (NOT $12::boolean OR $12::boolean IS NULL OR
+  AND (NOT $13::boolean OR $13::boolean IS NULL OR
        (t.kind NOT IN ('transfer', 'card_payment') AND
         CASE WHEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
              THEN EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.category_id IS NULL)
              ELSE t.category_id IS NULL END))
-  AND ($13::date IS NULL OR (t.posted_on, t.id) < ($13::date, $14::uuid))
+  AND ($14::date IS NULL OR (t.posted_on, t.id) < ($14::date, $15::uuid))
 ORDER BY t.posted_on DESC, t.id DESC
-LIMIT $15
+LIMIT $16
 `
 
 type ListTxnsParams struct {
@@ -585,6 +589,7 @@ type ListTxnsParams struct {
 	MerchantID    *uuid.UUID
 	Kind          *string
 	Review        *bool
+	Auto          *bool
 	CategoryIds   []uuid.UUID
 	Uncategorised *bool
 	CursorDate    pgtype.Date
@@ -630,6 +635,7 @@ func (q *Queries) ListTxns(ctx context.Context, arg ListTxnsParams) ([]ListTxnsR
 		arg.MerchantID,
 		arg.Kind,
 		arg.Review,
+		arg.Auto,
 		arg.CategoryIds,
 		arg.Uncategorised,
 		arg.CursorDate,

@@ -22,6 +22,7 @@ import (
 	"github.com/a-jay98/ledgerlens/internal/categorise"
 	"github.com/a-jay98/ledgerlens/internal/config"
 	"github.com/a-jay98/ledgerlens/internal/db"
+	"github.com/a-jay98/ledgerlens/internal/db/dbq"
 	"github.com/a-jay98/ledgerlens/internal/httpapi"
 	"github.com/a-jay98/ledgerlens/internal/identity"
 	"github.com/a-jay98/ledgerlens/internal/identity/oidc"
@@ -241,6 +242,23 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		if err := jobClient.Start(context.WithoutCancel(gctx)); err != nil {
 			return fmt.Errorf("start jobs: %w", err)
 		}
+		// Changed rules for filing suggestions apply to what already waits in Review.
+		recategorise := func() {
+			hhs, err := dbq.New(pool).ListAllHouseholdIDs(gctx)
+			if err != nil {
+				slog.WarnContext(gctx, "recategorise: list households", "err", err)
+				return
+			}
+			for _, h := range hhs {
+				if err := pipeline.Enqueue(gctx, jobClient, h); err != nil {
+					slog.WarnContext(gctx, "recategorise: enqueue", "household", h, "err", err)
+				}
+			}
+		}
+		for _, key := range []string{categorise.AutoAccept.Key(), categorise.AutoAcceptAt.Key(), categorise.AutoAcceptMaxCents.Key(), categorise.ConfidentAt.Key()} {
+			store.OnChange(key, func() { go recategorise() })
+		}
+		go recategorise()
 		<-gctx.Done()
 		<-httpStopped
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(gctx), shutdownTimeout)

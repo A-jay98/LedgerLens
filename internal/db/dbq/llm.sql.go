@@ -96,6 +96,24 @@ func (q *Queries) LlmInsertCall(ctx context.Context, arg LlmInsertCallParams) er
 	return err
 }
 
+const llmLastOutcome = `-- name: LlmLastOutcome :one
+SELECT max(time) FILTER (WHERE error = '') AS last_ok, max(time) FILTER (WHERE error <> '') AS last_error
+FROM llm_call WHERE time >= $1
+`
+
+type LlmLastOutcomeRow struct {
+	LastOk    interface{}
+	LastError interface{}
+}
+
+// When a real request last worked and last failed, so Admin can say suggestions are failing.
+func (q *Queries) LlmLastOutcome(ctx context.Context, argTime time.Time) (LlmLastOutcomeRow, error) {
+	row := q.db.QueryRow(ctx, llmLastOutcome, argTime)
+	var i LlmLastOutcomeRow
+	err := row.Scan(&i.LastOk, &i.LastError)
+	return i, err
+}
+
 const llmPendingMerchants = `-- name: LlmPendingMerchants :many
 SELECT m.id, m.display_name
 FROM merchant AS m

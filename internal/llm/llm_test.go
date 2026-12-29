@@ -414,6 +414,9 @@ func TestFallsBackThroughProviders(t *testing.T) {
 	if len(st.RecentErrors) != 2 || st.Today.Calls != 3 || st.Today.Failed != 2 || st.Today.Merchants != 1 || st.PendingMerchants != 0 {
 		t.Fatalf("status = %+v", st)
 	}
+	if st.LastOKAt == nil || st.LastErrorAt == nil || !st.LastErrorAt.Before(*st.LastOKAt) && !st.LastErrorAt.Equal(*st.LastOKAt) {
+		t.Fatalf("last outcomes: ok %v error %v", st.LastOKAt, st.LastErrorAt)
+	}
 }
 
 func TestInvalidOutputFallsBackAndNothingIsStored(t *testing.T) {

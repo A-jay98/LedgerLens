@@ -60,6 +60,11 @@ FROM llm_call WHERE time >= $1;
 -- name: LlmRecentErrors :many
 SELECT time, provider, error FROM llm_call WHERE error <> '' ORDER BY time DESC, id DESC LIMIT 10;
 
+-- name: LlmLastOutcome :one
+-- When a real request last worked and last failed, so Admin can say suggestions are failing.
+SELECT max(time) FILTER (WHERE error = '') AS last_ok, max(time) FILTER (WHERE error <> '') AS last_error
+FROM llm_call WHERE time >= $1;
+
 -- name: DeleteLlmCallsBefore :execrows
 DELETE FROM llm_call
 WHERE id IN (

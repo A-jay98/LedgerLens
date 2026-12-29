@@ -276,6 +276,6 @@ export const HOME: S['HomeSummary'] = {
   upcoming: [{ seriesId: id(70), name: 'Example Streaming', on: '2026-12-02', cents: -2_099 }],
   wins: [{ categoryId: ids.food, savedCents: 18_200, reason: 'under_usual' }],
   underUsualStreak: 2,
-  needsYou: { review: 2, heldImports: 0, dueStatements: 1, missedBills: 0 },
-  inFocus: { spentCents: 0, uncertainCents: 0 },
+  needsYou: { review: 2, autoFiled: 0, heldImports: 0, dueStatements: 1, missedBills: 0 },
+  inFocus: { spentCents: 0, uncertainCents: 0, autoCents: 0 },
 }

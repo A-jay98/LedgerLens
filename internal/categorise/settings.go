@@ -17,7 +17,19 @@ var (
 	})
 	AutoAccept = settings.Define(settings.Def[bool]{
 		Key:         "categorise.auto_accept",
-		Default:     false,
-		Description: "Skip Review for confident LLM suggestions: they are applied without asking.",
+		Default:     true,
+		Description: "File confident LLM suggestions without asking. They show under Review → Filed for you, where one tap keeps or corrects them.",
+	})
+	AutoAcceptAt = settings.Define(settings.Def[int]{
+		Key:         "categorise.auto_accept_at",
+		Default:     90,
+		Validate:    settings.Between(1, 100),
+		Description: "Percent. A suggestion needs at least this (and the confident level above) to be filed without asking. A model's own confidence runs high, so keep it strict.",
+	})
+	AutoAcceptMaxCents = settings.Define(settings.Def[int]{
+		Key:         "categorise.auto_accept_max_cents",
+		Default:     30000,
+		Validate:    settings.Between(0, 100_000_000),
+		Description: "Cents. A charge above this is always asked about, even when the suggestion is confident. 0 means no limit.",
 	})
 )

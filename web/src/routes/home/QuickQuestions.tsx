@@ -23,9 +23,9 @@ const ALTERNATIVES = 3
 export const askable = (t: Txn) =>
   (t.review === 'new_merchant' || t.review === 'unsure') && -t.amountCents >= MIN_ASK_CENTS
 
-/** One question at a time, answered with one tap. */
-export function QuickQuestions({ home }: { home: HomeSummary }) {
-  const list = useTransactions({ review: true, limit: 50 })
+/** Follows the month and person Home shows. */
+export function QuickQuestions({ home, who }: { home: HomeSummary; who?: string }) {
+  const list = useTransactions({ review: true, month: home.month, personId: who, limit: 50 })
   const { index } = useCategoryIndex()
   const accept = useAcceptSuggestions()
   const update = useUpdateTransaction()

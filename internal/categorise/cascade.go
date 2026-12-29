@@ -91,6 +91,11 @@ type Options struct {
 	ConfidentAt float32 // 0..1
 	AskPerson   bool
 	AutoAccept  bool
+	// AutoAt and AutoMaxCents further limit AutoAccept: a model's own
+	// confidence is unreliable, so a suggestion is filed unasked only when it
+	// clears AutoAt (0..1) and the charge is small enough (0 = no limit).
+	AutoAt       float32
+	AutoMaxCents int64
 }
 
 // Cascade decides rows against one household's rules, categories and holders.
@@ -216,7 +221,7 @@ func (c *Cascade) Decide(r Row) Decision {
 
 func (c *Cascade) review(r Row, d Decision, holders int) string {
 	if d.Category != nil {
-		if d.CategorySource == srcLLM && !c.opt.AutoAccept {
+		if d.CategorySource == srcLLM && !c.autoFiles(r, d) {
 			return reviewNewMerchant // only suggested: wait for a yes
 		}
 	} else {
@@ -240,6 +245,23 @@ func (c *Cascade) review(r Row, d Decision, holders int) string {
 		return reviewPerson
 	}
 	return ""
+}
+
+// autoFiles reports whether an LLM suggestion may be used without asking:
+// auto-accept is on, the model is sure enough, and the charge is an ordinary
+// spend that is not unusually large.
+func (c *Cascade) autoFiles(r Row, d Decision) bool {
+	o := c.opt
+	if !o.AutoAccept || r.SuggestedConfidence < max(o.AutoAt, o.ConfidentAt) {
+		return false
+	}
+	if d.Kind != "spend" && d.Kind != "fee" {
+		return false
+	}
+	if o.AutoMaxCents > 0 && (r.AmountCents > o.AutoMaxCents || -r.AmountCents > o.AutoMaxCents) {
+		return false
+	}
+	return true
 }
 
 // defaultKind is what a line is when nothing else says: out is spending; in

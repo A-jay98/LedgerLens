@@ -108,9 +108,11 @@ func (s *Service) load(ctx context.Context, q *dbq.Queries, household uuid.UUID)
 		sharedDefault[a.ID] = a.DefaultShared
 	}
 	cas, err := NewCascade(rules, cats, holders, sharedDefault, Options{
-		ConfidentAt: float32(ConfidentAt.Get(s.settings)) / 100,
-		AskPerson:   AskPerson.Get(s.settings),
-		AutoAccept:  AutoAccept.Get(s.settings),
+		ConfidentAt:  float32(ConfidentAt.Get(s.settings)) / 100,
+		AskPerson:    AskPerson.Get(s.settings),
+		AutoAccept:   AutoAccept.Get(s.settings),
+		AutoAt:       float32(AutoAcceptAt.Get(s.settings)) / 100,
+		AutoMaxCents: int64(AutoAcceptMaxCents.Get(s.settings)),
 	})
 	return cas, kinds, err
 }

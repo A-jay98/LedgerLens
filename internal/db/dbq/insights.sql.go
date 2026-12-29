@@ -51,6 +51,29 @@ func (q *Queries) InsightsAccountCoverage(ctx context.Context, householdID uuid.
 	return items, nil
 }
 
+const insightsAutoFiledOut = `-- name: InsightsAutoFiledOut :one
+SELECT COALESCE(-sum(p.amount_cents), 0)::bigint AS cents
+FROM txn_part p
+JOIN txn t ON t.id = p.txn_id
+WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = $2::date
+  AND t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL
+  AND ($3::uuid IS NULL OR p.person_id = $3::uuid)
+`
+
+type InsightsAutoFiledOutParams struct {
+	HouseholdID uuid.UUID
+	Month       pgtype.Date
+	PersonID    *uuid.UUID
+}
+
+// Spending in a month that the app categorised by itself and nobody has confirmed. Positive cents.
+func (q *Queries) InsightsAutoFiledOut(ctx context.Context, arg InsightsAutoFiledOutParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insightsAutoFiledOut, arg.HouseholdID, arg.Month, arg.PersonID)
+	var cents int64
+	err := row.Scan(&cents)
+	return cents, err
+}
+
 const insightsDailyOutByRoot = `-- name: InsightsDailyOutByRoot :many
 WITH RECURSIVE root (id, root_id) AS (
     SELECT c.id, c.id FROM category c WHERE c.household_id = $1 AND c.parent_id IS NULL
@@ -442,18 +465,20 @@ func (q *Queries) InsightsMonthsWithData(ctx context.Context, householdID uuid.U
 const insightsNeedsYou = `-- name: InsightsNeedsYou :one
 SELECT
     (SELECT count(*) FROM txn t WHERE t.household_id = $1 AND t.review IS NOT NULL)::int AS review,
+    (SELECT count(*) FROM txn t WHERE t.household_id = $1 AND t.category_source = 'llm' AND t.review IS NULL AND t.reviewed_at IS NULL)::int AS auto_filed,
     (SELECT count(*) FROM import i WHERE i.household_id = $1 AND i.status IN ('needs_input', 'unbalanced'))::int AS held_imports
 `
 
 type InsightsNeedsYouRow struct {
 	Review      int32
+	AutoFiled   int32
 	HeldImports int32
 }
 
 func (q *Queries) InsightsNeedsYou(ctx context.Context, householdID uuid.UUID) (InsightsNeedsYouRow, error) {
 	row := q.db.QueryRow(ctx, insightsNeedsYou, householdID)
 	var i InsightsNeedsYouRow
-	err := row.Scan(&i.Review, &i.HeldImports)
+	err := row.Scan(&i.Review, &i.AutoFiled, &i.HeldImports)
 	return i, err
 }
 

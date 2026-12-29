@@ -44,6 +44,7 @@ type TxnFilter struct {
 	MerchantID    *uuid.UUID
 	Kind          string
 	Review        *bool
+	Auto          *bool // true: only categories filed automatically and not yet confirmed
 	Uncategorised *bool
 }
 
@@ -238,13 +239,14 @@ type filter struct {
 	merchant      *uuid.UUID
 	kind          *string
 	review        *bool
+	auto          *bool
 	categories    []uuid.UUID
 	person        *uuid.UUID
 	uncategorised *bool
 }
 
 func (s *Service) resolveFilter(ctx context.Context, q *dbq.Queries, household uuid.UUID, f TxnFilter) (filter, error) {
-	out := filter{account: f.AccountID, merchant: f.MerchantID, person: f.PersonID, review: f.Review, uncategorised: f.Uncategorised}
+	out := filter{account: f.AccountID, merchant: f.MerchantID, person: f.PersonID, review: f.Review, auto: f.Auto, uncategorised: f.Uncategorised}
 	from, to := f.From, f.To
 	if f.Month != "" {
 		m, err := time.Parse("2006-01", f.Month)
@@ -311,7 +313,7 @@ type cursor struct {
 func (f filter) list(household uuid.UUID, cur cursor, size int32) dbq.ListTxnsParams {
 	p := dbq.ListTxnsParams{
 		HouseholdID: household, FromDate: f.from, ToDate: f.to, Q: f.q, AccountID: f.account,
-		MerchantID: f.merchant, Kind: f.kind, Review: f.review, CategoryIds: f.categories,
+		MerchantID: f.merchant, Kind: f.kind, Review: f.review, Auto: f.auto, CategoryIds: f.categories,
 		PersonID: f.person, Uncategorised: f.uncategorised, PageSize: size,
 		CursorDate: cur.date, CursorID: cur.id,
 	}
@@ -321,7 +323,7 @@ func (f filter) list(household uuid.UUID, cur cursor, size int32) dbq.ListTxnsPa
 func (f filter) count(household uuid.UUID) dbq.CountTxnsParams {
 	return dbq.CountTxnsParams{
 		HouseholdID: household, FromDate: f.from, ToDate: f.to, Q: f.q, AccountID: f.account,
-		MerchantID: f.merchant, Kind: f.kind, Review: f.review, CategoryIds: f.categories,
+		MerchantID: f.merchant, Kind: f.kind, Review: f.review, Auto: f.auto, CategoryIds: f.categories,
 		PersonID: f.person, Uncategorised: f.uncategorised,
 	}
 }
