@@ -60,7 +60,28 @@ it('mounts no page, so fires no data request, until we know who is signed in', a
 it('renders the nav and Home', async () => {
   mount('/', ME)
   expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-  expect(screen.getAllByRole('link', { name: 'Flow' }).length).toBeGreaterThan(0)
+  for (const name of ['Home', 'Spending', 'Plan'])
+    expect(screen.getAllByRole('link', { name }).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('button', { name: /Add/ }).length).toBeGreaterThan(0)
+})
+
+it('keeps old URLs and shows them under their section tabs', async () => {
+  mount('/bills', ME)
+  expect(await screen.findByRole('navigation', { name: 'Plan' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Goals' })).toBeInTheDocument()
+})
+
+it('sends /spending to Flow', async () => {
+  mount('/spending', ME)
+  expect(await screen.findByRole('navigation', { name: 'Spending' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Trends' })).toBeInTheDocument()
+})
+
+it('keeps Statements and Review one level down, under Add', async () => {
+  mount('/', ME)
+  await userEvent.click((await screen.findAllByRole('button', { name: /^Add$/ }))[0] as HTMLElement)
+  expect(await screen.findByRole('link', { name: /^Statement/ })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /^Review/ })).toBeInTheDocument()
 })
 
 it.each([
@@ -89,7 +110,6 @@ it('hides Admin from non-admins and blocks /admin', async () => {
 it('lets admins into /admin', async () => {
   mount('/admin/logs', { ...ME, isAdmin: true })
   expect(await screen.findByRole('navigation', { name: 'Admin' })).toBeInTheDocument()
-  expect(screen.getAllByRole('link', { name: 'Admin' }).length).toBeGreaterThan(0)
 })
 
 it('shows the admin area to an admin who has no household yet', async () => {
@@ -107,12 +127,11 @@ it('switches theme and remembers it', async () => {
 it('cycles the theme from the nav toggle', async () => {
   mount('/', ME)
   await userEvent.click(
-    (await screen.findAllByRole('button', { name: /^Theme: System/ })).at(0) as HTMLElement,
+    (await screen.findAllByRole('button', { name: 'Settings' }))[0] as HTMLElement,
   )
+  await userEvent.click(await screen.findByRole('button', { name: /^Theme: System/ }))
   expect(localStorage.getItem('ll-theme')).toBe('light')
-  await userEvent.click(
-    (await screen.findAllByRole('button', { name: /^Theme: Light/ })).at(0) as HTMLElement,
-  )
+  await userEvent.click(await screen.findByRole('button', { name: /^Theme: Light/ }))
   expect(document.documentElement.dataset.theme).toBe('dark')
 })
 
