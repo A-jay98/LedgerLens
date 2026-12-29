@@ -10,6 +10,7 @@ import { Loading } from '../../components/ui'
 import { WhoFilter } from '../../components/WhoFilter'
 import { shortDate, today } from '../../lib/dates'
 import { useMonthAndWho } from '../../lib/useMonthAndWho'
+import { StoryCard } from '../story/StoryCard'
 import { FirstRun } from './FirstRun'
 import { PaceCard } from './PaceCard'
 import { CategoryMeters, NeedsYou, Upcoming, Wins } from './Sections'
@@ -75,6 +76,7 @@ export function Home() {
         <Loading query={home} />
       ) : (
         <div className="grid gap-3">
+          <StoryCard />
           {!h.complete && (
             <Banner
               tone="warn"
