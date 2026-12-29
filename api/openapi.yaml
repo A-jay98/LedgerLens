@@ -1729,6 +1729,65 @@ paths:
           description: "Done."
         default:
           $ref: "#/components/responses/Problem"
+  /story:
+    get:
+      operationId: getStory
+      tags: [insights]
+      x-roles: [user]
+      summary: "The monthly story: guesses, who was closer, badges, dare offers"
+      description: "Everything is computed, none of it by a model. A partner's guess stays hidden until the caller has guessed or finished; the actual spending stays hidden until then too."
+      parameters:
+        - { name: month, in: query, description: "Default: the latest complete month.", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Story" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /story/{month}/guess:
+    put:
+      operationId: guessStory
+      tags: [insights]
+      x-roles: [user]
+      summary: "Guess the month's spending (once)"
+      parameters:
+        - { name: month, in: path, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoryGuess" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Story" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /story/{month}/finish:
+    post:
+      operationId: finishStory
+      tags: [insights]
+      x-roles: [user]
+      summary: "End the story, with a dare for next month or none"
+      parameters:
+        - { name: month, in: path, required: true, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoryFinish" }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Story" }
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/llm:
     get:
       operationId: adminLlmStatus
@@ -2788,15 +2847,80 @@ components:
         targetCents: { type: integer, format: int64, minimum: 1 }
     Goals:
       type: object
-      required: [month, goals, suggestions, keptHistory, streaks, badges, changes]
+      required: [month, goals, suggestions, keptHistory, streaks, badges, changes, dares]
       properties:
         month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
         goals: { type: array, items: { $ref: "#/components/schemas/Goal" } }
         suggestions: { type: array, items: { $ref: "#/components/schemas/GoalWrite" }, description: "Computed targets for goals not set yet." }
         keptHistory: { type: array, items: { type: object, required: [month, pct], properties: { month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }, pct: { type: integer }, hit: { type: boolean } } } }
         streaks: { type: array, items: { type: object, required: [key, current, target], properties: { key: { type: string, enum: [months_under_usual, caps_kept, statements_on_time] }, current: { type: integer }, target: { type: integer } } } }
-        badges: { type: array, items: { type: object, required: [key, earned, isNew, progressPct], properties: { key: { type: string, enum: [under_usual, cap_keeper, keeper, clean_inbox, on_time, sub_sleuth, six_under, year_of_keeping] }, earned: { type: boolean }, isNew: { type: boolean }, progressPct: { type: integer } } } }
+        badges: { type: array, items: { type: object, required: [key, earned, isNew, progressPct], properties: { key: { type: string, enum: [under_usual, cap_keeper, keeper, clean_inbox, on_time, sub_sleuth, six_under, year_of_keeping, good_guess, dare_done, storyteller] }, earned: { type: boolean }, isNew: { type: boolean }, progressPct: { type: integer } } } }
+        dares: { type: array, items: { $ref: "#/components/schemas/PersonDare" }, description: "Dares picked in the story of the month before, that apply to this month." }
         changes: { type: array, items: { type: object, required: [categoryId, cents], properties: { categoryId: { type: string, format: uuid }, cents: { type: integer, format: int64 } } }, description: "Biggest moves against the previous month." }
+    DareKind:
+      type: string
+      enum: [keep_pct, under_total, category_under]
+    Dare:
+      type: object
+      required: [kind]
+      properties:
+        kind: { $ref: "#/components/schemas/DareKind" }
+        targetPct: { type: integer, description: "keep_pct: keep at least this share of what comes in." }
+        targetCents: { type: integer, format: int64, description: "under_total, category_under: spend at most this much." }
+        categoryId: { type: string, format: uuid, description: "category_under only." }
+    PersonDare:
+      description: "A dare as it stands in the month it applies to."
+      allOf:
+        - { $ref: "#/components/schemas/Dare" }
+        - type: object
+          required: [personId, month, status]
+          properties:
+            personId: { type: string, format: uuid }
+            month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+            status: { type: string, enum: [running, done, missed, unknown], description: "running until the month is complete; unknown when the numbers needed are missing." }
+            actualPct: { type: integer }
+            actualCents: { type: integer, format: int64 }
+    StoryGuess:
+      type: object
+      additionalProperties: false
+      required: [guessCents]
+      properties:
+        guessCents: { type: integer, format: int64, minimum: 0 }
+    StoryFinish:
+      type: object
+      additionalProperties: false
+      properties:
+        dare: { $ref: "#/components/schemas/DareKind" }
+    StoryPlayer:
+      type: object
+      required: [personId, displayName, guessed, finished]
+      properties:
+        personId: { type: string, format: uuid }
+        displayName: { type: string }
+        guessed: { type: boolean }
+        finished: { type: boolean }
+        guessCents: { type: integer, format: int64, description: "Another person's guess only shows once the caller has guessed or finished." }
+        offCents: { type: integer, format: int64, description: "How far the guess was from the actual, when both are shown." }
+    Story:
+      type: object
+      required: [month, status, missingAccountIds, inFocusPct, approximate, me, others, verdict, offers, newBadges]
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        status: { type: string, enum: [not_ready, ready, finished], description: "not_ready: the month is not complete, so no numbers are shown as fact." }
+        missingAccountIds: { type: array, items: { type: string, format: uuid } }
+        inFocusPct: { type: integer, description: "Share of the month's spending that is certain (not waiting in Review)." }
+        approximate: { type: boolean, description: "Too much of the month is uncertain to crown a winner or award a guess badge." }
+        me: { $ref: "#/components/schemas/StoryPlayer" }
+        others: { type: array, items: { $ref: "#/components/schemas/StoryPlayer" } }
+        actualCents: { type: integer, format: int64, description: "Hidden until the caller has guessed or finished." }
+        usualCents: { type: integer, format: int64 }
+        keptCents: { type: integer, format: int64 }
+        keptPct: { type: integer }
+        topDrop: { type: object, required: [categoryId, cents], properties: { categoryId: { type: string, format: uuid }, cents: { type: integer, format: int64 } }, description: "The category that fell most against the previous month (negative cents)." }
+        verdict: { type: string, enum: [pending, unsure, tie, decided], description: "pending: fewer than one visible guess to compare, or nothing to compare with yet." }
+        winnerPersonId: { type: string, format: uuid }
+        offers: { type: array, items: { $ref: "#/components/schemas/Dare" }, description: "Dares the caller can pick for the next month; empty once finished." }
+        newBadges: { type: array, items: { type: string }, description: "Badge keys earned with this month, as in Goals." }
     AdminLlm:
       type: object
       required: [enabled, providers, today, month, pendingMerchants, recentErrors]

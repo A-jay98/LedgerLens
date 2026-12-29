@@ -129,6 +129,7 @@ type Goals struct {
 	Streaks     []Streak
 	Badges      []Badge
 	Changes     []Change
+	Dares       []PersonDare
 }
 
 // catSpend is positive spending (refunds net) per month and category.
@@ -470,6 +471,23 @@ func (s *Service) goals(ctx context.Context, hh uuid.UUID, month *string) (Goals
 			prev = &p
 		}
 		res.Badges = gd.badges(cur, prev)
+	}
+
+	// The caller's story badges, and the dares that apply to this month.
+	sd, err := s.storyOn(ctx, hh, gd)
+	if err != nil {
+		return Goals{}, err
+	}
+	res.Dares = sd.daresIn(m)
+	res.Badges = append(res.Badges, emptyStoryBadges()...)
+	if me, err := sd.currentPerson(ctx); err == nil && len(cm) > 0 {
+		cur := sd.progress(me.ID, cm[len(cm)-1])
+		var prev *storyProgress
+		if len(cm) > 1 {
+			p := sd.progress(me.ID, cm[len(cm)-2])
+			prev = &p
+		}
+		res.Badges = append(res.Badges[:len(res.Badges)-3], storyBadges(cur, prev)...)
 	}
 
 	// Month on month: needs both months complete.
