@@ -42,11 +42,16 @@ func (s *Service) AcceptSuggestions(ctx context.Context, ids []uuid.UUID) (int, 
 				deref(r.CategorySource) == "user" || deref(r.CategorySource) == "link" {
 				continue
 			}
-			usable := slices.ContainsFunc(cats, func(c Category) bool { return c.ID == *r.SuggestedCategoryID && !c.Archived })
+			// What was filed automatically is confirmed as shown, even if the merchant's suggestion changed since.
+			target := r.SuggestedCategoryID
+			if deref(r.CategorySource) == "llm" && r.CategoryID != nil {
+				target = r.CategoryID
+			}
+			usable := slices.ContainsFunc(cats, func(c Category) bool { return c.ID == *target && !c.Archived })
 			if !usable {
 				continue
 			}
-			if err := q.AcceptTxnCategory(ctx, dbq.AcceptTxnCategoryParams{ID: r.ID, HouseholdID: sc.household, CategoryID: r.SuggestedCategoryID}); err != nil {
+			if err := q.AcceptTxnCategory(ctx, dbq.AcceptTxnCategoryParams{ID: r.ID, HouseholdID: sc.household, CategoryID: target}); err != nil {
 				return err
 			}
 			if err := q.DeleteEstimateSplits(ctx, dbq.DeleteEstimateSplitsParams{ID: r.ID, HouseholdID: sc.household}); err != nil {
@@ -55,7 +60,7 @@ func (s *Service) AcceptSuggestions(ctx context.Context, ids []uuid.UUID) (int, 
 			accepted++
 			if !remembered[r.MerchantID] {
 				remembered[r.MerchantID] = true
-				if err := s.rememberMerchant(ctx, q, tx, sc.household, r.MerchantKey, r.SuggestedCategoryID, nil, false, ""); err != nil {
+				if err := s.rememberMerchant(ctx, q, tx, sc.household, r.MerchantKey, target, nil, false, ""); err != nil {
 					return err
 				}
 			}
