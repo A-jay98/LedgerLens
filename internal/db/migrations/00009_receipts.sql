@@ -36,7 +36,7 @@ CREATE INDEX receipt_recent ON receipt (household_id, created_at DESC);
 CREATE INDEX receipt_order ON receipt (order_id);
 CREATE INDEX receipt_txn ON receipt (txn_id);
 
--- Amounts before tax, discounts taken off; tax_cents is this item's share of the tax.
+-- price_cents is before discount_cents and before tax; tax_cents is this item's share of the tax.
 CREATE TABLE receipt_item (
     id              uuid    PRIMARY KEY,
     receipt_id      uuid    NOT NULL REFERENCES receipt (id) ON DELETE CASCADE,
@@ -45,7 +45,7 @@ CREATE TABLE receipt_item (
     name            text    NOT NULL,
     quantity        integer NOT NULL DEFAULT 1 CHECK (quantity > 0),
     price_cents     bigint  NOT NULL,                   -- negative: returned
-    discount_cents  bigint  NOT NULL DEFAULT 0,         -- already taken off price_cents
+    discount_cents  bigint  NOT NULL DEFAULT 0,         -- instant savings, to take off price_cents
     tax_code        text    NOT NULL DEFAULT '',
     tax_cents       bigint  NOT NULL DEFAULT 0,
     unsure          boolean NOT NULL DEFAULT false,     -- the reading is in doubt
