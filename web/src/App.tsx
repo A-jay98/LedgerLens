@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
+import { PlanLayout, SpendingLayout } from './components/SectionTabs'
 import { AdminGuard, AdminLayout } from './routes/Admin'
 import { Jobs } from './routes/admin/Jobs'
 import { Llm } from './routes/admin/Llm'
@@ -37,13 +38,20 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
-        <Route path="flow" element={<Flow />} />
-        <Route path="trends" element={<Trends />} />
-        <Route path="bills" element={<Bills />} />
-        <Route path="goals" element={<Goals />} />
+        {/* Spending and Plan are tab groups; each page keeps its own URL so old links work. */}
+        <Route path="spending" element={<Navigate to="/flow" replace />} />
+        <Route element={<SpendingLayout />}>
+          <Route path="flow" element={<Flow />} />
+          <Route path="trends" element={<Trends />} />
+          <Route path="transactions" element={<Transactions />} />
+        </Route>
+        <Route path="plan" element={<Navigate to="/bills" replace />} />
+        <Route element={<PlanLayout />}>
+          <Route path="bills" element={<Bills />} />
+          <Route path="goals" element={<Goals />} />
+        </Route>
         <Route path="story" element={<StoryPage />} />
         <Route path="story/:month" element={<StoryPage />} />
-        <Route path="transactions" element={<Transactions />} />
         <Route path="statements" element={<Statements />} />
         <Route path="statements/:id" element={<StatementImport />} />
         <Route path="review" element={<Review />} />
