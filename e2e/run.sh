@@ -68,6 +68,6 @@ export E2E_BASE="http://127.0.0.1:$APP_PORT" E2E_OIDC="http://127.0.0.1:$OIDC_PO
 export E2E_SHOTS=${E2E_SHOTS:-$ROOT/e2e/out} E2E_WORK=$WORK
 mkdir -p "$E2E_SHOTS"
 set +e
-node e2e/m1.mjs; rc=$?; [ -n "${E2E_LOGS:-}" ] && cp "$WORK/app.log" "$E2E_LOGS"
+node "e2e/${E2E_SCRIPT:-m1.mjs}"; rc=$?; [ -n "${E2E_LOGS:-}" ] && cp "$WORK/app.log" "$E2E_LOGS"
 if [ $rc -ne 0 ]; then echo "--- app log (tail) ---"; tail -n 40 "$WORK/app.log"; fi
 exit $rc

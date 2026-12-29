@@ -10,6 +10,15 @@ import { parseMoney } from '../../lib/money'
 import { BADGES } from '../goals/model'
 import { dareText, usd, verdictText } from './model'
 
+/** Big friendly buttons; the brand-coloured steps invert them. */
+const BIG = 'h-12 w-full rounded-lg text-base font-semibold disabled:opacity-50'
+const onBrand = `${BIG} bg-on-brand text-brand`
+const onPlain = `${BIG} bg-brand text-on-brand hover:bg-brand-strong`
+const ghostBrand = 'h-11 w-full rounded-lg text-sm font-medium text-on-brand/90 hover:bg-white/10'
+const ghostPlain = 'h-11 w-full rounded-lg text-sm font-medium hover:bg-surface-2'
+/** Steps drawn on the brand colour, as in the mock-up. */
+const HERO: readonly string[] = ['guess', 'reveal', 'done']
+
 const STEPS = ['guess', 'reveal', 'change', 'dare', 'done'] as const
 type Step = (typeof STEPS)[number]
 
@@ -31,25 +40,36 @@ function Play({ st }: { st: Story }) {
     st.status === 'finished' ? 'done' : st.me.guessed ? 'reveal' : 'guess',
   )
   if (st.status === 'not_ready') return <NotReady st={st} name={name} />
+  const hero = HERO.includes(step)
   const next = () => setStep(STEPS[Math.min(STEPS.indexOf(step) + 1, STEPS.length - 1)] as Step)
   return (
-    <section className={`${card} grid gap-5 p-6`} aria-label={`Your ${name}`}>
+    <section
+      className={`${hero ? 'rounded-2xl border border-brand bg-brand text-on-brand [&_*:focus-visible]:outline-on-brand' : card} grid gap-5 p-6 md:p-8`}
+      aria-label={`Your ${name}`}
+    >
       <ol
         className="flex gap-1.5"
         aria-label={`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`}
       >
-        {STEPS.map((s) => (
-          <li
-            key={s}
-            className={`h-1.5 flex-1 rounded-full ${STEPS.indexOf(s) <= STEPS.indexOf(step) ? 'bg-brand' : 'bg-surface-2'}`}
-          />
-        ))}
+        {STEPS.map((s) => {
+          const on = STEPS.indexOf(s) <= STEPS.indexOf(step)
+          const color = hero
+            ? on
+              ? 'bg-on-brand'
+              : 'bg-on-brand/30'
+            : on
+              ? 'bg-brand'
+              : 'bg-surface-2'
+          return <li key={s} className={`h-1.5 flex-1 rounded-full ${color}`} />
+        })}
       </ol>
       {st.approximate && (
-        <Banner tone="warn" title={`About ${st.inFocusPct}% of ${name} is certain`}>
-          Some charges are still waiting for an answer, so the numbers below are about right, not
-          exact. No winner is crowned and no guess badge is awarded this month.
-        </Banner>
+        <div className="text-ink">
+          <Banner tone="warn" title={`${name}'s numbers are about right, not exact`}>
+            {st.inFocusPct}% of the spending is certain; the rest waits for an answer or is an
+            estimate. So no winner is crowned and no guess badge is given this month.
+          </Banner>
+        </div>
       )}
       {step === 'guess' && (
         <Guess st={st} name={name} onDone={next} onSkip={() => setStep('done')} />
@@ -71,7 +91,10 @@ function NotReady({ st, name }: { st: Story; name: string }) {
           ? `${st.missingAccountIds.length === 1 ? 'One account has' : `${st.missingAccountIds.length} accounts have`} no statement up to the end of ${name}. The story starts as soon as it arrives, so nothing is guessed from half a month.`
           : `There is no data for ${name} yet.`}
       </p>
-      <Link to="/statements" className={`${btnPrimary} justify-self-start no-underline`}>
+      <Link
+        to="/statements"
+        className={`${btnPrimary} grid h-11 place-items-center justify-self-start px-5 no-underline`}
+      >
         Add a statement
       </Link>
     </section>
@@ -82,7 +105,7 @@ function Title({ children, sub }: { children: string; sub?: string }) {
   return (
     <div>
       <h1 className="font-serif text-[28px] font-semibold leading-tight">{children}</h1>
-      {sub && <p className="mt-1 text-ink-muted">{sub}</p>}
+      {sub && <p className="mt-1 opacity-80">{sub}</p>}
     </div>
   )
 }
@@ -121,11 +144,11 @@ function Guess({
           placeholder="$0"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="h-16 rounded-lg border border-border-strong bg-bg px-4 text-center font-serif text-[40px]"
+          className="h-20 w-full min-w-0 rounded-xl border border-on-brand/40 bg-white/10 px-4 text-center font-serif text-[48px] text-on-brand placeholder:text-on-brand/50"
         />
       </label>
       {st.others.length > 0 && (
-        <p className="text-sm text-ink-muted">
+        <p className="text-sm opacity-80">
           {waiting.length === 0
             ? 'Everyone else has guessed. Their guesses show once you have yours in.'
             : `${waiting.map((o) => o.displayName).join(' and ')} ${waiting.length === 1 ? 'has' : 'have'} not guessed yet. Guesses stay hidden until you have both played.`}
@@ -141,7 +164,7 @@ function Guess({
       </button>
       <button
         type="button"
-        className={`${btn} border-transparent`}
+        className={ghostBrand}
         disabled={skip.isPending}
         onClick={() => skip.mutate(undefined, { onSuccess: onSkip })}
       >
@@ -170,32 +193,28 @@ function Reveal({ st, name, onNext }: { st: Story; name: string; onNext: () => v
           <li key={r.who} className="grid gap-1">
             <div className="flex justify-between text-sm">
               <span className={r.strong ? 'font-semibold' : ''}>{r.who}</span>
-              <span className="font-serif text-lg">
+              <span className="font-serif text-2xl">
                 {r.cents === undefined
                   ? 'Not guessed'
                   : `${st.approximate && r.strong ? 'about ' : ''}${usd(r.cents)}`}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-surface-2">
+            <div className="h-3 rounded-full bg-on-brand/25">
               <div
-                className="h-2 rounded-full"
-                style={{
-                  width: `${((r.cents ?? 0) / max) * 100}%`,
-                  background: r.strong ? 'var(--brand)' : 'var(--ink-muted)',
-                  opacity: r.strong ? 1 : 0.55,
-                }}
+                className="h-3 rounded-full bg-on-brand"
+                style={{ width: `${((r.cents ?? 0) / max) * 100}%`, opacity: r.strong ? 1 : 0.55 }}
               />
             </div>
           </li>
         ))}
       </ul>
       {waiting.length > 0 && (
-        <p className="text-sm text-ink-muted">
+        <p className="text-sm opacity-80">
           {waiting.map((o) => o.displayName).join(' and ')} has not guessed yet. Their guess will be
           here when you look again.
         </p>
       )}
-      <button type="button" className={btnPrimary} onClick={onNext}>
+      <button type="button" className={onBrand} onClick={onNext}>
         Next
       </button>
     </div>
@@ -233,7 +252,7 @@ function Change({ st, name, onNext }: { st: Story; name: string; onNext: () => v
           </li>
         )}
       </ul>
-      <button type="button" className={btnPrimary} onClick={onNext}>
+      <button type="button" className={onPlain} onClick={onNext}>
         Next
       </button>
     </div>
@@ -276,7 +295,7 @@ function DarePick({ st, name, onDone }: { st: Story; name: string; onDone: () =>
       )}
       <button
         type="button"
-        className={`${btn} border-transparent`}
+        className={ghostPlain}
         disabled={fin.isPending}
         onClick={() => fin.mutate(undefined, { onSuccess: onDone })}
       >
@@ -287,32 +306,45 @@ function DarePick({ st, name, onDone }: { st: Story; name: string; onDone: () =>
 }
 
 function Done({ st }: { st: Story }) {
+  const { index } = useCategoryIndex()
   const badges = st.newBadges.map((k) => BADGES[k as keyof typeof BADGES]).filter(Boolean)
+  const next = monthName(nextMonth(st.month), 'long')
   return (
-    <div className="grid gap-4 text-center">
-      <Title>{badges.length > 0 ? 'You earned a badge' : 'That is the month'}</Title>
+    <div className="grid gap-5 text-center">
+      <Title>
+        {badges.length > 0 ? 'You earned a badge' : `${monthName(st.month, 'long')} is wrapped`}
+      </Title>
       {badges.map((b) => (
         <div key={b.name} className="grid justify-items-center gap-1">
           <span
             aria-hidden="true"
-            className="grid size-20 place-items-center rounded-full"
+            className="grid size-24 place-items-center rounded-full bg-on-brand"
             style={{
-              background: `color-mix(in srgb, ${b.color} 22%, var(--surface))`,
-              color: `color-mix(in srgb, ${b.color} 70%, var(--ink))`,
-              boxShadow: `inset 0 0 0 3px ${b.color}`,
+              color: b.color,
+              boxShadow: `0 0 0 6px color-mix(in srgb, var(--on-brand) 30%, transparent)`,
             }}
           >
-            <Icon name={b.icon} className="size-10" />
+            <Icon name={b.icon} className="size-12" />
           </span>
-          <b className="font-serif text-xl">{b.name}</b>
-          <span className="text-sm text-ink-muted">{b.hint}</span>
+          <b className="mt-2 font-serif text-2xl">{b.name}</b>
+          <span className="text-sm opacity-80">{b.hint}</span>
         </div>
       ))}
-      <div className="flex flex-wrap justify-center gap-2">
-        <Link to="/goals" className={`${btnPrimary} no-underline`}>
+      {st.myDare ? (
+        <p className="rounded-xl bg-on-brand/15 p-4 text-left">
+          <span className="block text-xs font-semibold uppercase tracking-wide opacity-80">
+            Your dare for {next}
+          </span>
+          <span className="font-serif text-xl">{dareText(st.myDare, index)}</span>
+        </p>
+      ) : (
+        <p className="opacity-80">No dare for {next}. You can always take one next month.</p>
+      )}
+      <div className="grid gap-2">
+        <Link to="/goals" className={`${onBrand} grid place-items-center no-underline`}>
           See your shelf
         </Link>
-        <Link to="/" className={`${btn} no-underline`}>
+        <Link to="/" className={`${ghostBrand} grid place-items-center no-underline`}>
           Home
         </Link>
       </div>
