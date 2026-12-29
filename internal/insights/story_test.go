@@ -244,3 +244,16 @@ func TestStoryRejectsAbsurdGuess(t *testing.T) {
 	_, err := g.svc.GuessStory(ana, "2025-03", 9223372036854775807)
 	wantCode(t, err, apperr.CodeInvalidValue)
 }
+
+func TestStoryEstimatedSpendingIsUncertain(t *testing.T) {
+	g := buildStory(t)
+	_, ana := g.player("Ana")
+	id := g.txn(g.acct, "2025-03-15", -d(300), "spend", "Costco", &g.food, nil)
+	g.split(id, -d(300), &g.food)
+	g.exec(`UPDATE txn_split SET source = 'estimate' WHERE txn_id = $1`, id)
+	month := "2025-03"
+	st, err := g.svc.Story(ana, &month)
+	if err != nil || !st.Approximate || st.InFocusPct != 72 {
+		t.Fatalf("story = %+v, %v", st, err)
+	}
+}

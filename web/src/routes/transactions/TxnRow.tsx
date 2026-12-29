@@ -33,6 +33,7 @@ export function TxnRow({
   const shown = txn.categoryId ?? txn.suggestedCategoryId
   const pending = txn.review !== undefined && shown !== undefined
   const split = txn.splits.length > 0
+  const estimate = split && txn.splits.every((s) => s.source === 'estimate')
   // Only when the share differs from the whole: shared spending or a split in two people's names.
   const share =
     who && txn.personShareCents !== undefined && txn.personShareCents !== txn.amountCents
@@ -52,7 +53,11 @@ export function TxnRow({
             {moves ? (
               <Chip icon="repeat">{KIND_NOTE[txn.kind]}</Chip>
             ) : split ? (
-              <Chip icon="dots">Split in {txn.splits.length}</Chip>
+              <Chip icon="dots" tone={estimate ? 'warn' : 'plain'}>
+                {estimate
+                  ? `Estimate · ${txn.splits.length} parts`
+                  : `Split in ${txn.splits.length}`}
+              </Chip>
             ) : (
               <CategoryPill categoryId={shown} suggested={pending} />
             )}

@@ -163,6 +163,7 @@ const TITLES: Record<string, string> = {
   reminders: 'Reminders',
   orders: 'Orders',
   receipts: 'Receipts',
+  estimates: 'Trip estimates',
 }
 
 /** The settings that belong to one admin tab, as editors, with no page chrome. */

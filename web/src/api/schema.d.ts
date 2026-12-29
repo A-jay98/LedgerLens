@@ -910,6 +910,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transactions/{id}/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove the estimate from a charge
+         * @description Takes away the parts estimated from past receipts and keeps the charge from being estimated again.
+         *     Parts a person or a receipt made are left alone. A charge without an estimate is also marked, so it stays as it is.
+         */
+        delete: operations["declineTxnEstimate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/accept": {
         parameters: {
             query?: never;
@@ -1194,6 +1215,28 @@ export interface paths {
         };
         /** Everything Home shows for a month */
         get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How much of a month's spending is an estimate
+         * @description Estimated spending is the parts made from past receipts at a shop (source `estimate`), for charges
+         *     that have no receipt of their own. Anything that treats a month's figures as facts, such as badges,
+         *     should look at `share` first.
+         */
+        get: operations["getEstimates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2343,6 +2386,26 @@ export interface components {
             /** @description Matches proposed after the import. */
             suggested: number;
         };
+        EstimateSummary: {
+            month: string;
+            /**
+             * Format: int64
+             * @description Net spending of the month (refunds taken off), the same figure as Flow's.
+             */
+            spentCents: number;
+            /**
+             * Format: int64
+             * @description The part of spentCents that is an estimate.
+             */
+            estimatedCents: number;
+            /** @description Charges with an estimate in them. */
+            charges: number;
+            /**
+             * Format: double
+             * @description estimatedCents / spentCents; 0 when nothing was spent.
+             */
+            share: number;
+        };
         Split: {
             /** Format: uuid */
             id: string;
@@ -2354,8 +2417,11 @@ export interface components {
             personId?: string;
             shared: boolean;
             label: string;
-            /** @enum {string} */
-            source: "user" | "order";
+            /**
+             * @description estimate: made from the household's past receipts at this shop, not from this charge's own. Never exact.
+             * @enum {string}
+             */
+            source: "user" | "order" | "estimate";
         };
         SplitWrite: {
             /** Format: int64 */
@@ -4400,6 +4466,27 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    declineTxnEstimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     acceptSuggestions: {
         parameters: {
             query?: never;
@@ -4870,6 +4957,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeSummary"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getEstimates: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest month worth showing (see Months). */
+                month?: string;
+                /** @description Only this person: what is theirs plus their equal share of shared spending. Default: everyone. */
+                personId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateSummary"];
                 };
             };
             default: components["responses"]["Problem"];

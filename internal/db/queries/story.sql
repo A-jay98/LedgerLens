@@ -12,11 +12,13 @@ FROM story_play WHERE household_id = $1 ORDER BY month, person_id;
 
 -- name: StoryFocusByMonth :many
 -- Spending per month, and how much of it sits on transactions still waiting
--- in Review (so its category or owner is a guess).
+-- in Review, or estimated from past receipts (so its category or
+-- owner is a guess).
 SELECT p.month,
        (-sum(p.amount_cents))::bigint AS total_cents,
-       (-COALESCE(sum(p.amount_cents) FILTER (WHERE t.review IS NOT NULL), 0))::bigint AS unsure_cents
+       (-COALESCE(sum(p.amount_cents) FILTER (WHERE t.review IS NOT NULL OR s.source = 'estimate'), 0))::bigint AS unsure_cents
 FROM txn_part p JOIN txn t ON t.id = p.txn_id
+LEFT JOIN txn_split s ON s.id = p.split_id
 WHERE p.household_id = $1 AND p.flow = 'out'
 GROUP BY p.month;
 

@@ -56,3 +56,22 @@ are the ones most likely to need a correction.
    follow the item before them.
 
 Only a receipt a person saved teaches the first list; guesses do not.
+
+## Estimates for trips without a receipt
+
+A charge at a shop where the household has saved receipts, but with no receipt of its own, is split by
+category in the proportions of those receipts (`internal/orders/estimates.go`, pipeline step `estimates`,
+after `orders`). Deterministic; no LLM.
+
+- The parts have source `estimate` and show as an estimate in the transaction list and sheet. They are
+  never exact: a receipt for the charge replaces them, as do parts a person makes.
+- Never estimated: a charge whose category a person chose, one with parts from a person or a receipt, one
+  with a proposed or confirmed order, one whose estimate a person removed (`txn.estimate_declined`,
+  also set whenever a person edits its parts), or one under `estimates.min_charge_cents`.
+- Too little history (fewer than `estimates.min_receipts` receipts within `estimates.lookback_days`, or
+  none with a category): the charge is left as it was. When history runs short, or `estimates.enabled` is
+  turned off, existing estimates are removed on the next pass.
+- Categories under 3% of the shop's spending are left out and at most 8 parts are made; parts add up to the
+  charge to the cent, with the charge's sign (refunds work), and shared spending follows the charge.
+- `GET /insights/estimates?month=&personId=` gives `spentCents`, `estimatedCents`, `charges` and `share`
+  for a month. `DELETE /transactions/{id}/estimate` removes one estimate for good.
