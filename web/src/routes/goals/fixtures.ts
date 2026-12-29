@@ -61,7 +61,11 @@ export const GOALS_FULL: S['Goals'] = {
     { key: 'sub_sleuth', earned: false, isNew: false, progressPct: 0 },
     { key: 'six_under', earned: false, isNew: false, progressPct: 67 },
     { key: 'year_of_keeping', earned: false, isNew: false, progressPct: 50 },
+    { key: 'good_guess', earned: false, isNew: false, progressPct: 0 },
+    { key: 'dare_done', earned: false, isNew: false, progressPct: 0 },
+    { key: 'storyteller', earned: false, isNew: false, progressPct: 67 },
   ],
+  dares: [],
   changes: [
     { categoryId: ids.dining, cents: -4_000 },
     { categoryId: ids.gas, cents: -2_800 },
@@ -83,6 +87,7 @@ export const GOALS_FIRST: S['Goals'] = {
   ],
   badges: GOALS_FULL.badges.map((b) => ({ ...b, earned: false, isNew: false, progressPct: 0 })),
   changes: [],
+  dares: [],
 }
 
 /** History exists but no goals are set yet: suggestions to accept, including a parent and its child. */

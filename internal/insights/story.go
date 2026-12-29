@@ -2,6 +2,7 @@ package insights
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -474,7 +475,7 @@ func (s *Service) GuessStory(ctx context.Context, month string, guessCents int64
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := dbq.New(tx).StoryGuess(ctx, dbq.StoryGuessParams{HouseholdID: hh, Month: pgDate(m.first()), PersonID: me.ID, GuessCents: &guessCents})
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.Conflict("you have already guessed, or finished this month's story")
 		}
 		if err != nil {
@@ -523,7 +524,7 @@ func (s *Service) FinishStory(ctx context.Context, month string, dare *string) (
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := dbq.New(tx).StoryFinish(ctx, prm)
-		if err == pgx.ErrNoRows {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.Conflict("this month's story is already finished")
 		}
 		if err != nil {

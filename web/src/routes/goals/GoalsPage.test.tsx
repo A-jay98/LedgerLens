@@ -23,7 +23,7 @@ it('shows the kept ring, cap rings, streaks, moves and badges', async () => {
   expect(screen.getByRole('img', { name: '4 of 6 months' })).toBeInTheDocument()
   expect(screen.getByText('$95 more')).toBeInTheDocument()
   expect(screen.getByText('$40 less')).toBeInTheDocument()
-  expect(screen.getByText('5 of 8')).toBeInTheDocument()
+  expect(screen.getByText('5 of 11')).toBeInTheDocument()
   expect(screen.getByRole('progressbar', { name: 'Six under progress' })).toHaveAttribute(
     'aria-valuenow',
     '67',
@@ -36,7 +36,7 @@ it('first run: friendly, every badge unearned, no made-up history or moves', asy
   expect(
     await screen.findByText('Your first complete month starts the scoreboard'),
   ).toBeInTheDocument()
-  expect(screen.getByText('0 of 8')).toBeInTheDocument()
+  expect(screen.getByText('0 of 11')).toBeInTheDocument()
   expect(screen.getByText(/once both months are complete/)).toBeInTheDocument()
   expect(screen.queryByText(/complete months$/)).toBeNull()
   expect(screen.getByText('Set a cap to start this one.')).toBeInTheDocument()

@@ -4,11 +4,13 @@ package httpapi
 
 import (
 	"context"
-	"github.com/google/uuid"
 
 	"github.com/a-jay98/ledgerlens/internal/apperr"
 	"github.com/a-jay98/ledgerlens/internal/insights"
 )
+
+// newLike allocates a zero value of the pointed-to (anonymous generated) type.
+func newLike[T any](*T) *T { return new(T) }
 
 func dareOut(d insights.Dare) Dare {
 	return Dare{Kind: DareKind(d.Kind), TargetPct: d.TargetPct, TargetCents: d.TargetCents, CategoryId: d.CategoryID}
@@ -39,10 +41,8 @@ func storyOut(s insights.Story) Story {
 		out.Offers[i] = dareOut(d)
 	}
 	if s.TopDrop != nil {
-		out.TopDrop = &struct {
-			CategoryId uuid.UUID `json:"categoryId"`
-			Cents      int64     `json:"cents"`
-		}{s.TopDrop.CategoryID, s.TopDrop.Cents}
+		out.TopDrop = newLike(out.TopDrop)
+		out.TopDrop.CategoryId, out.TopDrop.Cents = s.TopDrop.CategoryID, s.TopDrop.Cents
 	}
 	return out
 }

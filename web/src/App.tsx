@@ -23,6 +23,7 @@ import { Receipt } from './routes/Receipt'
 import { Review } from './routes/Review'
 import { StatementImport } from './routes/StatementImport'
 import { Statements } from './routes/Statements'
+import { StoryPage } from './routes/story/StoryPage'
 import { Transactions } from './routes/Transactions'
 import { Trends } from './routes/Trends'
 
@@ -40,6 +41,8 @@ export function AppRoutes() {
         <Route path="trends" element={<Trends />} />
         <Route path="bills" element={<Bills />} />
         <Route path="goals" element={<Goals />} />
+        <Route path="story" element={<StoryPage />} />
+        <Route path="story/:month" element={<StoryPage />} />
         <Route path="transactions" element={<Transactions />} />
         <Route path="statements" element={<Statements />} />
         <Route path="statements/:id" element={<StatementImport />} />
