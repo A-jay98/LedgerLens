@@ -13,8 +13,11 @@ import (
 
 const (
 	maxPixels = 60_000_000 // a 48 MP phone photo fits
+	minSide   = 50         // pixels; nothing smaller holds a line of print
+	maxDecode = 320 << 20  // bytes of memory decoding may take
 	workWidth = 1500       // width of the cleaned page: about 40 px per printed character
 	maxWork   = 24_000_000 // pixels of the cleaned page
+	maxSide   = 32_000     // tesseract refuses more
 )
 
 var errImage = errors.New("not a readable image")
@@ -25,7 +28,8 @@ func decode(data []byte) (*image.Gray, error) {
 	if err != nil {
 		return nil, errImage
 	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxPixels/cfg.Height {
+	if cfg.Width < minSide || cfg.Height < minSide || cfg.Width > maxPixels/cfg.Height ||
+		cfg.Width*cfg.Height*decodeCost(cfg, format, data) > maxDecode {
 		return nil, errImage
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
@@ -37,6 +41,50 @@ func decode(data []byte) (*image.Gray, error) {
 		g = orient(g, exifOrientation(data))
 	}
 	return g, nil
+}
+
+// decodeCost is about how many bytes of memory decoding takes per pixel.
+func decodeCost(cfg image.Config, format string, data []byte) int {
+	planes := 3
+	switch cfg.ColorModel {
+	case color.CMYKModel:
+		planes = 4
+	case color.GrayModel:
+		planes = 1
+	}
+	switch {
+	case format == "jpeg" && progressive(data):
+		return planes * 5 // four bytes of coefficients for every sample, kept to the end
+	case format == "jpeg":
+		return planes
+	case cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model || cfg.ColorModel == color.Gray16Model:
+		return 8
+	}
+	return 4
+}
+
+// progressive reports whether a JPEG's frame header is a progressive one.
+func progressive(b []byte) bool {
+	for i := 2; i+4 <= len(b); {
+		if b[i] != 0xff {
+			i++ // stray bytes between segments, which the decoder skips too
+			continue
+		}
+		m := b[i+1]
+		switch {
+		case m == 0xc2:
+			return true
+		case m == 0xc0 || m == 0xc1 || m == 0xda:
+			return false
+		case m == 0xff:
+			i++
+		case m == 0 || m == 1 || m >= 0xd0 && m <= 0xd9:
+			i += 2
+		default:
+			i += 2 + int(binary.BigEndian.Uint16(b[i+2:]))
+		}
+	}
+	return false
 }
 
 func toGray(src image.Image) *image.Gray {
@@ -282,7 +330,22 @@ func warp(g *image.Gray, q [4]point) *image.Gray {
 		f := math.Sqrt(maxWork / (w * h))
 		w, h = w*f, h*f
 	}
-	dw, dh := max(1, int(w)), max(1, int(h))
+	if h > maxSide {
+		w, h = w*maxSide/h, maxSide
+	}
+	return project(g, q, max(1, int(w)), max(1, int(h)))
+}
+
+// shrink makes a page w pixels wide, keeping its shape.
+func shrink(g *image.Gray, w int) *image.Gray {
+	x, y := float64(g.Rect.Dx()-1), float64(g.Rect.Dy()-1)
+	return project(g, [4]point{{0, 0}, {x, 0}, {x, y}, {0, y}}, w, max(1, g.Rect.Dy()*w/g.Rect.Dx()))
+}
+
+// project draws the quadrilateral q of g onto a page of dw by dh.
+func project(g *image.Gray, q [4]point, dw, dh int) *image.Gray {
+	w, h := float64(dw), float64(dh)
+	sw := max(dist(q[0], q[1]), dist(q[3], q[2]))
 	d := image.NewGray(image.Rect(0, 0, dw, dh))
 
 	// Projective map from the unit square to q (Heckbert).

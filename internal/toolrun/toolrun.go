@@ -1,6 +1,6 @@
 // Package toolrun runs the external programs that read uploaded files (poppler,
 // tesseract, libheif) under the same limits: a private directory, a minimal
-// environment, bounded time and bounded output. The programs have no limits of
+// environment, bounded time, memory and output. The programs have no limits of
 // their own and the files they are given are untrusted.
 package toolrun
 
@@ -9,12 +9,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
 	"time"
 )
+
+// maxMemory is the address space of one program: several times what a large photo or page needs.
+const maxMemory = 2 << 30
 
 var (
 	// ErrUnavailable means the program is not installed or may not be run.
@@ -47,7 +51,13 @@ func Run(ctx context.Context, dir string, timeout time.Duration, maxOut int, bin
 	}
 	out := &limited{max: maxOut}
 	cmd.Stdout, cmd.Stderr = out, &limited{max: 8 << 10}
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		if lerr := limitMemory(cmd.Process.Pid, maxMemory); lerr != nil && !errors.Is(lerr, syscall.ESRCH) {
+			slog.WarnContext(ctx, "toolrun: no memory cap", "program", filepath.Base(bin), "err", lerr)
+		}
+		err = cmd.Wait()
+	}
 
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

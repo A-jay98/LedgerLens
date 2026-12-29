@@ -70,6 +70,25 @@ func TestParseAnotherShop(t *testing.T) {
 	}
 }
 
+func TestParseTellsARefundFromTheShopsRules(t *testing.T) {
+	for _, footer := range []string{"NO REFUNDS WITHOUT RECEIPT", "Refunds within 30 days with receipt", "No refund on clearance items", "REFUND"} {
+		if r := parse(costco + "\n" + footer); r.Refund || !r.Balanced() {
+			t.Errorf("%q made it a refund", footer)
+		}
+	}
+	if r := parse("SHOP\nNO REFUNDS ON SALE ITEMS\nMILK 5.00\nTOTAL 5.00"); r.Refund {
+		t.Error("a rule above the items made it a refund")
+	}
+	for _, s := range []string{
+		"SHOP\n** REFUND **\nMILK 5.00\nTOTAL 5.00",
+		"SHOP\nMILK 5.00-\nSUBTOTAL 5.00-\nTOTAL 5.00-",
+	} {
+		if r := parse(s); !r.Refund || r.Total != 500 || r.Items[0].Net() != 500 {
+			t.Errorf("not a refund: %+v", r)
+		}
+	}
+}
+
 func TestNameKeyIgnoresHowItWasPrinted(t *testing.T) {
 	if a, b := NameKey("KS PAPER TWL"), NameKey("ks paper-twl"); a != b || a == "" {
 		t.Errorf("%q, %q", a, b)

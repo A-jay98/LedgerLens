@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -140,12 +141,12 @@ func (s *Service) UploadReceipt(ctx context.Context, txn *uuid.UUID, body io.Rea
 				return err
 			}
 			id = old.ID
-			if txn != nil && old.Status != ReceiptDone {
+			if txn != nil && !old.Matched {
 				if err := q.SetReceiptTxn(ctx, dbq.SetReceiptTxnParams{ID: id, HouseholdID: household, TxnID: txn}); err != nil {
 					return err
 				}
 			}
-			if old.Status != ReceiptFailed {
+			if old.Status != ReceiptFailed && !old.Stuck {
 				return nil
 			}
 			if err := q.RequeueReceipt(ctx, dbq.RequeueReceiptParams{ID: id, HouseholdID: household}); err != nil {
@@ -217,7 +218,7 @@ func (s *Service) ReadReceipt(ctx context.Context, household, id uuid.UUID) erro
 		row.Merchant = truncate(res.Merchant, 100)
 		row.TaxCents, row.TotalCents, row.Refund = res.Tax, res.Total, res.Refund
 		if !res.HasTotal {
-			row.TotalCents = res.Sum() + res.Tax
+			row.TotalCents = max(0, res.Sum()+res.Tax)
 		}
 		if now := s.now(); !res.Date.IsZero() && !res.Date.After(now.Add(24*time.Hour)) && now.Sub(res.Date) < maxReceiptAge {
 			row.PurchasedOn = dateOf(res.Date)
@@ -413,7 +414,7 @@ func (s *Service) applyReceipts(ctx context.Context, tx pgx.Tx, q *dbq.Queries, 
 		if err != nil {
 			return err
 		}
-		if len(counts) > 0 {
+		if slices.ContainsFunc(counts, func(c dbq.CountTxnSplitsBySourceRow) bool { return c.Source == "user" }) {
 			continue // parts a person made: leave the proposal for them
 		}
 		err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -545,8 +546,18 @@ func (s *Service) SaveReceipt(ctx context.Context, id uuid.UUID, in ReceiptInput
 		row.TaxCents, row.TotalCents = in.TaxCents, in.TotalCents
 		shareTax(items, row.TaxCents, codes)
 		txn := in.TxnID
-		if txn == nil && row.OrderID == nil {
+		if txn == nil && (row.OrderID == nil || row.Status == ReceiptCheck) {
 			txn = row.TxnID // the charge it was added to
+		}
+		if txn != nil {
+			// The charge they chose knows better than the print which way the money went.
+			c, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: *txn, HouseholdID: household})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperr.NotFound()
+			} else if err != nil {
+				return err
+			}
+			row.Refund = c.AmountCents > 0
 		}
 		if err := s.acceptTx(ctx, tx, q, household, row, items, txn); err != nil {
 			return err

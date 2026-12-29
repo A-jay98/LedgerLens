@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/a-jay98/ledgerlens/internal/orders"
 	"github.com/a-jay98/ledgerlens/internal/receipt"
 )
 
@@ -22,6 +23,9 @@ func (textReceipts) Read(_ context.Context, data []byte) (receipt.Result, error)
 	_, body, _ := strings.Cut(string(data), "\n")
 	if strings.HasPrefix(body, "BAD") {
 		return receipt.Result{}, receipt.ErrUnreadable
+	}
+	if strings.HasPrefix(body, "PANIC") {
+		panic("made to")
 	}
 	body, view := strings.CutPrefix(body, "VIEW\n")
 	var ls []receipt.Line
@@ -336,5 +340,179 @@ func TestReceiptFilesAndHouseholds(t *testing.T) {
 	rec := httptest.NewRecorder()
 	if e.a.h.ServeHTTP(rec, req); rec.Code != 400 {
 		t.Fatalf("not a receipt: %d", rec.Code)
+	}
+}
+
+// put saves a receipt as it stands, optionally for a charge.
+func (e *orderEnv) put(t *testing.T, r Receipt, txn *uuid.UUID, want int) Receipt {
+	t.Helper()
+	body := write(r, func(_ int, it *ReceiptItem) uuid.UUID { return *it.CategoryId })
+	if txn != nil {
+		body = strings.Replace(body, "{", fmt.Sprintf(`{"txnId":%q,`, *txn), 1)
+	}
+	var out Receipt
+	if want != 200 {
+		e.problem(t, "PUT", "/api/receipts/"+r.Id.String(), body, want, map[int]string{409: "conflict"}[want])
+		return out
+	}
+	e.do(t, "PUT", "/api/receipts/"+r.Id.String(), body, want, &out)
+	return out
+}
+
+func (e *orderEnv) open(t *testing.T) []Receipt {
+	t.Helper()
+	var l struct{ Receipts []Receipt }
+	e.do(t, "GET", "/api/receipts?open=true", "", 200, &l)
+	return l.Receipts
+}
+
+func TestReceiptSplitAPersonUndidStaysUndone(t *testing.T) {
+	for name, parts := range map[string]string{
+		"removed":  `{"splits":[]}`,
+		"replaced": `{"splits":[{"amountCents":-3000},{"amountCents":-778}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newOrderEnv(t)
+			txn := e.txn(t, e.hh, e.card, "2026-03-11", -3778, "COSTCO WHOLESALE W999")
+			r := e.read(t, costcoTrip, "")
+			if r.Txn == nil {
+				t.Fatalf("receipt = %+v", r)
+			}
+			e.do(t, "PUT", "/api/transactions/"+txn.String()+"/splits", parts, 200, nil)
+			before := len(e.txnOut(t, txn).Splits)
+			e.run(t)
+			if n := len(e.txnOut(t, txn).Splits); n != before {
+				t.Errorf("the receipt split it again: %d parts, had %d", n, before)
+			}
+			if l := e.open(t); len(l) != 0 {
+				t.Errorf("asked about again: %+v", l)
+			}
+			// Adding the receipt to the charge again is how to have it back.
+			if name == "removed" {
+				if x := e.addReceipt(t, costcoTrip, "?txn="+txn.String(), 202); x.Status != "check" {
+					t.Fatalf("receipt = %+v", x)
+				}
+				if x := e.put(t, r, nil, 200); x.Txn == nil || len(e.txnOut(t, txn).Splits) != 2 {
+					t.Errorf("receipt = %+v", x)
+				}
+			}
+		})
+	}
+}
+
+func TestReceiptWithAWrongDayCanBeAddedToItsCharge(t *testing.T) {
+	e := newOrderEnv(t)
+	txn := e.txn(t, e.hh, e.card, "2026-03-11", -3778, "COSTCO WHOLESALE W999")
+	trip := strings.Replace(costcoTrip, "2026/03/10", "2026/01/10", 1)
+	r := e.read(t, trip, "")
+	if r.Status != "done" || r.Txn != nil || len(r.Candidates) != 0 {
+		t.Fatalf("receipt = %+v", r)
+	}
+	r = e.addReceipt(t, trip, "?txn="+txn.String(), 202)
+	if r.Status != "check" || r.Txn == nil || r.Txn.Id != txn {
+		t.Fatalf("receipt = %+v", r)
+	}
+	if r = e.put(t, r, nil, 200); r.Status != "done" || r.Txn == nil || len(e.txnOut(t, txn).Splits) != 2 {
+		t.Fatalf("receipt = %+v", r)
+	}
+}
+
+func TestTheChosenChargeSaysWhichWayTheMoneyWent(t *testing.T) {
+	e := newOrderEnv(t)
+	txn := e.txn(t, e.hh, e.card, "2026-03-11", -500, "SHOP")
+	r := e.read(t, "SHOP\nREFUND\n111 MILK 5.00\nTOTAL 5.00\n2026/03/10\n", "?txn="+txn.String())
+	if !r.Refund || r.Status != "check" {
+		t.Fatalf("receipt = %+v", r)
+	}
+	if r = e.put(t, r, nil, 200); r.Refund || r.Status != "done" || r.Txn == nil {
+		t.Fatalf("receipt = %+v", r)
+	}
+}
+
+func TestReceiptReclaimsPartsItLeftBehind(t *testing.T) {
+	e := newOrderEnv(t)
+	txn := e.txn(t, e.hh, e.card, "2026-03-11", -3778, "COSTCO WHOLESALE W999")
+	r := e.read(t, costcoTrip, "")
+	// What migrating down and up again leaves: the parts, and nothing they came from.
+	e.exec(t, `DELETE FROM receipt WHERE id = $1`, r.Id)
+	e.exec(t, `DELETE FROM online_order WHERE source = 'receipt'`)
+	if r = e.read(t, costcoTrip, ""); r.Txn == nil || len(e.txnOut(t, txn).Splits) != 2 {
+		t.Fatalf("receipt = %+v", r)
+	}
+}
+
+func TestRemovingARefundReceiptPutsTheRefundBackInReview(t *testing.T) {
+	e := newOrderEnv(t)
+	back := e.txn(t, e.hh, e.card, "2026-03-11", 2100, "COSTCO WHOLESALE W999")
+	e.exec(t, `UPDATE txn SET kind = 'refund', review = 'unsure' WHERE id = $1`, back)
+	r := e.read(t, "COSTCO\nREFUND\n333 PAPER TWL 20.00-G\nSUBTOTAL 20.00-\nTAX 1.00-\nTOTAL 21.00-\n2026/03/10\n", "")
+	if e.txnOut(t, back).Review != nil {
+		t.Fatal("still in review after the split")
+	}
+	e.do(t, "DELETE", "/api/receipts/"+r.Id.String(), "", 204, nil)
+	if e.txnOut(t, back).Review == nil {
+		t.Error("nobody will look at the refund again")
+	}
+}
+
+func TestReceiptWorthLessThanNothingIsAskedAbout(t *testing.T) {
+	e := newOrderEnv(t)
+	if r := e.read(t, "SHOP\n111 MILK 5.00\n222 JEANS 9.00-\n2026/03/10\n", ""); r.Status != "check" || r.TotalCents != 0 {
+		t.Fatalf("receipt = %+v", r)
+	}
+}
+
+func TestReceiptDoesNotListItsShopsOtherCharges(t *testing.T) {
+	e := newOrderEnv(t)
+	e.txn(t, e.hh, e.card, "2026-03-01", -9999, "COSTCO WHOLESALE W999")
+	e.txn(t, e.hh, e.card, "2026-03-11", -3778, "COSTCO WHOLESALE W999")
+	if r := e.read(t, costcoTrip, ""); r.Txn == nil {
+		t.Fatalf("receipt = %+v", r)
+	}
+	if l := e.charges(t, "open"); len(l) != 0 {
+		t.Errorf("%d charges listed to split", len(l))
+	}
+}
+
+func TestStuckReceiptIsReadAgain(t *testing.T) {
+	e := newOrderEnv(t)
+	jobs := func() (n int) {
+		t.Helper()
+		if err := e.a.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'receipt.read'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	r := e.addReceipt(t, costcoTrip, "", 202)
+	e.addReceipt(t, costcoTrip, "", 202)
+	if jobs() != 1 {
+		t.Fatalf("%d jobs for a receipt being read", jobs())
+	}
+	e.exec(t, `UPDATE receipt SET created_at = now() - interval '1 hour' WHERE id = $1`, r.Id)
+	e.addReceipt(t, costcoTrip, "", 202)
+	if jobs() != 2 {
+		t.Fatalf("%d jobs after it got stuck", jobs())
+	}
+}
+
+func TestAReaderThatPanicsOrRunsOutOfTimeFailsTheReceipt(t *testing.T) {
+	e := newOrderEnv(t)
+	run := orders.NewReceiptRunner()
+	run.Bind(e.a.orders)
+	r := e.addReceipt(t, "PANIC", "", 202)
+	if err := run.Read(t.Context(), orders.ReceiptArgs{HouseholdID: e.hh, ReceiptID: r.Id}, false); err == nil {
+		t.Fatal("no error")
+	}
+	if r = e.receipt(t, r.Id); r.Status != "failed" {
+		t.Errorf("after a panic: %s", r.Status)
+	}
+	r = e.addReceipt(t, costcoTrip, "", 202)
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := run.Read(ended, orders.ReceiptArgs{HouseholdID: e.hh, ReceiptID: r.Id}, true); err == nil {
+		t.Fatal("no error")
+	}
+	if r = e.receipt(t, r.Id); r.Status != "failed" {
+		t.Errorf("after the time ran out: %s", r.Status)
 	}
 }

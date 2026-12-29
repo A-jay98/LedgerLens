@@ -902,9 +902,14 @@ func (q *Queries) ProposeMatch(ctx context.Context, arg ProposeMatchParams) (uui
 }
 
 const releaseOrderMatchIfSplit = `-- name: ReleaseOrderMatchIfSplit :exec
-DELETE FROM order_match m
-WHERE m.txn_id = $1 AND m.household_id = $2 AND m.status = 'confirmed'
-  AND EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = m.txn_id AND s.source = 'order')
+WITH m AS (
+    SELECT x.id, o.source FROM order_match x JOIN online_order o ON o.id = x.order_id
+    WHERE x.txn_id = $1 AND x.household_id = $2 AND x.status = 'confirmed'
+      AND EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = x.txn_id AND s.source = 'order')
+), gone AS (
+    DELETE FROM order_match USING m WHERE order_match.id = m.id AND m.source <> 'receipt'
+)
+UPDATE order_match SET status = 'rejected' FROM m WHERE order_match.id = m.id AND m.source = 'receipt'
 `
 
 type ReleaseOrderMatchIfSplitParams struct {
@@ -913,6 +918,7 @@ type ReleaseOrderMatchIfSplitParams struct {
 }
 
 // The user replaced or removed the parts an order wrote: the order no longer explains the charge.
+// A receipt's pair is kept as rejected: receipts split by themselves, and must not do this one again.
 func (q *Queries) ReleaseOrderMatchIfSplit(ctx context.Context, arg ReleaseOrderMatchIfSplitParams) error {
 	_, err := q.db.Exec(ctx, releaseOrderMatchIfSplit, arg.TxnID, arg.HouseholdID)
 	return err
@@ -935,7 +941,7 @@ func (q *Queries) ReleaseOrderMatches(ctx context.Context, arg ReleaseOrderMatch
 
 const restoreReviewAfterUndo = `-- name: RestoreReviewAfterUndo :exec
 UPDATE txn t SET review = 'unsure', reviewed_at = NULL, updated_at = now()
-WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND t.kind IN ('spend', 'fee') AND t.amount_cents < 0
+WHERE t.id = $1 AND t.household_id = $2 AND t.category_id IS NULL AND (t.kind IN ('spend', 'fee') AND t.amount_cents < 0 OR t.kind = 'refund' AND t.amount_cents > 0)
   AND t.review IS NULL AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id)
 `
 

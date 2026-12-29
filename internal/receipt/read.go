@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -27,12 +29,16 @@ const (
 	maxPages    = 5
 	maxText     = 2 << 20
 	maxPicture  = 64 << 20
+	maxInfo     = 64 << 10
 	stepTimeout = 90 * time.Second
 	// good is a reading worth stopping at even if it does not add up.
 	minItems = 1
 )
 
 var (
+	heifSize = regexp.MustCompile(`(?m)^image: (\d+)x(\d+)`)
+	pdfPage  = regexp.MustCompile(`(?m)^Page +(\d+) size: +([\d.]+) x ([\d.]+) pts.*\nPage +\d+ rot: +(\d+)`)
+
 	// ErrUnreadable means the file is not a receipt this package can read.
 	ErrUnreadable = errors.New("receipt: unreadable")
 	// ErrUnavailable means a program needed to read it is not installed.
@@ -122,8 +128,27 @@ func convertHEIC(ctx context.Context, dir string, data []byte) ([]byte, error) {
 	if err := os.WriteFile(in, data, 0o600); err != nil {
 		return nil, err
 	}
+	// Converting takes memory for every pixel, so ask for the size first.
+	info, err := run(ctx, dir, maxInfo, "heif-info", in)
+	if err != nil {
+		return nil, err
+	}
+	sizes := heifSize.FindAllSubmatch(info, -1)
+	for _, m := range sizes {
+		w, _ := strconv.Atoi(string(m[1]))
+		h, _ := strconv.Atoi(string(m[2]))
+		if w < minSide || h < minSide || w > maxPixels/h {
+			return nil, ErrUnreadable
+		}
+	}
+	if len(sizes) == 0 || len(sizes) > maxPages {
+		return nil, ErrUnreadable
+	}
 	if _, err := run(ctx, dir, 1<<16, "heif-dec", "-q", "92", in, out); err != nil {
 		return nil, err
+	}
+	if len(sizes) > 1 { // then each gets a number; the first is the photo
+		out = filepath.Join(dir, "heic-1.jpg")
 	}
 	return load(out)
 }
@@ -145,16 +170,33 @@ func (x *Reader) readPDF(ctx context.Context, dir string, data []byte) (Result, 
 		}
 		return Result{Receipt: Parse(lines)}, nil
 	}
-	// A scan: its pages one under the other are one receipt.
-	if _, err := run(ctx, dir, 1<<10, "pdftoppm", "-scale-to-x", strconv.Itoa(workWidth), "-scale-to-y", "-1",
-		"-gray", "-png", "-l", last, in, filepath.Join(dir, "p")); err != nil {
+	// A scan: its pages one under the other are one receipt. The file says how
+	// large a page is drawn, so the size is worked out here and not left to it.
+	info, err := run(ctx, dir, maxInfo, "pdfinfo", "-f", "1", "-l", last, in)
+	if err != nil {
 		return Result{}, err
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "p*.png"))
 	var pages []*image.Gray
-	h := 0
-	for _, f := range files {
-		b, err := load(f)
+	for _, m := range pdfPage.FindAllSubmatch(info, -1) {
+		pw, _ := strconv.ParseFloat(string(m[2]), 64)
+		ph, _ := strconv.ParseFloat(string(m[3]), 64)
+		if turn := string(m[4]); turn == "90" || turn == "270" {
+			pw, ph = ph, pw
+		}
+		if pw < 1 || ph < 1 {
+			return Result{}, ErrUnreadable
+		}
+		w := min(workWidth, math.Sqrt(maxWork*pw/ph), maxSide*pw/ph)
+		if w < minSide || w*ph/pw < minSide {
+			return Result{}, ErrUnreadable
+		}
+		n := string(m[1])
+		out := filepath.Join(dir, "p"+n)
+		if _, err := run(ctx, dir, 1<<10, "pdftoppm", "-scale-to-x", strconv.Itoa(int(w)), "-scale-to-y", strconv.Itoa(int(w*ph/pw)),
+			"-gray", "-png", "-singlefile", "-f", n, "-l", n, in, out); err != nil {
+			return Result{}, err
+		}
+		b, err := load(out + ".png")
 		if err != nil {
 			return Result{}, err
 		}
@@ -162,25 +204,31 @@ func (x *Reader) readPDF(ctx context.Context, dir string, data []byte) (Result, 
 		if err != nil {
 			return Result{}, ErrUnreadable
 		}
-		if g = clean(g); h+g.Rect.Dy() > maxWork/workWidth {
-			break
-		}
-		h += g.Rect.Dy()
-		pages = append(pages, g)
+		pages = append(pages, clean(g))
 	}
 	if len(pages) == 0 {
 		return Result{}, ErrUnreadable
 	}
-	return readPage(ctx, dir, stack(pages, h))
+	return readPage(ctx, dir, stack(pages))
 }
 
-func stack(pages []*image.Gray, h int) *image.Gray {
+// stack puts pages under each other at one width, narrower when they are long
+// together, so that none is left out.
+func stack(pages []*image.Gray) *image.Gray {
 	if len(pages) == 1 {
 		return pages[0]
 	}
-	w := 0
+	tall := 0.0 // height for a width of one
 	for _, p := range pages {
-		w = max(w, p.Rect.Dx())
+		tall += float64(p.Rect.Dy()) / float64(p.Rect.Dx())
+	}
+	w := max(1, int(min(workWidth, math.Sqrt(maxWork/tall), maxSide/tall)))
+	h := 0
+	for i, p := range pages {
+		if p.Rect.Dx() != w {
+			pages[i] = shrink(p, w)
+		}
+		h += pages[i].Rect.Dy()
 	}
 	d := image.NewGray(image.Rect(0, 0, w, h))
 	for i := range d.Pix {

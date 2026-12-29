@@ -64,8 +64,9 @@ func decodeCursor(s string) (time.Time, uuid.UUID, error) {
 }
 
 // shops are the merchant names whose charges count as online orders: the
-// setting plus the shop of every imported order.
-func (s *Service) shops(ctx context.Context, q *dbq.Queries, household uuid.UUID) ([]string, error) {
+// setting plus the shop of every imported order. A receipt's shop counts for
+// matching only: one trip does not make every other charge there an order to split.
+func (s *Service) shops(ctx context.Context, q *dbq.Queries, household uuid.UUID, receipts bool) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	add := func(k string) {
@@ -82,7 +83,9 @@ func (s *Service) shops(ctx context.Context, q *dbq.Queries, household uuid.UUID
 		return nil, err
 	}
 	for _, r := range rows {
-		add(orderShop(r.Merchant))
+		if receipts || r.Source != OrderSourceReceipt {
+			add(orderShop(r.Merchant))
+		}
 	}
 	return out, nil
 }
@@ -215,7 +218,7 @@ func (s *Service) ListCharges(ctx context.Context, state, cursor string, limit i
 		return ChargePage{}, apperr.Invalid("state must be open, matched or all")
 	}
 	dq := dbq.New(s.pool)
-	shops, err := s.shops(ctx, dq, household)
+	shops, err := s.shops(ctx, dq, household, false)
 	if err != nil {
 		return ChargePage{}, err
 	}

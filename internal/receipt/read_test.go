@@ -3,8 +3,11 @@ package receipt_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
+	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"os/exec"
 	"testing"
@@ -89,6 +92,72 @@ func TestReadsPDFText(t *testing.T) {
 	}
 	if !r.Balanced() || r.Total != 1919 || len(r.Items) != 2 || r.View != nil {
 		t.Errorf("read %+v", r.Receipt)
+	}
+}
+
+func pngOf(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestRefusesOddSizes(t *testing.T) {
+	read := func(b []byte) error {
+		_, err := (&receipt.Reader{TempDir: t.TempDir()}).Read(t.Context(), b)
+		return err
+	}
+	for _, s := range []image.Point{{1, 1}, {100, 1}, {3000, 1}, {1, 3000}} {
+		if err := read(pngOf(t, image.NewGray(image.Rectangle{Max: s}))); !errors.Is(err, receipt.ErrUnreadable) {
+			t.Errorf("%v: %v", s, err)
+		}
+	}
+	// 8 bytes a pixel once decoded.
+	if err := read(pngOf(t, image.NewGray16(image.Rect(0, 0, 7000, 7000)))); !errors.Is(err, receipt.ErrUnreadable) {
+		t.Errorf("a very large deep picture: %v", err)
+	}
+	need(t, "pdfinfo", "pdftotext", "pdftoppm", "tesseract")
+	pdf := func(w, h int) []byte {
+		return []byte(fmt.Sprintf("%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 %d %d]>>endobj\ntrailer<</Root 1 0 R>>\n", w, h))
+	}
+	for _, s := range []image.Point{{1, 14400}, {14400, 1}, {50, 14400}} {
+		if err := read(pdf(s.X, s.Y)); !errors.Is(err, receipt.ErrUnreadable) {
+			t.Errorf("PDF page %v: %v", s, err)
+		}
+	}
+}
+
+func TestReadsALongScannedPDF(t *testing.T) {
+	need(t, "pdfinfo", "pdftotext", "pdftoppm", "tesseract")
+	f, err := os.Open("testdata/photo.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	src, err := jpeg.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The photo on top of a strip 14 times as tall as it is wide.
+	long := image.NewGray(image.Rect(0, 0, 1500, 21000))
+	draw.Draw(long, long.Rect, image.White, image.Point{}, draw.Src)
+	draw.Draw(long, src.Bounds(), src, image.Point{}, draw.Src)
+	var jpg bytes.Buffer
+	if err := jpeg.Encode(&jpg, long, nil); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"+
+		"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 225 3150]/Contents 4 0 R/Resources<</XObject<</I 5 0 R>>>>>>endobj\n"+
+		"4 0 obj<</Length 28>>stream\nq 225 0 0 3150 0 0 cm /I Do Q\nendstream endobj\n"+
+		"5 0 obj<</Type/XObject/Subtype/Image/Width 1500/Height 21000/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/DCTDecode/Length %d>>stream\n", jpg.Len())
+	b.Write(jpg.Bytes())
+	b.WriteString("\nendstream endobj\ntrailer<</Root 1 0 R>>\n")
+	r, err := (&receipt.Reader{TempDir: t.TempDir()}).Read(t.Context(), b.Bytes())
+	if err != nil || r.Total != 8495 {
+		t.Errorf("total %d, %v", r.Total, err)
 	}
 }
 

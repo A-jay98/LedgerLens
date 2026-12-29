@@ -225,6 +225,7 @@ SELECT t.id FROM txn t
 WHERE t.household_id = $1 AND t.amount_cents = $2
   AND t.kind NOT IN ('transfer', 'card_payment')
   AND t.posted_on BETWEEN $3::date AND $4::date
+  AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'user')
   AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id AND m.status = 'confirmed')
 ORDER BY t.posted_on, t.id
 LIMIT 5
@@ -312,7 +313,9 @@ FROM receipt r WHERE r.household_id = $1
       AND t.amount_cents = CASE WHEN r.refund THEN r.total_cents ELSE -r.total_cents END
       AND t.kind NOT IN ('transfer', 'card_payment')
       AND t.posted_on BETWEEN r.purchased_on - 3 AND r.purchased_on + 14
-      AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id AND m.status = 'confirmed')))
+      AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'user')
+      AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id
+        AND (m.status = 'confirmed' OR m.status = 'rejected' AND m.order_id = r.order_id))))
 ORDER BY created_at DESC, id DESC LIMIT $3
 `
 
@@ -396,7 +399,9 @@ func (q *Queries) LockReceipt(ctx context.Context, arg LockReceiptParams) (Recei
 }
 
 const lockReceiptByFile = `-- name: LockReceiptByFile :one
-SELECT id, status FROM receipt WHERE household_id = $1 AND sha256 = $2 FOR UPDATE
+SELECT r.id, r.status, (r.status = 'reading' AND r.created_at < now() - interval '15 minutes')::boolean AS stuck,
+    EXISTS (SELECT 1 FROM order_match m WHERE m.order_id = r.order_id AND m.status = 'confirmed') AS matched
+FROM receipt r WHERE r.household_id = $1 AND r.sha256 = $2 FOR UPDATE
 `
 
 type LockReceiptByFileParams struct {
@@ -405,14 +410,22 @@ type LockReceiptByFileParams struct {
 }
 
 type LockReceiptByFileRow struct {
-	ID     uuid.UUID
-	Status string
+	ID      uuid.UUID
+	Status  string
+	Stuck   bool
+	Matched bool
 }
 
+// stuck: its job is long gone (it may take 10 minutes) but it never got an answer.
 func (q *Queries) LockReceiptByFile(ctx context.Context, arg LockReceiptByFileParams) (LockReceiptByFileRow, error) {
 	row := q.db.QueryRow(ctx, lockReceiptByFile, arg.HouseholdID, arg.Sha256)
 	var i LockReceiptByFileRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.Stuck,
+		&i.Matched,
+	)
 	return i, err
 }
 
@@ -510,7 +523,7 @@ func (q *Queries) SetOrderRefund(ctx context.Context, arg SetOrderRefundParams) 
 }
 
 const setReceiptTxn = `-- name: SetReceiptTxn :exec
-UPDATE receipt SET txn_id = $3 WHERE id = $1 AND household_id = $2
+UPDATE receipt SET txn_id = $3, status = CASE status WHEN 'done' THEN 'check' ELSE status END WHERE id = $1 AND household_id = $2
 `
 
 type SetReceiptTxnParams struct {
@@ -519,6 +532,7 @@ type SetReceiptTxnParams struct {
 	TxnID       *uuid.UUID
 }
 
+// A person says which charge a receipt is for. An accepted one is looked at again.
 func (q *Queries) SetReceiptTxn(ctx context.Context, arg SetReceiptTxnParams) error {
 	_, err := q.db.Exec(ctx, setReceiptTxn, arg.ID, arg.HouseholdID, arg.TxnID)
 	return err

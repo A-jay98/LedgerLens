@@ -72,6 +72,8 @@ func (r Receipt) Balanced() bool {
 }
 
 var (
+	// "REFUND", "** REFUND **", "REFUND RECEIPT": the word with next to nothing around it.
+	refundHead = regexp.MustCompile(`(?i)^\W*(?:(?:customer|merchandise|sale|item|store|card)\s+)?(?:refund|return)(?:\s+(?:receipt|slip|transaction))?\W*$`)
 	// A price at the end of a line, with the minus either side and tax letters after it.
 	priceEnd = regexp.MustCompile(`(^|\s)([-~]?)\s?\$?\s?(\d{1,3}(?:,\d{3})+|\d{1,5})\s?[.,]\s?(\d{2})[\s.]?([-~—–]?)[\s.‘'’]?([A-Za-z*]{0,2})\W{0,4}$`)
 	noPoint  = regexp.MustCompile(`^(.*\S)\s+(\d{1,4})\s?(\d{2})(-?\s?[A-Za-z]{0,2})\W{0,3}$`)
@@ -220,7 +222,8 @@ func Parse(lines []Line) Receipt {
 	var pendName string // a name whose price is on the next line
 	var pendCode string
 	var tenders []int64
-	done := false // past the last item
+	done := false                               // past the last item
+	heading, plus, minus := false, false, false // what says whether money was paid or came back
 	for n, ln := range lines {
 		s := strings.TrimSpace(ln.Text)
 		if s == "" {
@@ -229,8 +232,9 @@ func Parse(lines []Line) Receipt {
 		if r.Date.IsZero() {
 			r.Date = findDate(s)
 		}
-		if strings.Contains(letters(s), "REFUND") && !strings.Contains(strings.ToUpper(s), "POLICY") {
-			r.Refund = r.Refund || n > 0
+		// A heading says it is a refund. Below the items the word is about the shop's rules.
+		if n > 0 && !done && len(r.Items) == 0 && refundHead.MatchString(s) {
+			heading = true
 		}
 		cents, code, before, priced := amount(s)
 		bare := false // the decimal point was not read
@@ -259,7 +263,7 @@ func Parse(lines []Line) Receipt {
 				if !r.HasSubtotal {
 					r.Subtotal, r.HasSubtotal = abs(cents), true
 				}
-				r.Refund = r.Refund && cents <= 0 || cents < 0
+				plus, minus = plus || cents > 0, minus || cents < 0
 				done = true
 				continue
 			case tax:
@@ -270,6 +274,7 @@ func Parse(lines []Line) Receipt {
 				if !r.HasTotal {
 					r.Total, r.HasTotal = abs(cents), true
 				}
+				minus = minus || cents < 0
 				done = true
 				continue
 			case tender:
@@ -343,6 +348,7 @@ func Parse(lines []Line) Receipt {
 		pendQty, pendUnit, pendName, pendCode = 0, 0, "", ""
 		r.Items = append(r.Items, it)
 	}
+	r.Refund = minus || heading && !plus
 	r.Merchant = merchant(lines)
 	r.settle(tenders)
 	return r

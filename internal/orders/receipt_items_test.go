@@ -56,6 +56,16 @@ func TestCategoriseLearnedThenGuessed(t *testing.T) {
 	}
 }
 
+func TestByCategoryNeverWritesANegativeLine(t *testing.T) {
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	got := byCategory([]ReceiptItem{
+		{Name: "A", PriceCents: 500, CategoryID: &a}, {Name: "B", PriceCents: 400, CategoryID: &b}, {Name: "BACK", PriceCents: -600, CategoryID: &c},
+	})
+	if len(got) != 1 || got[0].TotalCents != 300 {
+		t.Errorf("lines %+v", got)
+	}
+}
+
 func TestByCategoryKeepsTheTotal(t *testing.T) {
 	a, b, c := uuid.New(), uuid.New(), uuid.New()
 	got := byCategory([]ReceiptItem{

@@ -44,7 +44,7 @@ func lock(ctx context.Context, tx pgx.Tx, household uuid.UUID) error {
 
 // matchTx proposes and prunes inside a transaction that holds the household's lock.
 func (s *Service) matchTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, household uuid.UUID) (added, dropped int, err error) {
-	shops, err := s.shops(ctx, q, household)
+	shops, err := s.shops(ctx, q, household, true)
 	if err != nil {
 		return 0, 0, err
 	}

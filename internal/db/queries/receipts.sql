@@ -6,7 +6,10 @@ ON CONFLICT (household_id, sha256) DO NOTHING
 RETURNING id;
 
 -- name: LockReceiptByFile :one
-SELECT id, status FROM receipt WHERE household_id = $1 AND sha256 = $2 FOR UPDATE;
+-- stuck: its job is long gone (it may take 10 minutes) but it never got an answer.
+SELECT r.id, r.status, (r.status = 'reading' AND r.created_at < now() - interval '15 minutes')::boolean AS stuck,
+    EXISTS (SELECT 1 FROM order_match m WHERE m.order_id = r.order_id AND m.status = 'confirmed') AS matched
+FROM receipt r WHERE r.household_id = $1 AND r.sha256 = $2 FOR UPDATE;
 
 -- name: RequeueReceipt :exec
 UPDATE receipt SET status = 'reading', problem = '' WHERE id = $1 AND household_id = $2;
@@ -15,7 +18,8 @@ UPDATE receipt SET status = 'reading', problem = '' WHERE id = $1 AND household_
 UPDATE receipt SET status = 'failed', problem = $3 WHERE id = $1 AND household_id = $2 AND status = 'reading';
 
 -- name: SetReceiptTxn :exec
-UPDATE receipt SET txn_id = $3 WHERE id = $1 AND household_id = $2;
+-- A person says which charge a receipt is for. An accepted one is looked at again.
+UPDATE receipt SET txn_id = $3, status = CASE status WHEN 'done' THEN 'check' ELSE status END WHERE id = $1 AND household_id = $2;
 
 -- name: GetReceipt :one
 SELECT id, household_id, sha256, page_ref, uploaded_by, status, problem, merchant, purchased_on, tax_cents, total_cents, tax_by_code, refund, txn_id, order_id, created_at
@@ -36,7 +40,9 @@ FROM receipt r WHERE r.household_id = @household_id
       AND t.amount_cents = CASE WHEN r.refund THEN r.total_cents ELSE -r.total_cents END
       AND t.kind NOT IN ('transfer', 'card_payment')
       AND t.posted_on BETWEEN r.purchased_on - 3 AND r.purchased_on + 14
-      AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id AND m.status = 'confirmed')))
+      AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'user')
+      AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id
+        AND (m.status = 'confirmed' OR m.status = 'rejected' AND m.order_id = r.order_id))))
 ORDER BY created_at DESC, id DESC LIMIT @page_size;
 
 -- name: ListReceiptItems :many
@@ -100,6 +106,7 @@ SELECT t.id FROM txn t
 WHERE t.household_id = @household_id AND t.amount_cents = @amount_cents
   AND t.kind NOT IN ('transfer', 'card_payment')
   AND t.posted_on BETWEEN @first_day::date AND @last_day::date
+  AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'user')
   AND NOT EXISTS (SELECT 1 FROM order_match m WHERE m.txn_id = t.id AND m.status = 'confirmed')
 ORDER BY t.posted_on, t.id
 LIMIT 5;

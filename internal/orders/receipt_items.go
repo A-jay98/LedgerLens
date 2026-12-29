@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -204,20 +205,14 @@ func byCategory(items []ReceiptItem) []ItemInput {
 		g.total += it.NetCents() + it.TaxCents
 		g.names = append(g.names, it.Name)
 	}
-	slices.SortStableFunc(gs, func(a, b *group) int {
-		switch {
-		case a.total > b.total:
-			return -1
-		case a.total < b.total:
-			return 1
-		}
-		return 0
-	})
+	bySize := func(a, b *group) int { return cmp.Compare(b.total, a.total) }
+	slices.SortStableFunc(gs, bySize)
 	for len(gs) > 1 && gs[len(gs)-1].total <= 0 {
 		last := gs[len(gs)-1]
 		gs[0].total += last.total
 		gs[0].names = append(gs[0].names, last.names...)
 		gs = gs[:len(gs)-1]
+		slices.SortStableFunc(gs, bySize) // the largest may be so no more
 	}
 	out := make([]ItemInput, len(gs))
 	for i, g := range gs {

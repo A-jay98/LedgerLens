@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -66,16 +68,34 @@ type receiptWorker struct {
 func (*receiptWorker) Timeout(*river.Job[ReceiptArgs]) time.Duration { return 10 * time.Minute }
 
 func (w *receiptWorker) Work(ctx context.Context, job *river.Job[ReceiptArgs]) error {
-	w.runner.mu.RLock()
-	svc := w.runner.svc
-	w.runner.mu.RUnlock()
+	return w.runner.Read(ctx, job.Args, job.Attempt >= job.MaxAttempts)
+}
+
+// Read runs one attempt at a receipt.read job; last says that there is no other after it.
+func (r *ReceiptRunner) Read(ctx context.Context, args ReceiptArgs, last bool) (err error) {
+	r.mu.RLock()
+	svc := r.svc
+	r.mu.RUnlock()
 	if svc == nil {
 		return errors.New("orders: receipt worker not bound to a service")
 	}
-	err := svc.ReadReceipt(ctx, job.Args.HouseholdID, job.Args.ReceiptID)
-	if err != nil && job.Attempt >= job.MaxAttempts && ctx.Err() == nil {
-		// Out of retries: say so on the receipt instead of leaving it "reading".
-		return errors.Join(err, svc.failReceipt(ctx, job.Args.HouseholdID, job.Args.ReceiptID, problemUnreadable))
+	// Whatever ends the job for good, a timeout included, must be said on the
+	// receipt: nothing else takes it out of "reading".
+	giveUp := func() error {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return svc.failReceipt(fctx, args.HouseholdID, args.ReceiptID, problemUnreadable)
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			// The same file would do it again: no retry.
+			slog.ErrorContext(ctx, "receipts: reading panicked", "panic", p, "stack", string(debug.Stack()))
+			err = river.JobCancel(errors.Join(fmt.Errorf("receipt.read panicked: %v", p), giveUp()))
+		}
+	}()
+	err = svc.ReadReceipt(ctx, args.HouseholdID, args.ReceiptID)
+	if err != nil && last {
+		return errors.Join(err, giveUp())
 	}
 	return err
 }

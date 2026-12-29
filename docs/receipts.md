@@ -17,7 +17,8 @@ An accepted receipt becomes an online order (source `receipt`) with one line
 per category, so the matching and splitting of [orders](imports.md) apply. The
 charge is split at once if it is here, otherwise by the `orders` step when its
 statement is imported. That needs exactly one charge that fits and no parts made
-by a person; anything else is asked.
+by a person; anything else is asked. A split that a person removes or changes stays
+as they left it. Adding the receipt to that charge again brings it back.
 
 A receipt is accepted without asking (setting `receipts.auto_accept`) only when
 the items and tax add up to the total, no line was read with doubt, the shop and
@@ -38,6 +39,10 @@ Everything runs on the server; no picture, item name or amount goes to an LLM.
 - Tax goes to the items that carry its letter, using the printed breakdown.
 - Whatever does not add up is shown as an amount that is not on the list; it is
   never spread over the other items quietly.
+
+Uploads are untrusted: sizes are checked before anything is decoded, converted or
+drawn, and each program runs with limits on time, memory and output. A receipt
+whose job dies is marked failed; adding the same file again reads it again.
 
 Best input first: a PDF or screenshot from the shop's own app or site, then a
 flat photo in even light with all four edges showing. Long receipts in bad light

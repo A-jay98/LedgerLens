@@ -36,11 +36,14 @@ export function ReceiptPage() {
   const r = q.data
   if (r.status === 'reading')
     return (
-      <div role="status">
-        <EmptyState icon="receipt" title="Reading your receipt…">
-          This takes a few seconds. You can leave: it will be split on its own if everything is
-          clear.
-        </EmptyState>
+      <div className="flex flex-col gap-4">
+        <div role="status">
+          <EmptyState icon="receipt" title="Reading your receipt…">
+            This takes a few seconds. You can leave: it will be split on its own if everything is
+            clear.
+          </EmptyState>
+        </div>
+        <Remove r={r} />
       </div>
     )
   if (r.status === 'failed') return <Failed r={r} />
@@ -264,6 +267,31 @@ function Result({ r }: { r: Receipt }) {
         >
           {unsplit ? 'Yes, split it' : done ? 'Save' : 'Looks right'}
         </button>
+      )}
+      {r.merchant && r.purchasedOn && (
+        <details className="text-center text-sm text-ink-muted">
+          <summary className="cursor-pointer list-none underline">Wrong shop or day?</summary>
+          <div className="mt-2 flex gap-3 text-left">
+            <label className="flex flex-1 flex-col gap-1">
+              Shop
+              <input
+                className={`${input} w-full text-ink`}
+                maxLength={100}
+                value={edits.merchant ?? r.merchant}
+                onChange={(e) => edit({ merchant: e.target.value })}
+              />
+            </label>
+            <label className="flex flex-1 flex-col gap-1">
+              Day
+              <input
+                type="date"
+                className={`${input} w-full text-ink`}
+                value={edits.purchasedOn ?? r.purchasedOn}
+                onChange={(e) => edit({ purchasedOn: e.target.value })}
+              />
+            </label>
+          </div>
+        </details>
       )}
       <Remove r={r} />
 
