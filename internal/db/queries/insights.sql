@@ -169,3 +169,14 @@ WHERE s.household_id = $1 AND s.status = 'active' AND s.kind IN ('bill', 'subscr
               WHERE i.household_id = s.household_id AND i.account_id = s.account_id AND i.status = 'committed'
                 AND i.period_start <= s.next_on + sqlc.arg(grace)::int AND i.period_end >= s.next_on + sqlc.arg(grace)::int)
   AND (sqlc.narg(person_id)::uuid IS NULL OR lt.person_id = sqlc.narg(person_id)::uuid OR lt.shared);
+
+-- name: InsightsEstimatedOut :one
+-- A month's net spending, and how much of it is an estimate (parts made from past
+-- receipts, not from this charge's own).
+SELECT COALESCE(sum(-p.amount_cents), 0)::bigint AS spent_cents,
+       COALESCE(sum(-p.amount_cents) FILTER (WHERE s.source = 'estimate'), 0)::bigint AS estimated_cents,
+       count(DISTINCT p.txn_id) FILTER (WHERE s.source = 'estimate')::int AS charges
+FROM txn_part p
+LEFT JOIN txn_split s ON s.id = p.split_id
+WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = sqlc.arg(month)::date
+  AND (sqlc.narg(person_id)::uuid IS NULL OR p.person_id = sqlc.narg(person_id)::uuid);

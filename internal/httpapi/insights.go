@@ -118,3 +118,14 @@ func (s *Server) GetTrends(ctx context.Context, req GetTrendsRequestObject) (Get
 	}
 	return GetTrends200JSONResponse(out), nil
 }
+
+// GetEstimates says how much of a month's spending is an estimate.
+func (s *Server) GetEstimates(ctx context.Context, req GetEstimatesRequestObject) (GetEstimatesResponseObject, error) {
+	e, err := s.insights.Estimates(ctx, req.Params.Month, req.Params.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	return GetEstimates200JSONResponse(EstimateSummary{
+		Month: e.Month, SpentCents: e.SpentCents, EstimatedCents: e.EstimatedCents, Charges: e.Charges, Share: e.Share,
+	}), nil
+}

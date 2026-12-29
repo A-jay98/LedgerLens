@@ -159,7 +159,7 @@ WHERE i.id = @id AND i.order_id = o.id AND o.id = @order_id AND o.household_id =
 SELECT s.source, count(*)::int AS n FROM txn_split s WHERE s.txn_id = $1 GROUP BY s.source;
 
 -- name: DeleteOrderSplits :exec
-DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source = 'order';
+DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source IN ('order', 'estimate');
 
 -- name: RestoreReviewAfterUndo :exec
 -- Undoing a split puts an uncategorised charge back in Review: confirming had marked it reviewed.
@@ -210,3 +210,57 @@ SELECT txn_id FROM order_match WHERE order_id = $1 AND household_id = $2 AND sta
 -- name: DeleteOrder :execrows
 -- Items and matches go with it (cascade).
 DELETE FROM online_order WHERE id = $1 AND household_id = $2;
+
+-- name: EstimateHistory :many
+-- What the household's accepted receipts say each shop's money went to: per shop name
+-- and category, tax included. Items without a category say nothing and are left out.
+SELECT o.merchant, i.category_id::uuid AS category_id, sum(i.total_cents)::bigint AS total_cents
+FROM online_order o JOIN online_order_item i ON i.order_id = o.id
+WHERE o.household_id = @household_id AND o.source = 'receipt' AND NOT o.refund
+  AND o.ordered_on >= @since::date AND i.category_id IS NOT NULL AND i.total_cents > 0
+GROUP BY o.merchant, i.category_id;
+
+-- name: EstimateReceiptCounts :many
+SELECT o.merchant, count(*)::int AS receipts
+FROM online_order o
+WHERE o.household_id = @household_id AND o.source = 'receipt' AND NOT o.refund AND o.ordered_on >= @since::date
+GROUP BY o.merchant;
+
+-- name: ListEstimateCandidates :many
+-- Charges at the given shops that nothing explains yet: no part a person or a receipt
+-- made, no category a person chose, no live match, not declined.
+SELECT t.id, t.amount_cents, replace(lower(m.key), ' ', '')::text AS shop,
+       EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source = 'estimate') AS estimated
+FROM txn t JOIN merchant m ON m.id = t.merchant_id
+WHERE t.household_id = @household_id
+  AND ((t.amount_cents < 0 AND t.kind = 'spend') OR (t.amount_cents > 0 AND t.kind = 'refund'))
+  AND NOT t.estimate_declined AND t.category_source IS DISTINCT FROM 'user'
+  AND abs(t.amount_cents) >= @min_cents::bigint
+  AND NOT EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source <> 'estimate')
+  AND NOT EXISTS (SELECT 1 FROM order_match x WHERE x.txn_id = t.id AND x.status IN ('suggested', 'confirmed'))
+  AND EXISTS (SELECT 1 FROM unnest(@shops::text[]) s WHERE s <> '' AND position(s in replace(lower(m.key), ' ', '')) > 0)
+  AND t.id > @after
+ORDER BY t.id
+LIMIT @page_size;
+
+-- name: ListEstimatedTxns :many
+SELECT DISTINCT s.txn_id FROM txn_split s JOIN txn t ON t.id = s.txn_id
+WHERE t.household_id = $1 AND s.source = 'estimate';
+
+-- name: LockTxnForEstimate :one
+-- Re-reads, under the row lock, what makes a charge eligible.
+SELECT t.id, t.amount_cents,
+       COALESCE(t.estimate_declined OR t.category_source IS NOT DISTINCT FROM 'user'
+        OR EXISTS (SELECT 1 FROM txn_split s WHERE s.txn_id = t.id AND s.source <> 'estimate'), false)::boolean AS blocked
+FROM txn t WHERE t.id = $1 AND t.household_id = $2 FOR UPDATE;
+
+-- name: DeleteEstimateSplits :exec
+DELETE FROM txn_split s USING txn t WHERE s.txn_id = t.id AND t.id = $1 AND t.household_id = $2 AND s.source = 'estimate';
+
+-- name: InsertEstimateSplits :exec
+INSERT INTO txn_split (id, txn_id, amount_cents, category_id, person_id, label, source)
+SELECT unnest(@ids::uuid[]), @txn_id, unnest(@amounts::bigint[]), unnest(@category_ids::uuid[]),
+       NULL, unnest(@labels::text[]), 'estimate';
+
+-- name: DeclineEstimate :exec
+UPDATE txn SET estimate_declined = true WHERE id = $1 AND household_id = $2;

@@ -309,3 +309,37 @@ func sortedRoots(m map[uuid.UUID]struct{}) []uuid.UUID {
 	})
 	return r
 }
+
+// Estimates is how much of a month's spending is an estimate.
+type Estimates struct {
+	Month          string
+	SpentCents     int64
+	EstimatedCents int64
+	Charges        int
+	Share          float64
+}
+
+// Estimates answers for a month (default: see Months) and an optional person.
+func (s *Service) Estimates(ctx context.Context, month *string, person *uuid.UUID) (Estimates, error) {
+	hh, err := s.householdAndPerson(ctx, person)
+	if err != nil {
+		return Estimates{}, err
+	}
+	sn, err := s.load(ctx, hh, nil)
+	if err != nil {
+		return Estimates{}, err
+	}
+	m, err := s.pickMonth(sn, month)
+	if err != nil {
+		return Estimates{}, err
+	}
+	r, err := dbq.New(s.pool).InsightsEstimatedOut(ctx, dbq.InsightsEstimatedOutParams{HouseholdID: hh, Month: pgDate(m.first()), PersonID: person})
+	if err != nil {
+		return Estimates{}, fmt.Errorf("insights: estimates: %w", err)
+	}
+	out := Estimates{Month: m.String(), SpentCents: r.SpentCents, EstimatedCents: r.EstimatedCents, Charges: int(r.Charges)}
+	if r.SpentCents > 0 {
+		out.Share = min(1, max(0, float64(r.EstimatedCents)/float64(r.SpentCents)))
+	}
+	return out, nil
+}

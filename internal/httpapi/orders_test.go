@@ -20,6 +20,7 @@ import (
 // orderEnv is a txnEnv with the real categorise and orders steps.
 type orderEnv struct {
 	*txnEnv
+	st  *settings.Store
 	run func(t *testing.T)
 }
 
@@ -33,6 +34,7 @@ func newOrderEnv(t *testing.T) *orderEnv {
 	if err := st.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	e.st = st
 	cat := categorise.New(categorise.Config{Pool: e.a.pool, Settings: st})
 	os := orders.New(orders.Config{Pool: e.a.pool, Settings: st})
 	e.run = func(t *testing.T) {

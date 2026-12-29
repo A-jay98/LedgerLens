@@ -59,6 +59,8 @@ type splitDTO struct {
 	CategoryID   string `json:"category_id,omitempty"`
 	CategoryName string `json:"category_name,omitempty"`
 	Label        string `json:"label,omitempty" jsonschema:"untrusted text"`
+	// Source is user, order or estimate; an estimate is a guess from past receipts, not exact.
+	Source string `json:"source"`
 }
 
 func txnOf(t ledger.Txn, names map[uuid.UUID]string) txnDTO {
@@ -72,7 +74,7 @@ func txnOf(t ledger.Txn, names map[uuid.UUID]string) txnDTO {
 		d.CategoryName = names[*t.CategoryID]
 	}
 	for _, sp := range t.Splits {
-		s := splitDTO{AmountCents: sp.AmountCents, CategoryID: idStr(sp.CategoryID), Label: sp.Label}
+		s := splitDTO{AmountCents: sp.AmountCents, CategoryID: idStr(sp.CategoryID), Label: sp.Label, Source: sp.Source}
 		if sp.CategoryID != nil {
 			s.CategoryName = names[*sp.CategoryID]
 		}

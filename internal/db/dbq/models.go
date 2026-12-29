@@ -408,30 +408,31 @@ type StatementFile struct {
 }
 
 type Txn struct {
-	ID             uuid.UUID
-	HouseholdID    uuid.UUID
-	AccountID      uuid.UUID
-	ImportID       uuid.UUID
-	Fingerprint    string
-	PostedOn       pgtype.Date
-	TxnOn          pgtype.Date
-	AmountCents    int64
-	Description    string
-	MerchantID     uuid.UUID
-	Kind           string
-	KindSource     string
-	CategoryID     *uuid.UUID
-	CategorySource *string
-	PersonID       *uuid.UUID
-	PersonSource   *string
-	RuleID         *uuid.UUID
-	CategoryHint   string
-	Review         *string
-	ReviewedAt     *time.Time
-	Note           string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Shared         bool
+	ID               uuid.UUID
+	HouseholdID      uuid.UUID
+	AccountID        uuid.UUID
+	ImportID         uuid.UUID
+	Fingerprint      string
+	PostedOn         pgtype.Date
+	TxnOn            pgtype.Date
+	AmountCents      int64
+	Description      string
+	MerchantID       uuid.UUID
+	Kind             string
+	KindSource       string
+	CategoryID       *uuid.UUID
+	CategorySource   *string
+	PersonID         *uuid.UUID
+	PersonSource     *string
+	RuleID           *uuid.UUID
+	CategoryHint     string
+	Review           *string
+	ReviewedAt       *time.Time
+	Note             string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Shared           bool
+	EstimateDeclined bool
 }
 
 type TxnLink struct {

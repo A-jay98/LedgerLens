@@ -5,7 +5,12 @@ import { useAccounts } from '../../api/hooks/accounts'
 import { useCategoryIndex } from '../../api/hooks/categories'
 import { usePersons } from '../../api/hooks/household'
 import { useNamePlace } from '../../api/hooks/places'
-import { type Txn, type TxnUpdate, useUpdateTransaction } from '../../api/hooks/transactions'
+import {
+  type Txn,
+  type TxnUpdate,
+  useDeclineEstimate,
+  useUpdateTransaction,
+} from '../../api/hooks/transactions'
 import { Amount } from '../../components/Amount'
 import { CategoryPicker } from '../../components/CategoryPicker'
 import { CategoryPill } from '../../components/CategoryPill'
@@ -109,6 +114,8 @@ function EditForm({
   const nameChanged = placeName.trim() !== '' && placeName.trim() !== place.name
   const suggested = txn.suggestedCategoryId
   const split = txn.splits.length > 0
+  const estimate = split && txn.splits.every((s) => s.source === 'estimate')
+  const decline = useDeclineEstimate()
 
   // Review is answered by changing something, or by confirming a category (or a transfer) that is
   // already there. A row with no category cannot be confirmed as it is.
@@ -234,7 +241,28 @@ function EditForm({
           kind={kind === 'income' ? 'income' : 'spend'}
         />
       )}
-      {split && !splitting && (
+      {estimate && !splitting && (
+        <div className="flex flex-col gap-2 rounded-xl bg-warn-soft p-3 text-sm text-warn">
+          <p>
+            <strong>Estimate.</strong> No receipt for this trip, so it is split like your past
+            receipts here:{' '}
+            {txn.splits.map((s) => index.path(s.categoryId) || 'No category').join(', ')}. Add the
+            receipt to make it exact.
+          </p>
+          <div>
+            <button
+              type="button"
+              className={btn}
+              disabled={decline.isPending}
+              onClick={() => decline.mutate(txn.id, { onSuccess: onClose })}
+            >
+              Remove estimate
+            </button>
+          </div>
+          <ErrorLine error={decline.error} />
+        </div>
+      )}
+      {split && !estimate && !splitting && (
         <p className="text-sm text-ink-muted">
           Split into {txn.splits.length} parts:{' '}
           {txn.splits.map((s) => index.path(s.categoryId) || 'No category').join(', ')}.

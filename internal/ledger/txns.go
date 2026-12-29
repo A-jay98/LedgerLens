@@ -437,6 +437,12 @@ func (s *Service) UpdateTxn(ctx context.Context, id uuid.UUID, p TxnPatch) (Txn,
 		}); err != nil {
 			return err
 		}
+		if p.CategoryID != nil {
+			// The person chose the category: an estimate no longer stands for this charge.
+			if err := q.DeleteEstimateSplits(ctx, dbq.DeleteEstimateSplitsParams{ID: id, HouseholdID: sc.household}); err != nil {
+				return err
+			}
+		}
 		if p.Kind != nil && moves {
 			if err := q.ReleaseOrderMatches(ctx, dbq.ReleaseOrderMatchesParams{TxnID: id, HouseholdID: sc.household}); err != nil {
 				return err
