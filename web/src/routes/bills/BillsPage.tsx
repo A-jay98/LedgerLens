@@ -43,9 +43,7 @@ export function BillsPage() {
 
   return (
     <>
-      <PageHeader title="Bills &amp; subscriptions">
-        Repeating charges, found from your statements.
-      </PageHeader>
+      <PageHeader title="Bills &amp; subscriptions" />
       {b && g ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -58,7 +56,6 @@ export function BillsPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4">
               <Reactivated g={g} onManage={setManaging} />
-              <Summary b={b} />
               <HeadsUp g={g} />
               <section className={card} aria-labelledby="bills-next">
                 <h2
@@ -75,8 +72,19 @@ export function BillsPage() {
                   <p className="text-sm text-ink-muted">Nothing is due in the next 30 days.</p>
                 ) : (
                   <>
-                    <Calendar now={now} items={upcoming} index={index} />
                     <Agenda now={now} items={upcoming} index={index} />
+                    <details className="group mt-3">
+                      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 text-sm font-medium text-brand">
+                        <Icon
+                          name="chevR"
+                          className="size-4 transition-transform group-open:rotate-90"
+                        />
+                        Show as a calendar
+                      </summary>
+                      <div className="mt-2">
+                        <Calendar now={now} items={upcoming} index={index} />
+                      </div>
+                    </details>
                   </>
                 )}
               </section>
@@ -102,6 +110,15 @@ export function BillsPage() {
                   onManage={setManaging}
                 />
               </div>
+              <details className="group">
+                <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium text-brand hover:bg-surface-2">
+                  <Icon name="chevR" className="size-4 transition-transform group-open:rotate-90" />
+                  How your month splits
+                </summary>
+                <div className="mt-2">
+                  <Summary b={b} />
+                </div>
+              </details>
               <SetAside list={g.setAside} />
             </div>
           )}

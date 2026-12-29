@@ -44,8 +44,13 @@ export function useUpdateTransaction() {
   return useMutation({
     mutationFn: async ({ id, ...body }: TxnUpdate & { id: string }) =>
       must(await api.PATCH('/transactions/{id}', { params: { path: { id } }, body })),
-    // A rule can recategorise others, so refresh the lists and the figures.
-    onSuccess: () => invalidate(qc, ...LEDGER),
+    // A rule can recategorise others, so refresh the lists and the figures. The server applies a
+    // new rule to the rest of the ledger in a background pass, so look again shortly after:
+    // otherwise Review's count stays one step behind until the next refetch.
+    onSuccess: (_data, vars) => {
+      if (vars.rule) for (const ms of [1500, 5000]) setTimeout(() => invalidate(qc, ...LEDGER), ms)
+      return invalidate(qc, ...LEDGER)
+    },
   })
 }
 

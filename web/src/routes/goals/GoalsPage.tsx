@@ -28,9 +28,7 @@ export function GoalsPage() {
 
   return (
     <>
-      <PageHeader title="Goals">
-        Small targets, honest numbers. Goals are for the whole household.
-      </PageHeader>
+      <PageHeader title="Goals" />
       {!g ? (
         <Loading query={q} />
       ) : (
@@ -65,12 +63,18 @@ export function GoalsPage() {
             {nothingYet(g) && g.keptHistory.length === 0 && <FirstRun />}
             <KeptCard g={g} onEdit={(goal) => setDraft(draftOf(goal))} onNew={setDraft} />
             <CapsCard g={g} onEdit={(goal) => setDraft(draftOf(goal))} onNew={setDraft} />
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <StreaksCard g={g} />
-              <ChangesCard g={g} />
-            </div>
             <DaresCard g={g} />
             <BadgesCard g={g} />
+            <details className="group">
+              <summary className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium text-brand hover:bg-surface-2">
+                <Icon name="chevR" className="size-4 transition-transform group-open:rotate-90" />
+                Streaks and month on month
+              </summary>
+              <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <StreaksCard g={g} />
+                <ChangesCard g={g} />
+              </div>
+            </details>
           </div>
         </>
       )}
