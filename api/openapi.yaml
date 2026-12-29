@@ -41,6 +41,8 @@ tags:
     description: The ledger and its Review queue.
   - name: insights
     description: Read-only totals computed from the ledger.
+  - name: receipts
+    description: Store receipts, read on the server and used to split their charge by category.
   - name: orders
     description: Online orders and the card charges they explain.
 paths:
@@ -1466,6 +1468,118 @@ paths:
               schema: { $ref: "#/components/schemas/OrderCharge" }
         default:
           $ref: "#/components/responses/Problem"
+  /receipts:
+    get:
+      operationId: listReceipts
+      tags: [receipts]
+      x-roles: [user]
+      summary: "Receipts, latest first"
+      parameters:
+        - { name: open, in: query, description: "Only receipts that need a person: not accepted yet, or accepted while a charge that may be theirs is not split.", schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { type: object, required: [receipts], properties: { receipts: { type: array, items: { $ref: "#/components/schemas/Receipt" } } } }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: uploadReceipt
+      tags: [receipts]
+      x-roles: [user]
+      summary: "Add a receipt"
+      description: |
+        The body is the file itself (JPEG, PNG, HEIC or PDF, 20 MB at most). It is read in the
+        background: poll `GET /receipts/{id}` while `status` is `reading`. A receipt that adds up and
+        whose items all have a category is accepted at once (`receipts.auto_accept`); it splits its
+        charge now or when the charge is imported. The same file again answers with the receipt it
+        already is.
+      parameters:
+        - { name: txn, in: query, description: "The transaction it belongs to. Default: found by shop, amount and date.", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "202":
+          description: "Stored; being read."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags: [receipts]
+      x-roles: [user]
+      summary: "One receipt"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: saveReceipt
+      tags: [receipts]
+      x-roles: [user]
+      summary: "Accept a receipt, with any corrections"
+      description: |
+        The items replace those stored. They and the tax must add up to the total. The category of
+        each item is remembered for the shop. The receipt's charge is split by category, again if it
+        was already; a charge with parts a person made answers 409.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReceiptWrite" }
+      responses:
+        "200":
+          description: "Saved."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteReceipt
+      tags: [receipts]
+      x-roles: [user]
+      summary: "Remove a receipt, its file and the split it made"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: "Removed."
+        default:
+          $ref: "#/components/responses/Problem"
+  /receipts/{id}/page:
+    get:
+      operationId: getReceiptPage
+      tags: [receipts]
+      x-roles: [user]
+      summary: "The receipt as a straightened picture"
+      description: "404 when it was a PDF with text, which has no picture."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: "OK."
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
   /months:
     get:
       operationId: listMonths
@@ -2356,7 +2470,7 @@ components:
       required: [id, source, merchant, orderRef, orderedOn, totalCents, paymentHint, items, matches]
       properties:
         id: { type: string, format: uuid }
-        source: { type: string, enum: [amazon_export, email, manual] }
+        source: { type: string, enum: [amazon_export, email, manual, receipt] }
         merchant: { type: string }
         orderRef: { type: string }
         orderedOn: { type: string, format: date }
@@ -2364,6 +2478,60 @@ components:
         paymentHint: { type: string }
         items: { type: array, items: { $ref: "#/components/schemas/OrderItem" } }
         matches: { type: array, description: "Live matches (not rejected).", items: { $ref: "#/components/schemas/OrderMatchRef" } }
+    ReceiptItem:
+      type: object
+      required: [id, name, quantity, netCents, taxCents, unsure, top, bottom, categorySource]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "As printed." }
+        quantity: { type: integer }
+        netCents: { type: integer, format: int64, description: "Before tax, discounts taken off. Negative for something returned." }
+        taxCents: { type: integer, format: int64, description: "This item's share of the tax." }
+        unsure: { type: boolean, description: "The reading is in doubt." }
+        top: { type: number, description: "Where the line is on the page, as a fraction of its height. top and bottom are 0 when unknown." }
+        bottom: { type: number }
+        categoryId: { type: string, format: uuid }
+        categorySource: { type: string, enum: ["", learned, guess, user], description: "learned: from an earlier receipt. guess: from the item's name or its being untaxed food." }
+    Receipt:
+      type: object
+      required: [id, status, problem, merchant, taxCents, totalCents, refund, hasPage, createdAt, items, candidates]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [reading, check, done, failed], description: "check: needs a person. done: accepted." }
+        problem: { type: string, enum: ["", unreadable, unavailable], description: "Why it failed. unavailable: a program is missing on the server." }
+        merchant: { type: string }
+        purchasedOn: { type: string, format: date, description: "Absent when not found on the receipt." }
+        taxCents: { type: integer, format: int64 }
+        totalCents: { type: integer, format: int64, description: "Positive, for a refund too. The items and tax may not add up to it until the receipt is accepted." }
+        refund: { type: boolean }
+        hasPage: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/ReceiptItem" } }
+        txn: { $ref: "#/components/schemas/Txn" }
+        candidates: { type: array, description: "Transactions of the same amount around the same day, when txn is absent.", items: { $ref: "#/components/schemas/Txn" } }
+    ReceiptWrite:
+      type: object
+      additionalProperties: false
+      required: [merchant, purchasedOn, taxCents, totalCents, items]
+      properties:
+        merchant: { type: string, maxLength: 100 }
+        purchasedOn: { type: string, format: date }
+        taxCents: { type: integer, format: int64, minimum: 0 }
+        totalCents: { type: integer, format: int64, minimum: 1 }
+        txnId: { type: string, format: uuid, description: "The transaction to split. Default: as it was, or found." }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 300
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, netCents, categoryId]
+            properties:
+              id: { type: string, format: uuid, description: "Absent for a line that was not read." }
+              name: { type: string, maxLength: 200 }
+              netCents: { type: integer, format: int64 }
+              categoryId: { type: string, format: uuid }
     OrderPage:
       type: object
       required: [orders]

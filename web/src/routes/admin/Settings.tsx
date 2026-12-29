@@ -162,6 +162,7 @@ const TITLES: Record<string, string> = {
   categorise: 'Categorisation',
   reminders: 'Reminders',
   orders: 'Orders',
+  receipts: 'Receipts',
 }
 
 /** The settings that belong to one admin tab, as editors, with no page chrome. */

@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/a-jay98/ledgerlens/internal/toolrun"
 )
 
 // Limits for OCR. Every child process is bounded in time (a context deadline
@@ -275,40 +275,18 @@ func (x *OCRExtractor) run(ctx context.Context, dir, bin string, maxOut int, arg
 	if d <= 0 {
 		d = stepTimeout
 	}
-	cctx, cancel := context.WithTimeout(ctx, d)
-	defer cancel()
-	//nolint:gosec // bin is operator configuration; args are flags and our own temp paths
-	cmd := exec.CommandContext(cctx, bin, args...)
-	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 2 * time.Second
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "LC_ALL=C.UTF-8", "OMP_THREAD_LIMIT=2"}
-	if v := os.Getenv("TESSDATA_PREFIX"); v != "" {
-		cmd.Env = append(cmd.Env, "TESSDATA_PREFIX="+v)
-	}
-	out := &limitedBuffer{max: maxOut}
-	cmd.Stdout, cmd.Stderr = out, &limitedBuffer{max: 8 << 10}
-	runErr := cmd.Run()
-
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if cctx.Err() != nil {
-		return nil, errStepTimeout
-	}
-	var ee *exec.ExitError
+	out, err := toolrun.Run(ctx, dir, d, maxOut, bin, args...)
 	switch {
-	case runErr == nil:
-	case errors.Is(runErr, exec.ErrNotFound), errors.Is(runErr, os.ErrNotExist), errors.Is(runErr, os.ErrPermission):
+	case errors.Is(err, toolrun.ErrTimeout):
+		return nil, errStepTimeout
+	case errors.Is(err, toolrun.ErrUnavailable):
 		return nil, fmt.Errorf("%w: %s", ErrOCRUnavailable, filepath.Base(bin))
-	case errors.As(runErr, &ee):
+	case errors.Is(err, toolrun.ErrFailed):
 		return nil, unreadable("the scan could not be read")
-	default:
-		return nil, fmt.Errorf("ocr: run %s: %w", filepath.Base(bin), runErr)
-	}
-	if out.over {
+	case errors.Is(err, toolrun.ErrOutput):
 		return nil, unreadable("the scan produced too much text")
+	case err != nil:
+		return nil, fmt.Errorf("ocr: %w", err)
 	}
-	return out.Bytes(), nil
+	return out, nil
 }

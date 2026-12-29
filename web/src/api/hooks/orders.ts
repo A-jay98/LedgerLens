@@ -9,6 +9,9 @@ export type OrderMatch = components['schemas']['OrderMatch']
 export type Order = components['schemas']['Order']
 export type OrderWrite = components['schemas']['OrderWrite']
 export type OrderApply = components['schemas']['OrderApply']
+/** The receipt an order was read from, if it was. */
+export const receiptOf = (o: Order) =>
+  o.source === 'receipt' ? o.orderRef.replace(/^receipt-/, '') : undefined
 export type OrderState = 'open' | 'matched'
 
 /** Online shops' card charges with the orders that may explain them. */

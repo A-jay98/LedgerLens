@@ -107,7 +107,7 @@ not blank:
 - `pdfinfo` for the page count and sizes; a page that is blank at 36 dpi is skipped.
 - `pdftoppm -r 300 -gray -png` one page at a time (lower dpi if the page would
   exceed 40 megapixels, refused under 100 dpi), then `tesseract --psm 6 -c
-  preserve_interword_spaces=1` with `OMP_THREAD_LIMIT=2`. The page image is
+  preserve_interword_spaces=1` with `OMP_THREAD_LIMIT=1`. The page image is
   deleted at once; the working directory is private under `os.TempDir()`.
 - At most 30 pages need OCR (else unreadable, "split it"). Each child process
   has a 2-minute limit, the file 9 minutes (the job 10); children run in their

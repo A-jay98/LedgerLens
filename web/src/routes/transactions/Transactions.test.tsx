@@ -200,7 +200,7 @@ it('accepts every ready suggestion in one go', async () => {
   renderWithProviders(<Review />)
   const accept = await screen.findByRole('button', { name: 'Accept 1 suggestion' })
   expect(screen.getByText('3 transactions need a look.')).toBeInTheDocument()
-  expect(calls[0]?.query.get('review')).toBe('true')
+  expect(calls.find((c) => c.path === '/api/transactions')?.query.get('review')).toBe('true')
   fireEvent.click(accept)
   await waitFor(() =>
     expect(calls.find((c) => c.path === '/api/review/accept')?.body).toEqual({ ids: [fuel.id] }),

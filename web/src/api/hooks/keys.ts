@@ -16,6 +16,7 @@ export const K = {
   goals: 'goals',
   deviceTokens: 'device-tokens',
   orders: 'orders',
+  receipts: 'receipts',
 } as const
 
 type Root = (typeof K)[keyof typeof K]

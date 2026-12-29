@@ -104,22 +104,27 @@ func (s *Service) Pick(ctx context.Context, txn, order uuid.UUID, shipment strin
 			return err
 		}
 		q := dbq.New(tx)
-		if err := s.checkPair(ctx, q, household, txn, order, shipment); err != nil {
-			return err
-		}
-		id, err := q.UpsertUserMatch(ctx, dbq.UpsertUserMatchParams{
-			ID: uuid.Must(uuid.NewV7()), HouseholdID: household, TxnID: txn, OrderID: order, Shipment: shipment,
-		})
-		if err != nil {
-			return err
-		}
-		m, err := q.LockMatch(ctx, dbq.LockMatchParams{ID: id, HouseholdID: household})
-		if err != nil {
-			return err
-		}
-		return s.decideTx(ctx, tx, q, household, m, StatusConfirmed, apply)
+		return s.pickTx(ctx, tx, q, household, txn, order, shipment, apply)
 	})
 	return txn, err
+}
+
+// pickTx confirms an order for a charge inside a transaction that holds the household's lock.
+func (s *Service) pickTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, household, txn, order uuid.UUID, shipment string, apply Apply) error {
+	if err := s.checkPair(ctx, q, household, txn, order, shipment); err != nil {
+		return err
+	}
+	id, err := q.UpsertUserMatch(ctx, dbq.UpsertUserMatchParams{
+		ID: uuid.Must(uuid.NewV7()), HouseholdID: household, TxnID: txn, OrderID: order, Shipment: shipment,
+	})
+	if err != nil {
+		return err
+	}
+	m, err := q.LockMatch(ctx, dbq.LockMatchParams{ID: id, HouseholdID: household})
+	if err != nil {
+		return err
+	}
+	return s.decideTx(ctx, tx, q, household, m, StatusConfirmed, apply)
 }
 
 func (a Apply) validate() error {
@@ -144,12 +149,13 @@ func (s *Service) checkPair(ctx context.Context, q *dbq.Queries, household, txn,
 	} else if err != nil {
 		return err
 	}
-	if c.AmountCents >= 0 || c.Kind == "transfer" || c.Kind == "card_payment" {
-		return apperr.Invalid("only a purchase can be explained by an order")
-	}
-	if _, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: order, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
+	o, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: order, HouseholdID: household})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return apperr.NotFound()
 	} else if err != nil {
+		return err
+	}
+	if err := explains(o.Refund, c.AmountCents, c.Kind); err != nil {
 		return err
 	}
 	if shipment != "" {
@@ -160,6 +166,18 @@ func (s *Service) checkPair(ctx context.Context, q *dbq.Queries, household, txn,
 		if scopeTotal(os[0], shipment) == 0 {
 			return apperr.Invalid("the order has no such shipment")
 		}
+	}
+	return nil
+}
+
+// explains checks that an order can be behind a transaction: a purchase behind
+// money out, a refund behind money in.
+func explains(refund bool, amount int64, kind string) error {
+	if kind == "transfer" || kind == "card_payment" || amount == 0 || !refund && amount > 0 {
+		return apperr.Invalid("only a purchase can be explained by an order")
+	}
+	if refund && amount < 0 {
+		return apperr.Invalid("a refund receipt cannot explain a purchase")
 	}
 	return nil
 }
@@ -187,8 +205,12 @@ func (s *Service) decideTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, house
 	if err != nil {
 		return err
 	}
-	if c.AmountCents >= 0 || c.Kind == "transfer" || c.Kind == "card_payment" {
-		return apperr.Invalid("only a purchase can be explained by an order")
+	o, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: m.OrderID, HouseholdID: household})
+	if err != nil {
+		return err
+	}
+	if err := explains(o.Refund, c.AmountCents, c.Kind); err != nil {
+		return err
 	}
 	n, err := q.ConfirmedMatchConflicts(ctx, dbq.ConfirmedMatchConflictsParams{
 		HouseholdID: household, SkipID: m.ID, TxnID: m.TxnID, OrderID: m.OrderID, Shipment: m.Shipment,
@@ -300,15 +322,20 @@ func writeSplits(ctx context.Context, q *dbq.Queries, txn uuid.UUID, amount int6
 	for i, it := range items {
 		totals[i] = it.TotalCents
 	}
-	parts, err := Spread(totals, -amount)
+	parts, err := Spread(totals, abs(amount))
 	if err != nil {
 		return false, apperr.Invalid("the order's items cannot be spread over this charge")
+	}
+	if amount < 0 { // the parts take the transaction's sign
+		for i := range parts {
+			parts[i] = -parts[i]
+		}
 	}
 	in := dbq.InsertOrderSplitsParams{TxnID: txn}
 	all := true
 	for i, it := range items {
 		in.Ids = append(in.Ids, uuid.Must(uuid.NewV7()))
-		in.Amounts = append(in.Amounts, -parts[i])
+		in.Amounts = append(in.Amounts, parts[i])
 		c := uuid.Nil
 		switch {
 		case it.CategoryID != nil:

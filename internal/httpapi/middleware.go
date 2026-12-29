@@ -213,13 +213,18 @@ func checkOrigin(r *http.Request, want string) error {
 	}
 }
 
+var uploadLimits = map[string]int64{
+	ServerUrlApi + "/uploads":  imports.MaxUploadBytes,
+	ServerUrlApi + "/receipts": orders.MaxReceiptBytes,
+}
+
 // limitBody caps request bodies so a client can't make the server buffer
-// megabytes for the validator. The statement upload alone may carry a file.
+// megabytes for the validator. Only the uploads may carry a file.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxBodyBytes)
-		if r.Method == http.MethodPost && r.URL.Path == ServerUrlApi+"/uploads" {
-			limit = imports.MaxUploadBytes
+		if upload := uploadLimits[r.URL.Path]; upload > 0 && r.Method == http.MethodPost {
+			limit = upload
 			// 20 MB over a phone's uplink takes longer than the server's
 			// default read and write timeouts.
 			rc := http.NewResponseController(w)

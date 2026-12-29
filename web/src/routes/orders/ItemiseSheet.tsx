@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import {
   type OrderMatch,
+  receiptOf,
   useDecideOrderMatch,
   useDeleteOrder,
   useSplitByOrder,
@@ -89,6 +91,16 @@ function Body({ txn, matches, onClose }: { txn: Txn; matches: OrderMatch[]; onCl
 
 function Done({ match, onClose }: { match: OrderMatch; onClose: () => void }) {
   const remove = useDeleteOrder()
+  const receipt = receiptOf(match.order)
+  if (receipt)
+    return (
+      <p className="text-sm text-ink-muted">
+        Split by its receipt.{' '}
+        <Link to={`/receipts/${receipt}`} className="font-medium text-brand underline">
+          See the receipt
+        </Link>
+      </p>
+    )
   return (
     <section aria-label="Split by order" className="flex flex-col gap-3">
       <p className="text-sm text-ink-muted">

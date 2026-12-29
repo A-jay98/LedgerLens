@@ -10,6 +10,7 @@ import { Loading } from '../../components/ui'
 import { WhoFilter } from '../../components/WhoFilter'
 import { shortDate, today } from '../../lib/dates'
 import { useMonthAndWho } from '../../lib/useMonthAndWho'
+import { AddReceipt } from '../receipts/AddReceipt'
 import { FirstRun } from './FirstRun'
 import { PaceCard } from './PaceCard'
 import { CategoryMeters, NeedsYou, Upcoming, Wins } from './Sections'
@@ -57,7 +58,10 @@ export function Home() {
 
   return (
     <>
-      <PageHeader title="Home" />
+      <div className="flex items-start justify-between gap-3">
+        <PageHeader title="Home" />
+        <AddReceipt />
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         {h ? (
           <MonthNav

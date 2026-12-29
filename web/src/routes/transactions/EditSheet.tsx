@@ -15,6 +15,7 @@ import { Sheet } from '../../components/Sheet'
 import { btn, btnPrimary, ErrorLine, input } from '../../components/ui'
 import { must } from '../../lib/api'
 import { shortDate } from '../../lib/dates'
+import { ReceiptRow } from '../receipts/AddReceipt'
 import { EditSheetLinks } from './EditSheetLinks'
 import { SplitEditor } from './SplitEditor'
 
@@ -223,6 +224,8 @@ function EditForm({
           </p>
         )}
       </div>
+
+      {!moves && kind !== 'income' && <ReceiptRow txn={txn} />}
 
       {!moves && !split && (
         <CategoryPicker
