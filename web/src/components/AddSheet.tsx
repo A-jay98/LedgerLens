@@ -51,7 +51,7 @@ export function AddSheet({
   return (
     <Sheet open={open} onClose={onClose} title="Add">
       <div className="flex flex-col gap-2">
-        <AddReceipt className={row}>
+        <AddReceipt className={row} onDone={onClose}>
           <span>
             Receipt
             <span className="block text-sm font-normal text-ink-muted">

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { Onboarding } from '../routes/Onboarding'
 import { useReviewCount } from '../routes/transactions/useReviewCount'
 import { useMe } from '../session'
@@ -61,16 +61,26 @@ export function AppShell() {
   const review = useReviewCount(!!me && !onboarding)
   const ready = !!me && !onboarding
   const link = (i: Item) => (
-    <NavLink key={i.to} to={i.to} className={() => sideCls(active(i, pathname))}>
+    <Link
+      key={i.to}
+      to={i.to}
+      aria-current={active(i, pathname) ? 'page' : undefined}
+      className={sideCls(active(i, pathname))}
+    >
       <Icon name={i.icon} />
       {i.label}
-    </NavLink>
+    </Link>
   )
   const tabLink = (i: Item) => (
-    <NavLink key={i.to} to={i.to} className={() => tabCls(active(i, pathname))}>
+    <Link
+      key={i.to}
+      to={i.to}
+      aria-current={active(i, pathname) ? 'page' : undefined}
+      className={tabCls(active(i, pathname))}
+    >
       <Icon name={i.icon} />
       {i.label}
-    </NavLink>
+    </Link>
   )
   const accountBtn = (
     <button
@@ -88,14 +98,16 @@ export function AppShell() {
         <div className="px-2.5 pb-[18px] pt-1">
           <Wordmark />
         </div>
-        <button
-          type="button"
-          onClick={() => setAddOpen(true)}
-          className={`${addBtn} mb-3 h-11 w-full`}
-        >
-          <Icon name="plus" />
-          Add
-        </button>
+        {ready && (
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className={`${addBtn} mb-3 h-11 w-full`}
+          >
+            <Icon name="plus" />
+            Add
+          </button>
+        )}
         <nav aria-label="Main" className="flex flex-col gap-0.5">
           {[HOME, SPENDING, PLAN].map(link)}
         </nav>
@@ -136,14 +148,16 @@ export function AppShell() {
         {tabLink(HOME)}
         {tabLink(SPENDING)}
         <div className="flex flex-1 justify-center">
-          <button
-            type="button"
-            aria-label="Add"
-            onClick={() => setAddOpen(true)}
-            className={`${addBtn} -mt-5 size-14 rounded-full shadow-[var(--shadow-pop)]`}
-          >
-            <Icon name="plus" className="size-6" />
-          </button>
+          {ready && (
+            <button
+              type="button"
+              aria-label="Add"
+              onClick={() => setAddOpen(true)}
+              className={`${addBtn} -mt-5 size-14 rounded-full shadow-[var(--shadow-pop)]`}
+            >
+              <Icon name="plus" className="size-6" />
+            </button>
+          )}
         </div>
         {tabLink(PLAN)}
       </nav>
