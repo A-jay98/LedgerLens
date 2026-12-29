@@ -76,6 +76,9 @@ type Home struct {
 	Wins             []Win
 	UnderUsualStreak int
 	NeedsYou         NeedsYou
+	// UncertainCents is the month's spending that still waits in Review; the rest is
+	// "in focus". Estimates will count here too.
+	UncertainCents int64
 }
 
 // daily is spending per month, top-level category and day of month (1..31).
@@ -211,6 +214,11 @@ func (s *Service) Home(ctx context.Context, month *string, person *uuid.UUID) (H
 	for _, r := range up {
 		h.Upcoming = append(h.Upcoming, Upcoming{SeriesID: r.SeriesID, Name: r.Name, On: dateOf(r.NextOn), Cents: abs(r.LastCents), CategoryID: r.CategoryID})
 	}
+	unc, err := q.InsightsUncertainOut(ctx, dbq.InsightsUncertainOutParams{HouseholdID: hh, Month: pgDate(m.first()), PersonID: person})
+	if err != nil {
+		return Home{}, fmt.Errorf("insights: uncertain: %w", err)
+	}
+	h.UncertainCents = max(unc, 0)
 	ny, err := q.InsightsNeedsYou(ctx, hh)
 	if err != nil {
 		return Home{}, fmt.Errorf("insights: needs you: %w", err)

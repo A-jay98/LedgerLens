@@ -11,7 +11,9 @@ import { WhoFilter } from '../../components/WhoFilter'
 import { shortDate, today } from '../../lib/dates'
 import { useMonthAndWho } from '../../lib/useMonthAndWho'
 import { FirstRun } from './FirstRun'
+import { InFocus } from './InFocus'
 import { PaceCard } from './PaceCard'
+import { QuickQuestions } from './QuickQuestions'
 import { CategoryMeters, NeedsYou, Upcoming, Wins } from './Sections'
 import { Tiles } from './Tiles'
 
@@ -89,6 +91,8 @@ export function Home() {
               {info?.coveredThrough && ` Covered through ${shortDate(info.coveredThrough)}.`}
             </Banner>
           )}
+          <InFocus home={h} />
+          <QuickQuestions home={h} />
           <PaceCard home={h} streak={h.underUsualStreak} />
           <Tiles home={h} months={list ?? []} />
           <CategoryMeters home={h} index={index} flowQuery={flowQuery} />

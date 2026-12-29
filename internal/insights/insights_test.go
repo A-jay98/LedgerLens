@@ -325,6 +325,7 @@ func TestHomeNeedsYou(t *testing.T) {
 	}
 	eq(t, "review", h.NeedsYou.Review, 7) // seven grocery transactions, Jan..Jul
 	eq(t, "due", h.NeedsYou.DueStatements, 2)
+	eq(t, "uncertain", h.UncertainCents, d(150)) // July's grocery charge waits in Review
 }
 
 func TestFlowJuly(t *testing.T) {

@@ -277,4 +277,5 @@ export const HOME: S['HomeSummary'] = {
   wins: [{ categoryId: ids.food, savedCents: 18_200, reason: 'under_usual' }],
   underUsualStreak: 2,
   needsYou: { review: 2, heldImports: 0, dueStatements: 1, missedBills: 0 },
+  inFocus: { spentCents: 0, uncertainCents: 0 },
 }

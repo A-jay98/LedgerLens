@@ -566,6 +566,30 @@ func (q *Queries) InsightsPersonExists(ctx context.Context, arg InsightsPersonEx
 	return exists, err
 }
 
+const insightsUncertainOut = `-- name: InsightsUncertainOut :one
+SELECT COALESCE(-sum(p.amount_cents), 0)::bigint AS cents
+FROM txn_part p
+JOIN txn t ON t.id = p.txn_id
+WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = $2::date
+  AND t.review IS NOT NULL
+  AND ($3::uuid IS NULL OR p.person_id = $3::uuid)
+`
+
+type InsightsUncertainOutParams struct {
+	HouseholdID uuid.UUID
+	Month       pgtype.Date
+	PersonID    *uuid.UUID
+}
+
+// Spending in a month that still waits on a person (a transaction in Review): the part of
+// the picture that is a guess. Positive cents.
+func (q *Queries) InsightsUncertainOut(ctx context.Context, arg InsightsUncertainOutParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insightsUncertainOut, arg.HouseholdID, arg.Month, arg.PersonID)
+	var cents int64
+	err := row.Scan(&cents)
+	return cents, err
+}
+
 const insightsUpcoming = `-- name: InsightsUpcoming :many
 SELECT s.id AS series_id, m.display_name AS name, s.next_on, s.last_cents, lt.category_id
 FROM recurring_series s

@@ -2729,7 +2729,7 @@ components:
         months: { type: integer }
     HomeSummary:
       type: object
-      required: [month, complete, in, out, kept, pace, categories, upcoming, wins, underUsualStreak, needsYou]
+      required: [month, complete, in, out, kept, pace, categories, upcoming, wins, underUsualStreak, needsYou, inFocus]
       properties:
         month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
         complete: { type: boolean }
@@ -2741,7 +2741,17 @@ components:
         upcoming: { type: array, items: { $ref: "#/components/schemas/UpcomingCharge" } }
         wins: { type: array, items: { $ref: "#/components/schemas/Win" } }
         underUsualStreak: { type: integer, description: "Consecutive complete months spent under usual." }
+        inFocus: { $ref: "#/components/schemas/InFocus" }
         needsYou: { type: object, required: [review, heldImports, dueStatements, missedBills], properties: { review: { type: integer }, heldImports: { type: integer }, dueStatements: { type: integer }, missedBills: { type: integer } } }
+    InFocus:
+      type: object
+      required: [spentCents, uncertainCents]
+      description: |
+        How much of the month's spending is certain. `uncertainCents` is the part still waiting on
+        a person (Review, and later estimates); the rest is in focus.
+      properties:
+        spentCents: { type: integer, format: int64, description: "The month's spending, positive." }
+        uncertainCents: { type: integer, format: int64 }
     UpcomingCharge:
       type: object
       required: [seriesId, name, on, cents]
