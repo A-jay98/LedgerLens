@@ -127,13 +127,14 @@ WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = sqlc.arg(month)::date
 GROUP BY p.account_id, r.root_id;
 
 -- name: InsightsUncertainOut :one
--- Spending in a month that still waits on a person (a transaction in Review): the part of
--- the picture that is a guess. Positive cents.
+-- Spending in a month that is a guess: a transaction still waiting in Review, or a part that
+-- is an estimate from past receipts. Positive cents.
 SELECT COALESCE(-sum(p.amount_cents), 0)::bigint AS cents
 FROM txn_part p
 JOIN txn t ON t.id = p.txn_id
+LEFT JOIN txn_split s ON s.id = p.split_id
 WHERE p.household_id = $1 AND p.flow = 'out' AND p.month = sqlc.arg(month)::date
-  AND t.review IS NOT NULL
+  AND (t.review IS NOT NULL OR s.source = 'estimate')
   AND (sqlc.narg(person_id)::uuid IS NULL OR p.person_id = sqlc.narg(person_id)::uuid);
 
 -- name: InsightsNeedsYou :one

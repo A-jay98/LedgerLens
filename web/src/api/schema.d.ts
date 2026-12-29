@@ -2478,7 +2478,7 @@ export interface components {
         };
         /**
          * @description How much of the month's spending is certain. `uncertainCents` is the part still waiting on
-         *     a person (Review, and later estimates); the rest is in focus.
+         *     a person (waiting in Review, or an estimate); the rest is in focus.
          */
         InFocus: {
             /**

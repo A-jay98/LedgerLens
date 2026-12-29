@@ -76,8 +76,8 @@ type Home struct {
 	Wins             []Win
 	UnderUsualStreak int
 	NeedsYou         NeedsYou
-	// UncertainCents is the month's spending that still waits in Review; the rest is
-	// "in focus". Estimates will count here too.
+	// UncertainCents is the month's spending that is a guess (waiting in Review, or
+	// an estimate); the rest is "in focus".
 	UncertainCents int64
 }
 
