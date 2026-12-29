@@ -200,3 +200,19 @@ func TestARealReceiptReplacesTheEstimate(t *testing.T) {
 		t.Fatalf("sources after another pass = %v", s)
 	}
 }
+
+func TestACategoryChosenAfterTheEstimateReplacesIt(t *testing.T) {
+	e := newOrderEnv(t)
+	e.history(t, 3)
+	trip := e.txn(t, e.hh, e.card, "2026-04-05", -10001, "COSTCO WHOLESALE W999")
+	if err := e.estimator().RunEstimates(t.Context(), e.hh); err != nil {
+		t.Fatal(err)
+	}
+	if e.sources(t, trip)["estimate"] != 2 {
+		t.Fatal("not estimated")
+	}
+	e.do(t, "PATCH", "/api/transactions/"+trip.String(), fmt.Sprintf(`{"categoryId":%q}`, e.cat("food.groceries")), 200, nil)
+	if n := len(e.txnOut(t, trip).Splits); n != 0 {
+		t.Fatalf("%d estimate parts outlived the person's category", n)
+	}
+}

@@ -271,7 +271,12 @@ func (s *Service) decideTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, house
 			}
 		}
 	}
-	if mode != ApplyNone {
+	if mode == ApplyNone {
+		// The order explains the charge now; an estimate no longer stands.
+		if err := q.DeleteEstimateSplits(ctx, dbq.DeleteEstimateSplitsParams{ID: m.TxnID, HouseholdID: household}); err != nil {
+			return err
+		}
+	} else {
 		if err := q.DeleteOrderSplits(ctx, dbq.DeleteOrderSplitsParams{ID: m.TxnID, HouseholdID: household}); err != nil {
 			return err
 		}

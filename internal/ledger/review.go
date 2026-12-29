@@ -49,6 +49,9 @@ func (s *Service) AcceptSuggestions(ctx context.Context, ids []uuid.UUID) (int, 
 			if err := q.AcceptTxnCategory(ctx, dbq.AcceptTxnCategoryParams{ID: r.ID, HouseholdID: sc.household, CategoryID: r.SuggestedCategoryID}); err != nil {
 				return err
 			}
+			if err := q.DeleteEstimateSplits(ctx, dbq.DeleteEstimateSplitsParams{ID: r.ID, HouseholdID: sc.household}); err != nil {
+				return err
+			}
 			accepted++
 			if !remembered[r.MerchantID] {
 				remembered[r.MerchantID] = true
