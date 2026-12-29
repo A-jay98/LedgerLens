@@ -103,6 +103,7 @@ type Story struct {
 	Verdict           string // pending, unsure, tie, decided
 	WinnerPersonID    *uuid.UUID
 	Offers            []Dare
+	MyDare            *Dare // the dare the caller picked for the next month
 	NewBadges         []string
 }
 
@@ -367,6 +368,9 @@ func (s *Service) story(ctx context.Context, hh uuid.UUID, month *string) (Story
 		return st, nil // no numbers, no guesses: nothing here is shown as fact
 	}
 	st.Status = "ready"
+	if mine.dare.Kind != "" {
+		st.MyDare = &mine.dare
+	}
 	if mine.finished {
 		st.Status = "finished"
 	}

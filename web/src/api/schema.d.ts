@@ -2833,6 +2833,7 @@ export interface components {
             winnerPersonId?: string;
             /** @description Dares the caller can pick for the next month; empty once finished. */
             offers: components["schemas"]["Dare"][];
+            myDare?: components["schemas"]["Dare"];
             /** @description Badge keys earned with this month, as in Goals. */
             newBadges: string[];
         };

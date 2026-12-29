@@ -2976,6 +2976,7 @@ components:
         verdict: { type: string, enum: [pending, unsure, tie, decided], description: "pending: fewer than one visible guess to compare, or nothing to compare with yet." }
         winnerPersonId: { type: string, format: uuid }
         offers: { type: array, items: { $ref: "#/components/schemas/Dare" }, description: "Dares the caller can pick for the next month; empty once finished." }
+        myDare: { $ref: "#/components/schemas/Dare" }
         newBadges: { type: array, items: { type: string }, description: "Badge keys earned with this month, as in Goals." }
     AdminLlm:
       type: object

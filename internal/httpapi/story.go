@@ -40,6 +40,10 @@ func storyOut(s insights.Story) Story {
 	for i, d := range s.Offers {
 		out.Offers[i] = dareOut(d)
 	}
+	if s.MyDare != nil {
+		d := dareOut(*s.MyDare)
+		out.MyDare = &d
+	}
 	if s.TopDrop != nil {
 		out.TopDrop = newLike(out.TopDrop)
 		out.TopDrop.CategoryId, out.TopDrop.Cents = s.TopDrop.CategoryID, s.TopDrop.Cents
