@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { must, mustOk } from '../../lib/api'
 import { api } from '../client'
 import type { components, paths } from '../schema'
@@ -39,6 +45,20 @@ export function useTransaction(id: string | undefined) {
   })
 }
 
+const looking = new WeakMap<QueryClient, ReturnType<typeof setTimeout>[]>()
+/** Re-invalidates the ledger twice, once per query client at a time, and not at all if the cache was cleared (sign-out). */
+function lookAgainSoon(qc: QueryClient) {
+  looking.get(qc)?.forEach(clearTimeout)
+  looking.set(
+    qc,
+    [1500, 5000].map((ms) =>
+      setTimeout(() => {
+        if (qc.getQueryCache().getAll().length > 0) invalidate(qc, ...LEDGER)
+      }, ms),
+    ),
+  )
+}
+
 export function useUpdateTransaction() {
   const qc = useQueryClient()
   return useMutation({
@@ -48,7 +68,7 @@ export function useUpdateTransaction() {
     // new rule to the rest of the ledger in a background pass, so look again shortly after:
     // otherwise Review's count stays one step behind until the next refetch.
     onSuccess: (_data, vars) => {
-      if (vars.rule) for (const ms of [1500, 5000]) setTimeout(() => invalidate(qc, ...LEDGER), ms)
+      if (vars.rule) lookAgainSoon(qc)
       return invalidate(qc, ...LEDGER)
     },
   })
