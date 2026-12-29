@@ -32,6 +32,7 @@ it('reads its filters from the URL and sends them to the server', async () => {
   expect(q?.get('personId')).toBe(ids.personB)
   expect(q?.get('q')).toBe('cafe')
   expect(q?.get('uncategorised')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
   expect(screen.getByRole('link', { name: /Export CSV/ })).toHaveAttribute(
     'href',
     expect.stringContaining('/api/transactions/export?month=2026-10'),

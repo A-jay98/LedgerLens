@@ -42,6 +42,7 @@ export function TransactionsPage() {
   const [search, setSearch] = useState(filters.q ?? '')
   const debounced = useDebounced(search)
   const [open, setOpen] = useState<Txn | undefined>()
+  const [showFilters, setShowFilters] = useState(false)
 
   // Back/forward or a link can change `q` under us; typing goes the other way, via `debounced`.
   const latest = useRef({ q: filters.q, set, typed: debounced })
@@ -68,6 +69,28 @@ export function TransactionsPage() {
     filters.review
 
   const monthIds = months?.months.map((m) => m.month) ?? []
+  const chips: { label: string; clear: () => void }[] = []
+  if (filters.account)
+    chips.push({
+      label: `Account: ${accounts.find((a) => a.id === filters.account)?.name ?? 'unknown'}`,
+      clear: () => set({ account: undefined }),
+    })
+  if (filters.category)
+    chips.push({
+      label: `Category: ${index.byId.get(filters.category)?.name ?? 'unknown'}`,
+      clear: () => set({ category: undefined }),
+    })
+  if (filters.merchant)
+    chips.push({ label: 'One merchant', clear: () => set({ merchant: undefined }) })
+  if (filters.kind)
+    chips.push({
+      label: `Kind: ${KINDS.find(([k]) => k === filters.kind)?.[1] ?? filters.kind}`,
+      clear: () => set({ kind: undefined }),
+    })
+  if (filters.uncategorised)
+    chips.push({ label: 'Uncategorised', clear: () => set({ uncategorised: undefined }) })
+  if (filters.review) chips.push({ label: 'Needs review', clear: () => set({ review: undefined }) })
+  const activeCount = chips.length
   const csv = exportUrl({ ...query, limit: undefined })
 
   return (
@@ -85,94 +108,114 @@ export function TransactionsPage() {
           ) : (
             <span className="font-serif text-lg font-semibold">All months</span>
           )}
-          <button
-            type="button"
-            className={btn}
-            onClick={() =>
-              set({ month: effectiveMonth ? ALL_MONTHS : (months?.default ?? undefined) })
-            }
-          >
-            {effectiveMonth ? 'All months' : 'One month'}
-          </button>
           <WhoFilter value={filters.who} onChange={(p) => set({ who: p })} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-0 flex-1 basis-48">
+        <div className="flex items-center gap-2">
+          <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search merchant or descriptor</span>
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+            />
             <input
               type="search"
-              className={`${input} w-full`}
-              placeholder="Search merchant or descriptor"
+              className={`${input} h-11 w-full pl-9`}
+              placeholder="Search transactions"
               maxLength={100}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <select
-            aria-label="Account"
-            className={input}
-            value={filters.account ?? ''}
-            onChange={(e) => set({ account: e.target.value || undefined })}
+          <button
+            type="button"
+            className={`${btn} h-11`}
+            aria-expanded={showFilters}
+            aria-controls="txn-filters"
+            onClick={() => setShowFilters((v) => !v)}
           >
-            <option value="">All accounts</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Category"
-            className={input}
-            value={filters.category ?? ''}
-            onChange={(e) => set({ category: e.target.value || undefined })}
-          >
-            <option value="">All categories</option>
-            {index.tree.map((n) => (
-              <CategoryOptions key={n.category.id} node={n} index={index} />
-            ))}
-          </select>
-          <select
-            aria-label="Kind"
-            className={input}
-            value={filters.kind ?? ''}
-            onChange={(e) => set({ kind: e.target.value || undefined })}
-          >
-            <option value="">All kinds</option>
-            {KINDS.map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-          <label className="inline-flex h-9 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={filters.uncategorised}
-              onChange={(e) => set({ uncategorised: e.target.checked ? '1' : undefined })}
-            />
-            Uncategorised
-          </label>
-          <label className="inline-flex h-9 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={filters.review}
-              onChange={(e) => set({ review: e.target.checked ? '1' : undefined })}
-            />
-            Needs review
-          </label>
+            <Icon name="filter" className="size-4" />
+            Filter{activeCount > 0 ? ` · ${activeCount}` : ''}
+          </button>
         </div>
-        {(filters.category || filters.merchant) && (
-          <div className="flex flex-wrap gap-2">
-            {filters.category && (
-              <FilterChip
-                label={`Category: ${index.byId.get(filters.category)?.name ?? 'unknown'}`}
-                onClear={() => set({ category: undefined })}
+        {showFilters && (
+          <div
+            id="txn-filters"
+            className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2 p-3"
+          >
+            <select
+              aria-label="Account"
+              className={input}
+              value={filters.account ?? ''}
+              onChange={(e) => set({ account: e.target.value || undefined })}
+            >
+              <option value="">All accounts</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Category"
+              className={input}
+              value={filters.category ?? ''}
+              onChange={(e) => set({ category: e.target.value || undefined })}
+            >
+              <option value="">All categories</option>
+              {index.tree.map((n) => (
+                <CategoryOptions key={n.category.id} node={n} index={index} />
+              ))}
+            </select>
+            <select
+              aria-label="Kind"
+              className={input}
+              value={filters.kind ?? ''}
+              onChange={(e) => set({ kind: e.target.value || undefined })}
+            >
+              <option value="">All kinds</option>
+              {KINDS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <label className="inline-flex h-9 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={filters.uncategorised}
+                onChange={(e) => set({ uncategorised: e.target.checked ? '1' : undefined })}
               />
-            )}
-            {filters.merchant && (
-              <FilterChip label="One merchant" onClear={() => set({ merchant: undefined })} />
-            )}
+              Uncategorised
+            </label>
+            <label className="inline-flex h-9 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={filters.review}
+                onChange={(e) => set({ review: e.target.checked ? '1' : undefined })}
+              />
+              Needs review
+            </label>
+            <span className="flex-1" />
+            <button
+              type="button"
+              className={btn}
+              onClick={() =>
+                set({ month: effectiveMonth ? ALL_MONTHS : (months?.default ?? undefined) })
+              }
+            >
+              {effectiveMonth ? 'All months' : 'One month'}
+            </button>
+            <a className={`${btn} no-underline`} href={csv} download>
+              <Icon name="down" className="size-4" />
+              Export CSV
+            </a>
+          </div>
+        )}
+        {chips.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {chips.map((c) => (
+              <FilterChip key={c.label} label={c.label} onClear={c.clear} />
+            ))}
           </div>
         )}
       </div>
@@ -185,10 +228,6 @@ export function TransactionsPage() {
             <Amount cents={first.sumCents} className="font-medium text-ink" />
             {filters.who && ' · their share'}
           </span>
-          <a className="inline-flex items-center gap-1.5 text-brand" href={csv} download>
-            <Icon name="down" className="size-4" />
-            Export CSV
-          </a>
         </div>
       )}
       {first && rows.length === 0 && (

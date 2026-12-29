@@ -110,3 +110,11 @@ export function categorySeries(t: Trends) {
 }
 
 const sum = (a: number[]) => a.reduce((s, v) => s + v, 0)
+
+/** Whole-percent share of income kept over these months; undefined when there was no income. */
+export function keptShare(months: TrendMonth[]): number | undefined {
+  const inn = months.reduce((a, m) => a + m.inCents, 0)
+  if (inn <= 0) return undefined
+  const kept = months.reduce((a, m) => a + m.keptCents, 0)
+  return Math.max(0, Math.round((kept / inn) * 100))
+}
