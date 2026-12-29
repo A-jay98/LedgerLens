@@ -118,15 +118,17 @@ func Serve(ctx context.Context, cfg config.Config) error {
 	runner := pipeline.NewRunner()
 	llmWorker := llm.NewWorker()
 	importRunner := imports.NewRunner()
+	receiptRunner := orders.NewReceiptRunner()
 	queues := map[string]river.QueueConfig{}
 	maps.Copy(queues, pipeline.Queues())
 	maps.Copy(queues, imports.OCRQueues())
+	maps.Copy(queues, orders.ReceiptQueues())
 	jobClient, err := jobs.New(jobs.Deps{
 		Pool:     pool,
 		Settings: store,
 		Sweepers: sweepers,
 		Logger:   slog.Default(),
-		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers(), llmWorker.Workers()},
+		Workers:  []func(*river.Workers) error{runner.Workers(), importRunner.Workers(), receiptRunner.Workers(), llmWorker.Workers()},
 		Queues:   queues,
 	})
 	if err != nil {
@@ -156,7 +158,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, DueStatements: importsSvc.DueStatements}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Links:      links.New(links.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient, Categorise: categoriser.Run}),
-		Orders:     orders.New(orders.Config{Pool: pool, Settings: store}),
+		Orders:     orders.New(orders.Config{Pool: pool, Settings: store, Blobs: blobs, Jobs: jobClient}),
 		Categorise: categoriser,
 	}
 	mcpSvc := mcpserver.New(mcpserver.Config{
@@ -164,6 +166,7 @@ func Serve(ctx context.Context, cfg config.Config) error {
 		Ledger: svc.Ledger, Insights: svc.Insights, Recurring: svc.Recurring, Orders: svc.Orders, Links: svc.Links,
 	})
 	importRunner.Bind(svc.Imports)
+	receiptRunner.Bind(svc.Orders)
 	// Order matters: categorise, then links, then orders, then recurring.
 	if err := runner.Register(
 		pipeline.Step{Name: "categorise", Run: svc.Categorise.Run},

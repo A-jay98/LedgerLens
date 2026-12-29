@@ -1099,6 +1099,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipts, latest first */
+        get: operations["listReceipts"];
+        put?: never;
+        /**
+         * Add a receipt
+         * @description The body is the file itself (JPEG, PNG, HEIC or PDF, 20 MB at most). It is read in the
+         *     background: poll `GET /receipts/{id}` while `status` is `reading`. A receipt that adds up and
+         *     whose items all have a category is accepted at once (`receipts.auto_accept`); it splits its
+         *     charge now or when the charge is imported. The same file again answers with the receipt it
+         *     already is.
+         */
+        post: operations["uploadReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One receipt */
+        get: operations["getReceipt"];
+        /**
+         * Accept a receipt, with any corrections
+         * @description The items replace those stored. They and the tax must add up to the total. The category of
+         *     each item is remembered for the shop. The receipt's charge is split by category, again if it
+         *     was already; a charge with parts a person made answers 409.
+         */
+        put: operations["saveReceipt"];
+        post?: never;
+        /** Remove a receipt, its file and the split it made */
+        delete: operations["deleteReceipt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/receipts/{id}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The receipt as a straightened picture
+         * @description 404 when it was a PDF with text, which has no picture.
+         */
+        get: operations["getReceiptPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/months": {
         parameters: {
             query?: never;
@@ -2047,7 +2116,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            source: "amazon_export" | "email" | "manual";
+            source: "amazon_export" | "email" | "manual" | "receipt";
             merchant: string;
             orderRef: string;
             /** Format: date */
@@ -2061,6 +2130,96 @@ export interface components {
             items: components["schemas"]["OrderItem"][];
             /** @description Live matches (not rejected). */
             matches: components["schemas"]["OrderMatchRef"][];
+        };
+        ReceiptItem: {
+            /** Format: uuid */
+            id: string;
+            /** @description As printed. */
+            name: string;
+            quantity: number;
+            /**
+             * Format: int64
+             * @description Before tax, discounts taken off. Negative for something returned.
+             */
+            netCents: number;
+            /**
+             * Format: int64
+             * @description This item's share of the tax.
+             */
+            taxCents: number;
+            /** @description The reading is in doubt. */
+            unsure: boolean;
+            /** @description Where the line is on the page, as a fraction of its height. top and bottom are 0 when unknown. */
+            top: number;
+            bottom: number;
+            /** Format: uuid */
+            categoryId?: string;
+            /**
+             * @description learned: from an earlier receipt. guess: from the item's name or its being untaxed food.
+             * @enum {string}
+             */
+            categorySource: "" | "learned" | "guess" | "user";
+        };
+        Receipt: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description check: needs a person. done: accepted.
+             * @enum {string}
+             */
+            status: "reading" | "check" | "done" | "failed";
+            /**
+             * @description Why it failed. unavailable: a program is missing on the server.
+             * @enum {string}
+             */
+            problem: "" | "unreadable" | "unavailable";
+            merchant: string;
+            /**
+             * Format: date
+             * @description Absent when not found on the receipt.
+             */
+            purchasedOn?: string;
+            /** Format: int64 */
+            taxCents: number;
+            /**
+             * Format: int64
+             * @description Positive, for a refund too. The items and tax may not add up to it until the receipt is accepted.
+             */
+            totalCents: number;
+            refund: boolean;
+            hasPage: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["ReceiptItem"][];
+            txn?: components["schemas"]["Txn"];
+            /** @description Transactions of the same amount around the same day, when txn is absent. */
+            candidates: components["schemas"]["Txn"][];
+        };
+        ReceiptWrite: {
+            merchant: string;
+            /** Format: date */
+            purchasedOn: string;
+            /** Format: int64 */
+            taxCents: number;
+            /** Format: int64 */
+            totalCents: number;
+            /**
+             * Format: uuid
+             * @description The transaction to split. Default: as it was, or found.
+             */
+            txnId?: string;
+            items: {
+                /**
+                 * Format: uuid
+                 * @description Absent for a line that was not read.
+                 */
+                id?: string;
+                name: string;
+                /** Format: int64 */
+                netCents: number;
+                /** Format: uuid */
+                categoryId: string;
+            }[];
         };
         OrderPage: {
             orders: components["schemas"]["Order"][];
@@ -4361,6 +4520,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderCharge"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listReceipts: {
+        parameters: {
+            query?: {
+                /** @description Only receipts that need a person: not accepted yet, or accepted while a charge that may be theirs is not split. */
+                open?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        receipts: components["schemas"]["Receipt"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadReceipt: {
+        parameters: {
+            query?: {
+                /** @description The transaction it belongs to. Default: found by shop, amount and date. */
+                txn?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Stored; being read. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    saveReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptWrite"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReceiptPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
             default: components["responses"]["Problem"];

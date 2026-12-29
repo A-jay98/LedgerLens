@@ -10,6 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/a-jay98/ledgerlens/internal/blob"
+	"github.com/a-jay98/ledgerlens/internal/jobs"
+	"github.com/a-jay98/ledgerlens/internal/receipt"
 	"github.com/a-jay98/ledgerlens/internal/settings"
 )
 
@@ -26,12 +29,19 @@ const (
 	OrderSourceAmazon = "amazon_export"
 	OrderSourceEmail  = "email"
 	OrderSourceManual = "manual"
+	// OrderSourceReceipt is an accepted store receipt; see receipts.go.
+	OrderSourceReceipt = "receipt"
 )
 
 // Config is what the service is built from.
 type Config struct {
 	Pool     *pgxpool.Pool
 	Settings *settings.Store
+	// Blobs keeps receipt files and Jobs reads them in the background.
+	Blobs blob.Store
+	Jobs  *jobs.Client
+	// Reader reads receipts; receipt.Reader when nil.
+	Reader ReceiptReader
 	// Importers are the file formats that can be imported; AmazonExport when nil.
 	Importers []Importer
 	// Now is the clock; time.Now when nil.
@@ -42,6 +52,9 @@ type Config struct {
 type Service struct {
 	pool      *pgxpool.Pool
 	settings  *settings.Store
+	blobs     blob.Store
+	jobs      *jobs.Client
+	reader    ReceiptReader
 	importers map[string]Importer
 	now       func() time.Time
 }
@@ -60,7 +73,11 @@ func New(c Config) *Service {
 	for _, i := range imps {
 		m[i.ID()] = i
 	}
-	return &Service{pool: c.Pool, settings: c.Settings, importers: m, now: now}
+	reader := c.Reader
+	if reader == nil {
+		reader = &receipt.Reader{}
+	}
+	return &Service{pool: c.Pool, settings: c.Settings, blobs: c.Blobs, jobs: c.Jobs, reader: reader, importers: m, now: now}
 }
 
 // Order is an order with its items and the live matches that use it.

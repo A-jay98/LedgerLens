@@ -32,6 +32,7 @@ type OrderInfo struct {
 	Shop      string
 	OrderedOn time.Time
 	Total     int64
+	Refund    bool // money back: it explains a credit
 	Shipments []ShipmentInfo
 }
 
@@ -55,6 +56,13 @@ type pairKey struct {
 
 func days(from, to time.Time) int {
 	return int(to.Sub(from).Hours() / 24)
+}
+
+func abs(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func inWindow(charge time.Time, ref time.Time) bool {
@@ -108,11 +116,11 @@ func Suggest(charges []ChargeInfo, orders []OrderInfo, existing []Existing) []Pa
 
 	var out []Pair
 	for _, c := range charges {
-		if c.Amount >= 0 || confirmedTxn[c.ID] {
+		if c.Amount == 0 || confirmedTxn[c.ID] {
 			continue
 		}
 		for _, o := range orders {
-			if o.Shop == "" || !strings.Contains(c.Shop, o.Shop) {
+			if o.Refund != (c.Amount > 0) || o.Shop == "" || !strings.Contains(c.Shop, o.Shop) {
 				continue
 			}
 			add := func(shipment string) {
@@ -122,13 +130,13 @@ func Suggest(charges []ChargeInfo, orders []OrderInfo, existing []Existing) []Pa
 				}
 				out = append(out, Pair{Txn: c.ID, Order: o.ID, Shipment: shipment})
 			}
-			if o.Total == -c.Amount && inWindow(c.Day, o.OrderedOn) {
+			if o.Total == abs(c.Amount) && inWindow(c.Day, o.OrderedOn) {
 				add("")
 			}
 			// One shipment of several is charged on its own.
 			if len(o.Shipments) > 1 {
 				for _, s := range o.Shipments {
-					if s.ShippedOn != nil && s.Total == -c.Amount && inWindow(c.Day, *s.ShippedOn) {
+					if s.ShippedOn != nil && s.Total == abs(c.Amount) && inWindow(c.Day, *s.ShippedOn) {
 						add(s.Key)
 					}
 				}

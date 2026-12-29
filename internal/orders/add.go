@@ -141,7 +141,7 @@ func (s *Service) Add(ctx context.Context, source string, in OrderInput) (Order,
 		if err != nil {
 			return err
 		}
-		if _, _, err := s.matchTx(ctx, q, household); err != nil {
+		if _, _, err := s.matchTx(ctx, tx, q, household); err != nil {
 			return err
 		}
 		action := "order.update"
@@ -279,7 +279,7 @@ func (s *Service) Import(ctx context.Context, importer string, r io.Reader) (Imp
 			}
 			res.Items += len(items)
 		}
-		added, _, err := s.matchTx(ctx, q, household)
+		added, _, err := s.matchTx(ctx, tx, q, household)
 		if err != nil {
 			return err
 		}
@@ -334,31 +334,35 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		if err := lock(ctx, tx, household); err != nil {
 			return err
 		}
-		q := dbq.New(tx)
-		if _, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: id, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
-			return apperr.NotFound()
-		} else if err != nil {
-			return err
-		}
-		txns, err := q.ConfirmedMatchTxns(ctx, dbq.ConfirmedMatchTxnsParams{OrderID: id, HouseholdID: household})
-		if err != nil {
-			return err
-		}
-		// Charge locks first (in a fixed order), as everywhere that touches matches.
-		slices.SortFunc(txns, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-		for _, t := range txns {
-			if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-		}
-		for _, t := range txns {
-			if err := undoOrderSplits(ctx, q, household, t); err != nil {
-				return err
-			}
-		}
-		if _, err := q.DeleteOrder(ctx, dbq.DeleteOrderParams{ID: id, HouseholdID: household}); err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, "order.delete", audit.Target{Type: "order", ID: id.String()}, nil, map[string]any{"charges": len(txns)})
+		return deleteOrderTx(ctx, tx, dbq.New(tx), household, id)
 	})
+}
+
+// deleteOrderTx removes an order and the parts it wrote, inside a transaction that holds the household's lock.
+func deleteOrderTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, household, id uuid.UUID) error {
+	if _, err := q.LockOrder(ctx, dbq.LockOrderParams{ID: id, HouseholdID: household}); errors.Is(err, pgx.ErrNoRows) {
+		return apperr.NotFound()
+	} else if err != nil {
+		return err
+	}
+	txns, err := q.ConfirmedMatchTxns(ctx, dbq.ConfirmedMatchTxnsParams{OrderID: id, HouseholdID: household})
+	if err != nil {
+		return err
+	}
+	// Charge locks first (in a fixed order), as everywhere that touches matches.
+	slices.SortFunc(txns, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	for _, t := range txns {
+		if _, err := q.LockChargeTxn(ctx, dbq.LockChargeTxnParams{ID: t, HouseholdID: household}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+	for _, t := range txns {
+		if err := undoOrderSplits(ctx, q, household, t); err != nil {
+			return err
+		}
+	}
+	if _, err := q.DeleteOrder(ctx, dbq.DeleteOrderParams{ID: id, HouseholdID: household}); err != nil {
+		return err
+	}
+	return audit.Record(ctx, tx, "order.delete", audit.Target{Type: "order", ID: id.String()}, nil, map[string]any{"charges": len(txns)})
 }

@@ -45,7 +45,7 @@ WHERE o.household_id = @household_id AND i.order_id = ANY(@order_ids::uuid[])
 ORDER BY i.order_id, i.position;
 
 -- name: ListOrdersForMatch :many
-SELECT id, merchant, ordered_on, total_cents FROM online_order WHERE household_id = $1;
+SELECT id, source, merchant, ordered_on, total_cents, refund FROM online_order WHERE household_id = $1;
 
 -- name: ListShipmentTotals :many
 -- What each shipment of each order adds up to; items without a shipment are left out.
@@ -55,11 +55,11 @@ WHERE o.household_id = $1 AND i.shipment <> ''
 GROUP BY i.order_id, i.shipment;
 
 -- name: ListShopCharges :many
--- Debits that look like an online shop's charge. Merchant keys are compared
--- without spaces and in lower case.
+-- Debits that look like an online shop's charge, and refunds from one. Merchant
+-- keys are compared without spaces and in lower case.
 SELECT t.id, t.posted_on, t.amount_cents, replace(lower(m.key), ' ', '')::text AS shop
 FROM txn t JOIN merchant m ON m.id = t.merchant_id
-WHERE t.household_id = @household_id AND t.amount_cents < 0 AND t.kind = 'spend'
+WHERE t.household_id = @household_id AND ((t.amount_cents < 0 AND t.kind = 'spend') OR (t.amount_cents > 0 AND t.kind = 'refund'))
   AND EXISTS (SELECT 1 FROM unnest(@shops::text[]) s WHERE s <> '' AND position(s in replace(lower(m.key), ' ', '')) > 0)
   AND t.id > @after
 ORDER BY t.id
@@ -145,7 +145,7 @@ WHERE household_id = @household_id AND status = 'suggested' AND id <> @skip_id
   AND (txn_id = @txn_id OR (order_id = @order_id AND (@shipment::text = '' OR shipment = '' OR shipment = @shipment::text)));
 
 -- name: LockOrder :one
-SELECT id, merchant, total_cents FROM online_order WHERE id = $1 AND household_id = $2 FOR SHARE;
+SELECT id, merchant, total_cents, refund FROM online_order WHERE id = $1 AND household_id = $2 FOR SHARE;
 
 -- name: CountCategories :one
 SELECT count(*) FROM category WHERE household_id = @household_id AND id = ANY(@ids::uuid[]) AND kind = 'spend' AND archived_at IS NULL;

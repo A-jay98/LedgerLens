@@ -551,14 +551,16 @@ func (q *Queries) ListOrdersByIDs(ctx context.Context, arg ListOrdersByIDsParams
 }
 
 const listOrdersForMatch = `-- name: ListOrdersForMatch :many
-SELECT id, merchant, ordered_on, total_cents FROM online_order WHERE household_id = $1
+SELECT id, source, merchant, ordered_on, total_cents, refund FROM online_order WHERE household_id = $1
 `
 
 type ListOrdersForMatchRow struct {
 	ID         uuid.UUID
+	Source     string
 	Merchant   string
 	OrderedOn  pgtype.Date
 	TotalCents int64
+	Refund     bool
 }
 
 func (q *Queries) ListOrdersForMatch(ctx context.Context, householdID uuid.UUID) ([]ListOrdersForMatchRow, error) {
@@ -572,9 +574,11 @@ func (q *Queries) ListOrdersForMatch(ctx context.Context, householdID uuid.UUID)
 		var i ListOrdersForMatchRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Source,
 			&i.Merchant,
 			&i.OrderedOn,
 			&i.TotalCents,
+			&i.Refund,
 		); err != nil {
 			return nil, err
 		}
@@ -694,7 +698,7 @@ func (q *Queries) ListShipmentTotals(ctx context.Context, householdID uuid.UUID)
 const listShopCharges = `-- name: ListShopCharges :many
 SELECT t.id, t.posted_on, t.amount_cents, replace(lower(m.key), ' ', '')::text AS shop
 FROM txn t JOIN merchant m ON m.id = t.merchant_id
-WHERE t.household_id = $1 AND t.amount_cents < 0 AND t.kind = 'spend'
+WHERE t.household_id = $1 AND ((t.amount_cents < 0 AND t.kind = 'spend') OR (t.amount_cents > 0 AND t.kind = 'refund'))
   AND EXISTS (SELECT 1 FROM unnest($2::text[]) s WHERE s <> '' AND position(s in replace(lower(m.key), ' ', '')) > 0)
   AND t.id > $3
 ORDER BY t.id
@@ -715,8 +719,8 @@ type ListShopChargesRow struct {
 	Shop        string
 }
 
-// Debits that look like an online shop's charge. Merchant keys are compared
-// without spaces and in lower case.
+// Debits that look like an online shop's charge, and refunds from one. Merchant
+// keys are compared without spaces and in lower case.
 func (q *Queries) ListShopCharges(ctx context.Context, arg ListShopChargesParams) ([]ListShopChargesRow, error) {
 	rows, err := q.db.Query(ctx, listShopCharges,
 		arg.HouseholdID,
@@ -808,7 +812,7 @@ func (q *Queries) LockMatch(ctx context.Context, arg LockMatchParams) (LockMatch
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT id, merchant, total_cents FROM online_order WHERE id = $1 AND household_id = $2 FOR SHARE
+SELECT id, merchant, total_cents, refund FROM online_order WHERE id = $1 AND household_id = $2 FOR SHARE
 `
 
 type LockOrderParams struct {
@@ -820,12 +824,18 @@ type LockOrderRow struct {
 	ID         uuid.UUID
 	Merchant   string
 	TotalCents int64
+	Refund     bool
 }
 
 func (q *Queries) LockOrder(ctx context.Context, arg LockOrderParams) (LockOrderRow, error) {
 	row := q.db.QueryRow(ctx, lockOrder, arg.ID, arg.HouseholdID)
 	var i LockOrderRow
-	err := row.Scan(&i.ID, &i.Merchant, &i.TotalCents)
+	err := row.Scan(
+		&i.ID,
+		&i.Merchant,
+		&i.TotalCents,
+		&i.Refund,
+	)
 	return i, err
 }
 

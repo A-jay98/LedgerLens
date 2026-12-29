@@ -13,6 +13,8 @@ import { EmptyState, PageHeader } from '../../components/EmptyState'
 import { Segmented } from '../../components/Segmented'
 import { btn, ErrorLine, Loading } from '../../components/ui'
 import { shortDate } from '../../lib/dates'
+import { AddReceipt } from '../receipts/AddReceipt'
+import { OpenReceipts } from '../receipts/OpenReceipts'
 import { ItemiseSheet } from './ItemiseSheet'
 
 function ChargeRow({ c, onOpen }: { c: OrderCharge; onOpen: (c: OrderCharge) => void }) {
@@ -96,15 +98,19 @@ export function OrdersPage() {
             e.target.value = ''
           }}
         />
-        <button
-          type="button"
-          className={btn}
-          disabled={importer.isPending}
-          onClick={() => file.current?.click()}
-        >
-          Import Amazon file
-        </button>
+        <div className="flex items-start gap-2">
+          <button
+            type="button"
+            className={btn}
+            disabled={importer.isPending}
+            onClick={() => file.current?.click()}
+          >
+            Import Amazon file
+          </button>
+          <AddReceipt />
+        </div>
       </div>
+      <OpenReceipts />
       <ErrorLine error={importer.error} />
       {importer.data && (
         <p role="status" className="mb-3 text-sm text-ink-muted">

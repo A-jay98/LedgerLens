@@ -54,6 +54,7 @@
             bin
             pkgs.cacert
             pkgs.poppler-utils
+            pkgs.libheif.bin # heif-dec: iPhone photos
             (pkgs.tesseract.override { enableLanguages = [ "eng" ]; })
             pkgs.tzdata
             (pkgs.runCommand "ledgerlens-fs" { } ''
@@ -157,6 +158,7 @@
             pkgs.pnpm
             pkgs.biome
             pkgs.poppler-utils
+            pkgs.libheif.bin # heif-dec: iPhone photos
             pkgs.tesseract
             pkgs.cosign
             pkgs.skopeo # release workflow: push the image archive to GHCR

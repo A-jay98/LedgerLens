@@ -16,7 +16,9 @@ const pageRows = 5000
 // household: it proposes the orders that may explain each shop charge and
 // drops proposals that no longer hold (the order was claimed by another
 // charge, or its data changed). It is idempotent, never proposes a rejected
-// pair again and never confirms, splits or categorises anything.
+// pair again and never confirms, splits or categorises anything, with one
+// exception: a receipt was accepted by a person or added up on its own, so it
+// splits its charge as soon as exactly one charge fits (applyReceipts).
 func (s *Service) Run(ctx context.Context, household uuid.UUID) error {
 	var added, dropped int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -24,7 +26,7 @@ func (s *Service) Run(ctx context.Context, household uuid.UUID) error {
 			return err
 		}
 		q := dbq.New(tx)
-		a, d, err := s.matchTx(ctx, q, household)
+		a, d, err := s.matchTx(ctx, tx, q, household)
 		added, dropped = a, d
 		return err
 	})
@@ -41,7 +43,7 @@ func lock(ctx context.Context, tx pgx.Tx, household uuid.UUID) error {
 }
 
 // matchTx proposes and prunes inside a transaction that holds the household's lock.
-func (s *Service) matchTx(ctx context.Context, q *dbq.Queries, household uuid.UUID) (added, dropped int, err error) {
+func (s *Service) matchTx(ctx context.Context, tx pgx.Tx, q *dbq.Queries, household uuid.UUID) (added, dropped int, err error) {
 	shops, err := s.shops(ctx, q, household)
 	if err != nil {
 		return 0, 0, err
@@ -70,7 +72,7 @@ func (s *Service) matchTx(ctx context.Context, q *dbq.Queries, household uuid.UU
 	orders := make([]OrderInfo, len(orderRows))
 	for i, r := range orderRows {
 		orders[i] = OrderInfo{
-			ID: r.ID, Shop: orderShop(r.Merchant), OrderedOn: r.OrderedOn.Time, Total: r.TotalCents, Shipments: ships[r.ID],
+			ID: r.ID, Shop: orderShop(r.Merchant), OrderedOn: r.OrderedOn.Time, Total: r.TotalCents, Refund: r.Refund, Shipments: ships[r.ID],
 		}
 	}
 	var charges []ChargeInfo
@@ -131,7 +133,13 @@ func (s *Service) matchTx(ctx context.Context, q *dbq.Queries, household uuid.UU
 		}
 		added += int(n)
 	}
-	return added, dropped, nil
+	accepted := map[uuid.UUID]bool{}
+	for _, r := range orderRows {
+		if r.Source == OrderSourceReceipt {
+			accepted[r.ID] = true
+		}
+	}
+	return added, dropped, s.applyReceipts(ctx, tx, q, household, want, accepted)
 }
 
 // pruneAll drops every automatic proposal (there are no orders to back them).

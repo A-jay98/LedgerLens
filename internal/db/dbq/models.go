@@ -243,6 +243,7 @@ type OnlineOrder struct {
 	TotalCents  int64
 	PaymentHint string
 	CreatedAt   time.Time
+	Refund      bool
 }
 
 type OnlineOrderItem struct {
@@ -274,6 +275,51 @@ type Person struct {
 	UserID      *uuid.UUID
 	DisplayName string
 	CreatedAt   time.Time
+}
+
+type Receipt struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Sha256      string
+	PageRef     *string
+	UploadedBy  *uuid.UUID
+	Status      string
+	Problem     string
+	Merchant    string
+	PurchasedOn pgtype.Date
+	TaxCents    int64
+	TotalCents  int64
+	TaxByCode   []byte
+	Refund      bool
+	TxnID       *uuid.UUID
+	OrderID     *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type ReceiptItem struct {
+	ID             uuid.UUID
+	ReceiptID      uuid.UUID
+	Position       int32
+	Code           string
+	Name           string
+	Quantity       int32
+	PriceCents     int64
+	DiscountCents  int64
+	TaxCode        string
+	TaxCents       int64
+	Unsure         bool
+	Top            float32
+	Bottom         float32
+	CategoryID     *uuid.UUID
+	CategorySource string
+}
+
+type ReceiptItemCategory struct {
+	HouseholdID uuid.UUID
+	Shop        string
+	ItemKey     string
+	CategoryID  uuid.UUID
+	UpdatedAt   time.Time
 }
 
 type RecurringSeries struct {

@@ -6,6 +6,7 @@ import { Banner } from '../../components/Banner'
 import { EmptyState, PageHeader } from '../../components/EmptyState'
 import { Segmented } from '../../components/Segmented'
 import { btnPrimary, ErrorLine, Loading } from '../../components/ui'
+import { OpenReceipts } from '../receipts/OpenReceipts'
 import { EditSheet } from './EditSheet'
 import { REASON_LABEL, TxnRow } from './TxnRow'
 
@@ -68,6 +69,7 @@ export function ReviewPage() {
         </Link>
         .
       </p>
+      <OpenReceipts />
       <Loading query={list} />
       <ErrorLine error={list.error} />
       {first && total === 0 && (

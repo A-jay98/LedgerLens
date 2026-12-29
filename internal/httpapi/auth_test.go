@@ -71,6 +71,7 @@ type app struct {
 	jobs    *jobs.Client
 	blobs   blob.Store
 	imports *imports.Service
+	orders  *orders.Service
 	h       http.Handler
 	idp     *fakeIDP
 	now     time.Time
@@ -103,7 +104,7 @@ func newApp(t *testing.T, opts ...func(*testOpts)) *app {
 	}
 	if a.jobs, err = jobs.New(jobs.Deps{
 		Pool: pool, Settings: st, Queues: pipeline.Queues(),
-		Workers: []func(*river.Workers) error{imports.NewRunner().Workers(), pipeline.NewRunner().Workers()},
+		Workers: []func(*river.Workers) error{imports.NewRunner().Workers(), pipeline.NewRunner().Workers(), orders.NewReceiptRunner().Workers()},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -399,6 +400,10 @@ func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blo
 		o.Imports(&importsCfg)
 	}
 	a.imports = imports.New(importsCfg)
+	a.orders = orders.New(orders.Config{
+		Pool: pool, Settings: st, Blobs: blobs, Jobs: jc, Reader: textReceipts{},
+		Now: func() time.Time { return time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC) },
+	})
 	cat := categorise.New(categorise.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc})
 	return Deps{
 		Identity: ids, Admin: adm,
@@ -408,7 +413,7 @@ func testDeps(pool *pgxpool.Pool, st *settings.Store, jc *jobs.Client, blobs blo
 		Insights:   insights.New(insights.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Recurring:  recurring.New(recurring.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc}),
 		Links:      links.New(links.Config{Pool: pool, Settings: st, Blobs: blobs, Jobs: jc, Categorise: cat.Run}),
-		Orders:     orders.New(orders.Config{Pool: pool, Settings: st}),
+		Orders:     a.orders,
 		Categorise: cat,
 	}
 }

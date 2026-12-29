@@ -238,6 +238,55 @@ const main = async () => {
   await p.getByRole('heading', { name: 'Online orders' }).waitFor();
   await shot(p, 'orders-page');
 
+  console.log('a photo of a receipt splits its charge, asking only what is unclear');
+  const line = (l, r) => l.padEnd(26) + r.padStart(8);
+  const paper = await browser.newPage({ viewport: { width: 700, height: 1000 }, deviceScaleFactor: 2 });
+  await paper.setContent(`<body style="margin:0;background:#555"><pre style="font:700 22px/30px monospace;margin:50px 90px;padding:40px 24px;background:#fafafa;color:#333;transform:rotate(1.5deg)">${[
+    '        COSTCO WHOLESALE', '        Exampletown #999', '',
+    line('  60357 MIXED PEPPER', '27.99  '), line('1234567 KS PAPER TWL', '23.99 G'), line('1757575 TPD/1234567', '5.00-G'),
+    line('  30669 ORG SPINACH', '15.98  '), line(' 512515 QUORBLE SET', '32.55 G'), '',
+    line('        SUBTOTAL', '95.51  '), line('             TAX', '2.69  '), line('      **** TOTAL', '98.20  '), '',
+    grocery.postedOn.replaceAll('-', '/') + ' 14:02', line('MasterCard', '98.20  '), '(G)GST 5%  2.69', '        THANK YOU'].join('\n')}</pre>`);
+  const photo = path.join(process.env.E2E_WORK, 'receipt.jpg');
+  await paper.screenshot({ path: photo, type: 'jpeg', quality: 80 });
+  await paper.close();
+  const cam = await newUser(browser, 'light', 390);
+  await signIn(cam.page, 'admin');
+  await cam.page.goto(BASE + '/transactions?month=2026-11');
+  await cam.page.getByRole('button', { name: new RegExp(grocery.merchant, 'i') }).first().click();
+  await cam.page.getByRole('dialog').getByRole('button', { name: /Add the receipt/ }).waitFor();
+  await shot(cam.page, 'receipt-0-add', { full: false });
+  await cam.page.getByLabel('Receipt photo or PDF').setInputFiles(photo);
+  await cam.page.getByRole('region', { name: 'To check' }).waitFor({ timeout: 60000 });
+  await cam.page.getByRole('img', { name: /QUORBLE/ }).waitFor();
+  ok((await cam.page.getByRole('region', { name: 'To check' }).getByRole('img').count()) === 1, 'only the one unknown item is asked about');
+  ok(await cam.page.getByRole('button', { name: 'Looks right' }).isDisabled(), 'and nothing is saved before it is answered');
+  await cam.page.waitForLoadState('networkidle');
+  await shot(cam.page, 'receipt-1-check');
+  await cam.page.getByRole('button', { name: 'What is it?' }).click();
+  await shot(cam.page, 'receipt-2-pick', { full: false });
+  await cam.page.getByRole('dialog').getByRole('button', { name: 'Shopping', exact: true }).click();
+  await cam.page.getByRole('dialog').getByRole('button', { name: 'Clothing', exact: true }).click();
+  await cam.page.getByRole('button', { name: 'Looks right' }).click();
+  await cam.page.getByText('All split').waitFor();
+  await shot(cam.page, 'receipt-3-done');
+  split = await api(p, '/transactions/' + grocery.id);
+  ok(split.splits.length === 3 && split.splits.reduce((a, x) => a + x.amountCents, 0) === grocery.amountCents, 'three categories that add up to the charge to the cent');
+  await cam.page.getByRole('button', { name: 'Remove this receipt' }).click();
+  await cam.page.getByRole('button', { name: /undo the split/ }).click();
+  await cam.page.waitForURL(BASE + '/');
+  ok((await api(p, '/transactions/' + grocery.id)).splits.length === 0, 'removing the receipt puts the charge back');
+  await cam.page.getByLabel('Receipt photo or PDF').setInputFiles(photo);
+  await cam.page.getByText('Is this its charge?').waitFor({ timeout: 60000 });
+  ok(await cam.page.getByRole('region', { name: 'To check' }).count() === 0, 'the same receipt from Home: the item is remembered, and only the oddly named charge is asked about');
+  await shot(cam.page, 'receipt-4-charge');
+  await cam.page.getByRole('button', { name: 'Yes, split it' }).click();
+  await cam.page.getByText('All split').waitFor();
+  await cam.page.getByRole('button', { name: 'Remove this receipt' }).click();
+  await cam.page.getByRole('button', { name: /undo the split/ }).click();
+  await cam.page.waitForURL(BASE + '/');
+  await cam.ctx.close();
+
   console.log('an unbalanced statement is held and changes nothing');
   await p.goto(BASE + '/statements');
   await p.setInputFiles('input[type=file]', path.join(FX, 'amex-2026-12-unbalanced.pdf'));
