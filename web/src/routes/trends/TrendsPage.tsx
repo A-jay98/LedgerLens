@@ -18,6 +18,7 @@ import {
   axisLabel,
   axisLabels,
   categorySeries,
+  keptShare,
   niceTicks,
   rangeLabel,
   runs,
@@ -35,10 +36,7 @@ export function TrendsPage() {
 
   return (
     <>
-      <PageHeader title="Trends">
-        Month by month{data ? `, ${rangeLabel(data.months.map((m) => m.month))}` : ''}. One-offs
-        (hatched) are kept apart so a single big purchase does not change the story.
-      </PageHeader>
+      <PageHeader title="Trends" />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Segmented
           label="Range"
@@ -59,12 +57,37 @@ export function TrendsPage() {
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 gap-4">
+          <Headline months={data.months} />
           <InOutKeptCard months={data.months} />
-          <SteadyCard months={data.months} />
           <CategoriesCard trends={data} />
+          <details className="group">
+            <summary className="flex h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-brand hover:bg-surface-2">
+              <Icon name="chevR" className="size-4 transition-transform group-open:rotate-90" />
+              Is spending keeping up with income?
+            </summary>
+            <div className="mt-2">
+              <SteadyCard months={data.months} />
+            </div>
+          </details>
         </div>
       )}
     </>
+  )
+}
+
+/** One sentence: the answer most people come here for. */
+function Headline({ months }: { months: TrendMonth[] }) {
+  const done = months.filter((m) => m.complete)
+  const pct = keptShare(done)
+  if (pct === undefined) return null
+  return (
+    <p className="m-0 font-serif text-2xl font-semibold">
+      You usually keep about {pct}% of what comes in
+      <span className="block font-sans text-sm font-normal text-ink-muted">
+        {rangeLabel(done.map((m) => m.month))}. One-offs (hatched) are kept apart so a single big
+        purchase does not change the story.
+      </span>
+    </p>
   )
 }
 
@@ -95,15 +118,14 @@ function Card({
         </h2>
         {aside}
         <span className="flex-1" />
-        <Segmented
-          label={`${title}: show as`}
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'chart', label: 'Chart' },
-            { value: 'table', label: 'Table' },
-          ]}
-        />
+        <button
+          type="button"
+          className="h-8 rounded-md px-2 text-[13px] font-medium text-brand hover:bg-surface-2"
+          title={`${title}: show as ${view === 'chart' ? 'table' : 'chart'}`}
+          onClick={() => setView(view === 'chart' ? 'table' : 'chart')}
+        >
+          {view === 'chart' ? 'Table' : 'Chart'}
+        </button>
       </div>
       {view === 'chart' ? (
         <>

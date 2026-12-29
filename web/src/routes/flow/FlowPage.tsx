@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useAccounts } from '../../api/hooks/accounts'
 import { useCategoryIndex } from '../../api/hooks/categories'
 import { useFlow, useMonths } from '../../api/hooks/insights'
@@ -29,8 +29,6 @@ import {
 import { layoutFlow } from './layout'
 import { Sankey } from './Sankey'
 
-const isPhone = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 639px)').matches
 const WIDE = 820
 
 export function FlowPage() {
@@ -48,7 +46,9 @@ export function FlowPage() {
       },
       { replace: true },
     )
-  const [display, setDisplay] = useState<'diagram' | 'list'>(isPhone() ? 'list' : 'diagram')
+  const [display, setDisplay] = useState<'diagram' | 'list'>(
+    mode === 'accounts' ? 'diagram' : 'list',
+  )
 
   const months = useMonths()
   const flow = useFlow(urlMonth, who)
@@ -123,39 +123,9 @@ export function FlowPage() {
 
   return (
     <>
-      <PageHeader title="Where it went">
-        Money in, through the household, out to categories. Transfers between your accounts and card
-        payments are left out; refunds are netted against what they came from.
-      </PageHeader>
+      <PageHeader title="Where it went" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        {!focus && (
-          <Segmented
-            label="View"
-            value={mode}
-            onChange={(v) => setParam('view', v === 'inout' ? undefined : v)}
-            options={[
-              {
-                value: 'inout',
-                label: (
-                  <>
-                    <Icon name="flow" className="size-4" />
-                    Money in → out
-                  </>
-                ),
-              },
-              {
-                value: 'accounts',
-                label: (
-                  <>
-                    <Icon name="wallet" className="size-4" />
-                    By account
-                  </>
-                ),
-              },
-            ]}
-          />
-        )}
         <WhoFilter value={who} onChange={setWho} />
         <span className="flex-1" />
         {month && (
@@ -218,14 +188,25 @@ export function FlowPage() {
               </>
             )}
             <span className="flex-1" />
+            {!flatList && display === 'diagram' && !focus && (
+              <Segmented
+                label="View"
+                value={mode}
+                onChange={(v) => setParam('view', v === 'inout' ? undefined : v)}
+                options={[
+                  { value: 'inout', label: 'Money in → out' },
+                  { value: 'accounts', label: 'By account' },
+                ]}
+              />
+            )}
             {!flatList && (
               <Segmented
                 label="Display"
                 value={display}
                 onChange={setDisplay}
                 options={[
-                  { value: 'diagram', label: 'Diagram' },
                   { value: 'list', label: 'List' },
+                  { value: 'diagram', label: 'Diagram' },
                 ]}
               />
             )}
@@ -261,6 +242,20 @@ export function FlowPage() {
                   {formatDollars(kept, { sign: 'signed' })} above also counts those refunds.
                 </>
               )}
+            </p>
+          )}
+          {!focus && month && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+              <span>
+                Transfers and card payments are left out; refunds are netted against what they came
+                from.
+              </span>
+              <Link
+                className="ml-auto text-sm font-medium text-brand"
+                to={`/transactions?month=${month}${who ? `&who=${who}` : ''}`}
+              >
+                See all transactions
+              </Link>
             </p>
           )}
         </section>

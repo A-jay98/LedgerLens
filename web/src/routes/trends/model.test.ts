@@ -4,6 +4,7 @@ import {
   axisLabel,
   axisLabels,
   categorySeries,
+  keptShare,
   monthTick,
   niceTicks,
   rangeLabel,
@@ -74,5 +75,14 @@ describe('trends model', () => {
     expect(s[1]?.cents).toHaveLength(12)
     expect(s[1]?.cents[11]).toBe(5)
     expect(s[1]?.cents[0]).toBe(0)
+  })
+})
+
+describe('keptShare', () => {
+  it('rounds kept over income, and is undefined without income', () => {
+    const m = (inCents: number, keptCents: number) => ({ inCents, keptCents }) as never
+    expect(keptShare([m(100_000, 20_000), m(100_000, 10_000)])).toBe(15)
+    expect(keptShare([m(0, 0)])).toBeUndefined()
+    expect(keptShare([m(1000, -500)])).toBe(0)
   })
 })
