@@ -394,6 +394,26 @@ const main = async () => {
   console.log('every screen, light and dark, 1280 and 390');
   await tour(browser, 'admin');
 
+  console.log('simpler Home: the Add menu and a quick question, light and dark, 1280 and 390');
+  for (const size of [1280, 390]) {
+    for (const scheme of ['light', 'dark']) {
+      const { ctx, page } = await newUser(browser, scheme, size);
+      await signIn(page, 'admin');
+      await page.goto(BASE + '/');
+      await page.waitForLoadState('networkidle');
+      await page.getByRole('heading', { name: /In focus|Fully in focus/ }).waitFor();
+      await shot(page, 'home-simple', { full: false });
+      const q = page.getByRole('heading', { name: /^What was/ });
+      if (size === 1280 && scheme === 'light') ok(await q.isVisible(), 'Home asks a quick question');
+      if (await q.isVisible()) await q.scrollIntoViewIfNeeded();
+      await shot(page, 'home-simple-full');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('dialog').waitFor();
+      await shot(page, 'add-menu', { full: false });
+      await ctx.close();
+    }
+  }
+
   console.log('second user: pending, then added by the admin');
   const partner = await newUser(browser);
   await signIn(partner.page, 'partner');
